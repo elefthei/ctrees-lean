@@ -1,0 +1,202 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=27mm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={One bind, two fixed-point questions}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\newcommand{\ret}{\mathsf{Ret}}
+\newcommand{\stuck}{\mathsf{Stuck}}
+\newcommand{\step}{\mathsf{Step}}
+\newcommand{\guardn}{\mathsf{Guard}}
+\newcommand{\vis}{\mathsf{Vis}}
+\newcommand{\br}{\mathsf{Br}}
+\newcommand{\spin}{\mathsf{spin}}
+\newcommand{\gr}{\operatorname{graph}}
+\newcommand{\inl}{\mathsf{inl}}
+\newcommand{\inr}{\mathsf{inr}}
+\begin{document}
+
+{\LARGE\bfseries One bind, two fixed-point questions\par}
+{\large Lean's \texttt{partial\_fixpoint} and coinduction in the notation of Pous\par}
+
+\section*{1. Start with an infinite input}
+Write $T_A$ for choice trees returning values of type $A$, with the event and
+branching signatures held fixed. Fix a continuation $k:A\to T_C$.
+Binding a tree to $k$ means copying the tree until a return is encountered,
+then replacing $\ret(a)$ by $k(a)$. What if no return is ever encountered?
+
+Take $s_A\in T_A$ to be the tree that steps forever:
+$s_A=\step(s_A)$. Write $s_C$ for the same infinite sequence of steps at
+result type $C$. We expect $s_A\mathbin{>\!>\!=} k=s_C$, for every $k$.
+There are two different questions one can ask about this example.
+
+\paragraph{How can I construct an answer?}
+Produce a first step, then another, then another. After $n$ steps, there is
+no need to have reached $k$ to know the first $n$ constructors of the answer.
+Lean makes this idea precise using an order on candidate \emph{functions}
+$T_A\to T_C$. It constructs a least fixed point in that order.
+
+\paragraph{How can I justify a proposed answer?}
+Someone hands us the pair $(s_A,s_C)$ and claims the second tree is a valid
+output for the first. Inspect the two roots: both are steps. The only remaining
+obligation is the very same pair. Coinduction makes that argument valid:
+a set of pairs whose obligations all stay inside the set is a witness.
+Here the witness has just one element. The greatest fixed point collects
+all pairs that can be justified in this way.
+
+\paragraph{What ``least'' and ``greatest'' refer to.}
+For an order-preserving map $h:L\to L$, a fixed point is an $x$ with
+$h(x)=x$. Write $\mu h$ for its least fixed point and $\nu h$ for its
+greatest, when they exist. They need not coincide: for the identity on
+$0<1$, every element is fixed, so $\mu\,\mathrm{id}=0$ and
+$\nu\,\mathrm{id}=1$.
+
+Our claim will instead be
+\[
+  \boxed{\gr(\mu\Phi_k)=\nu b_k.}
+\]
+The left side constructs a function and then takes its input/output pairs.
+The right side specifies the valid pairs directly. The next two pages define
+$\Phi_k$ and $b_k$; the last page proves the equality.
+
+\newpage
+\section*{2. The function: fill in one more layer}
+Let $D=T_A\to T_C$. A candidate $q\in D$ tells us what to do with a
+subtree. Use it to define a new candidate $\Phi_k(q)$ by
+handling the root ourselves:
+\begin{align*}
+ \Phi_k(q)(\ret(a))    &= k(a), & \Phi_k(q)(\stuck) &= \stuck,\\
+ \Phi_k(q)(\step(t))   &= \step(q(t)), & \Phi_k(q)(\guardn(t)) &= \guardn(q(t)),\\
+ \Phi_k(q)(\vis(e,h)) &= \vis(e,\,x\mapsto q(h(x))), \\
+ \Phi_k(q)(\br(c,h))  &= \br(c,\,x\mapsto q(h(x))).
+\end{align*}
+There is no recursion in this display: $q$ is an argument. The equation
+we want to solve is $p=\Phi_k(p)$. Notice the return case: it gives back
+\emph{all} of $k(a)$, not a guard followed by $k(a)$.
+
+\paragraph{Which order?}
+The least tree in the library's information order $\sqsubseteq$ is
+$\spin=\guardn(\spin)$, not $\stuck$. Stuck is a known deadlock, whereas
+the order lets a $\spin$ subtree be refined to any tree. Away from bottom,
+comparable trees have the same root label and pointwise comparable children.
+Order functions pointwise: $q\sqsubseteq q'$ iff $q(t)\sqsubseteq q'(t)$
+for every $t$. The bottom function returns $\spin$ on every input.
+
+A \emph{chain} consists of pairwise comparable elements. A chain-complete
+partial order (CCPO) has a least upper bound for every chain, including
+the empty chain. Why is this plausible for trees? If a chain contains a
+non-bottom tree, its non-bottom members agree on the root label. Keep that
+label and take the supremum of the corresponding children at each position.
+A chain with no non-bottom member has supremum $\spin$.
+
+\paragraph{What Lean checks.}
+If $q\sqsubseteq q'$, then $\Phi_k(q)\sqsubseteq\Phi_k(q')$: for a return
+the answers are identical; for a step use monotonicity of $\step$; for an
+event use the hypothesis separately at each response. Guard and branching
+work the same way. With that proof and the CCPO, \texttt{partial\_fixpoint}
+uses \texttt{Lean.Order.fix} to obtain $p=\mu\Phi_k$, together with the
+unfolding theorem $p=\Phi_k(p)$. No decrease of the input tree is required.
+
+For our infinite input, put $q_0(t)=\spin$ and $q_{n+1}=\Phi_k(q_n)$.
+Then $q_n(s_A)=\step^n(\spin)$: each iteration determines one more step.
+The least upper bound of these particular answers is $s_C$. This example
+does not assume that $\omega$ iterations suffice for every monotone map;
+Lean's general fixed-point theorem also closes the iterates under chain suprema.
+
+\newpage
+\section*{3. The relation: check a proposed pair}
+In Pous's notation, take the complete lattice $L=\mathcal P(T_A\times T_C)$,
+ordered by inclusion. An element $R$ is a set of proposed input/output pairs.
+Define $b_k:L\to L$ by the following one-layer test. The input is in the
+left column; the right column says exactly when its proposed output $u$ passes.
+\[
+\begin{array}{l@{\quad}l}
+ t & (t,u)\in b_k(R)\text{ iff} \\ \hline
+ \ret(a)    & u=k(a) \\
+ \stuck     & u=\stuck \\
+ \step(v)   & \exists w.\ u=\step(w)\ \land\ (v,w)\in R \\
+ \guardn(v) & \exists w.\ u=\guardn(w)\ \land\ (v,w)\in R \\
+ \vis(e,h) & \exists h'.\ u=\vis(e,h')\ \land\ \forall x.\ (h(x),h'(x))\in R \\
+ \br(c,h)  & \exists h'.\ u=\br(c,h')\ \land\ \forall x.\ (h(x),h'(x))\in R
+\end{array}
+\]
+Here $x$ ranges over responses to $e$, or branches of $c$, respectively.
+Enlarging $R$ can only make a child obligation easier to satisfy. Thus $b_k$
+is monotone. It plays the role of Pous's progression operator $b$; it is
+not an up-to enhancement or the companion. Ordinary coinduction suffices here.
+
+\paragraph{Why take the greatest fixed point?}
+Call $R$ \emph{post-fixed} if $R\subseteq b_k(R)$. Read this direction
+literally: \emph{every pair I claim passes the one-layer test using my own
+claims for the children}. Pous's coinduction rule is
+\[
+  \frac{R\subseteq b_k(R)}{R\subseteq\nu b_k},\qquad
+  \nu b_k=\bigcup\{R\subseteq T_A\times T_C\mid R\subseteq b_k(R)\}.
+\]
+For $R=\{(s_A,s_C)\}$ the step rule asks only for $(s_A,s_C)\in R$.
+So $(s_A,s_C)\in\nu b_k$. No finite derivation ending at a return was needed.
+
+\paragraph{What would go wrong with $\mu b_k$?}
+It actually \emph{excludes} this pair. Let $Q$ contain every pair except
+$(s_A,s_C)$. Then $b_k(Q)\subseteq Q$: the only possible violation is
+$(s_A,s_C)$, but for that pair the step rule requires the very pair excluded
+from $Q$. The least fixed point lies in every such pre-fixed $Q$, so
+$(s_A,s_C)\notin\mu b_k$. Thus $\mu b_k\ne\nu b_k$ even for this bind
+specification. It matters that Lean takes $\mu$ of \emph{another operator}.
+
+\newpage
+\section*{4. Why the answers agree}
+Write $\gr(q)=\{(t,u)\mid u=q(t)\}$. The key observation is a one-layer
+identity, valid for \emph{any} candidate function $q$:
+\[
+ b_k(\gr(q))=\gr(\Phi_k(q)).
+\]
+For instance, $(\step(v),u)$ is on the left iff $u=\step(w)$ for some $w$
+with $w=q(v)$. That says exactly $u=\step(q(v))$, the condition on the
+right. At a return, both sides say $u=k(a)$; at an event, apply the same
+reasoning for every response and use extensionality of the continuations.
+The other constructors follow their rows in the table.
+
+\textbf{Theorem.} If $p=\Phi_k(p)$, then $\gr(p)=\nu b_k$.
+
+\textit{Proof.} The one-layer identity gives $b_k(\gr(p))=\gr(p)$, hence
+$\gr(p)\subseteq\nu b_k$ by coinduction. For the converse, take any
+post-fixed $R$. We show, by induction on $n$, that every $(t,u)\in R$
+satisfies $u|_n=p(t)|_n$, where $v|_n$ observes $v$ to depth $n$.
+
+At depth zero all observations are the same. At depth $n+1$, use
+$R\subseteq b_k(R)$ to inspect the pair. If $t=\ret(a)$, the test forces
+$u=k(a)=p(t)$. If $t=\vis(e,h)$, the test forces $u=\vis(e,h')$ with
+$(h(x),h'(x))\in R$ for every $x$. The induction hypothesis gives
+$h'(x)|_n=p(h(x))|_n$. The common root and these child observations give equal
+observations to depth $n+1$. The other cases use the same test. Trees in
+this model are equal when all finite-depth observations agree. Thus $u=p(t)$:
+$R\subseteq\gr(p)$. Taking the union over all post-fixed $R$ proves the
+other inclusion.\hfill$\square$
+
+Taking graphs does not turn bottom into bottom: the bottom function pairs
+every input with $\spin$, whereas the bottom relation contains no pairs.
+
+\paragraph{Apply it to the effectful loop.}
+Let $d(i)=\vis(e, x\mapsto\guardn(\ret(\inl(j))))$, and put
+$T_i=(\mathsf{iter}\ d\ i)\mathbin{>\!>\!=}k$. The body ignores the event
+response. Iteration handles $\inl(j)$ by guarding the next iteration, so
+\[
+  T_i=\vis(e,x\mapsto\guardn(\guardn(T_j))).
+\]
+One guard comes from $d$, the other from iteration. Every answer to $e$
+returns us to this pattern; no branch returns $\inr(a)$ to reach $k$.
+Lean's least fixed point supplies a solution. Rocq's guarded \texttt{cofix}
+satisfies the same bind equations. The theorem used only those equations,
+not leastness, to determine the output: this is agreement of tree behavior,
+not an identification of least and greatest fixed points.
+
+\smallskip\hrule\smallskip
+{\small\textbf{Sources.} D. Pous, \href{https://doi.org/10.1145/2933575.2934564}{\emph{Coinduction All the Way Up}}, LICS 2016
+(\href{https://perso.ens-lyon.fr/damien.pous/cawu/}{author's formalization}).
+In this project: \texttt{Coinductive/CoInd.lean} (\texttt{CoInd.ext}, CCPO) and
+\texttt{CTree/Core/Definitions.lean} (\texttt{bind\_unfold}, \texttt{unfold\_iter}).
+The operator $b_k$ is a specification for this note, not a library definition.}
+\end{document}
