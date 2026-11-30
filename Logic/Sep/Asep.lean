@@ -79,7 +79,7 @@ theorem asep_ret_local_frontier (c : OwnedCfg) (R : AsepRet) (w : AsepWorld) (He
   · exact absurd Hv (asep_ret_no_live _ _ _ _ _ HR HT)
   · exact Hdone
 
-theorem asep_ret_value (R : AsepRet) (x : PUnit × SSig) (w : AsepWorld)
+theorem asep_ret_value (R : AsepRet) (x : PUnit.{2} × SSig) (w : AsepWorld)
     (H : (retP R) (pure x : AsepTree) w) : R x w := by
   obtain ⟨r, HR, -, ⟨u, v, HT⟩, Hall⟩ := H
   have Hd : done_eq r v := by cases Hall u v HT <;> constructor <;> rfl

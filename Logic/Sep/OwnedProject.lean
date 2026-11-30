@@ -22,7 +22,7 @@ open ITree (Effect)
 /-! ## Heads of a focused slot -/
 
 /-- A head that is not itself a guard. -/
-def unguarded (u : Thread sE Bn) : Prop := ∀ w, u ≠ .guard w
+def unguarded (u : Thread sE Bn) : Prop := ∀ w, u.observe ≠ .guard w
 
 /-- Finite guard prefixes before unguarded heads are unique. -/
 theorem guards_unique (m m' : Nat) (u u' : Thread sE Bn) :
@@ -31,155 +31,163 @@ theorem guards_unique (m m' : Nat) (u u' : Thread sE Bn) :
   rcases guards_cancel _ _ _ _ h with ⟨d, hd, -⟩ | ⟨d, hd, -⟩
   · cases d with
     | zero => exact hd
-    | succ d => exact absurd hd (hu _)
+    | succ d => exact absurd (congrArg CTree.observe hd) (hu _)
   · cases d with
     | zero => exact hd.symm
-    | succ d => exact absurd hd (hu' _)
+    | succ d => exact absurd (congrArg CTree.observe hd) (hu' _)
 
 theorem headed_unique (t u u' : Thread sE Bn) :
-    headed t u → headed t u' → unguarded u → unguarded u' → u = u' := by
-  rintro ⟨m, h⟩ ⟨m', h'⟩
-  exact guards_unique m m' u u' (h.symm.trans h')
+    headed t u → headed t u' → unguarded u → unguarded u' → u.observe = u'.observe := by
+  rintro ⟨_, z, p, hz⟩ ⟨_, z', p', hz'⟩ hu hu'
+  rcases p.compare p' with ⟨_, tail⟩ | ⟨_, tail⟩
+  · cases tail with
+    | nil => exact hz.symm.trans hz'
+    | cons hg _ => exact False.elim (hu _ (hz.symm.trans hg))
+  · cases tail with
+    | nil => exact hz.symm.trans hz'
+    | cons hg _ => exact False.elim (hu' _ (hz'.symm.trans hg))
+
+theorem headed_obs (t : Thread sE Bn) (ot : CTreeF.{0,0,_} CEff Bn PUnit (Thread sE Bn))
+    (h : t.observe = ot) : headed t ot.toTree :=
+  ⟨0, t, .nil _, h.trans (observe_toTree ot).symm⟩
 
 /-- Every head of a `focus_step` disjunct is unguarded. -/
 local macro "unguarded_tac" : tactic => `(tactic| exact fun _ h => by simp at h)
 
-/-- Two distinct non-guard heads are never equal. -/
-local macro "clash" h:ident : tactic =>
-  `(tactic| (have hc := congrArg CTree.unfold $h; simp at hc <;>
-    (obtain ⟨h1, -⟩ := hc; injection h1 with h1; injection h1)))
-
 /-- Shared forward direction: the head the focused slot exposes is `u0`. -/
 private theorem focus_step_heads {c : OwnedCfg} {n : Nat} {v : Pool sE Bn (n + 1)}
     {g : Vector Side (n + 1)} {j : Fin (n + 1)} {a : OwnedAction} {c' : OwnedCfg}
-    {u0 : Thread sE Bn} (H0 : headed v[j] u0) (hu0 : unguarded u0)
+    {o : CTreeF.{0,0,_} CEff Bn PUnit (Thread sE Bn)} {m : Nat}
+    (H0 : HeadAfter m v[j] o) (hu0 : ∀ q, o ≠ .guard q)
     (H : focus_step c n v g j a c') :
-    (∃ t, u0 = .step t ∧ a = act g[j] .step ∧
+    (∃ t, o = .step t ∧ a = act g[j] .step ∧
       c' = set_pool c (mk_pool (n + 1) (v.set j t) g (some j))) ∨
-    (∃ k : PUnit → Thread sE Bn, u0 = .vis (E := CEff) (.inl ⟨⟩) k ∧
+    (∃ k : PUnit → Thread sE Bn, o = .vis (E := CEff) (.inl ⟨⟩) k ∧
       a = act g[j] .yield ∧ c' = set_pool c (mk_pool (n + 1) (v.set j (k ⟨⟩)) g none)) ∨
-    (∃ k : Bool → Thread sE Bn, u0 = .vis (E := CEff) (.inr (.inl ⟨⟩)) k ∧
+    (∃ k : Bool → Thread sE Bn, o = .vis (E := CEff) (.inr (.inl ⟨⟩)) k ∧
       a = act g[j] .fork ∧
       c' = set_pool c (mk_pool (n + 2) (Vector.cons (k true) (v.set j (k false)))
         (Vector.cons g[j] g) (some j.succ))) ∨
-    (u0 = pure ⟨⟩ ∧ a = act g[j] .ret ∧
+    (o = .ret ⟨⟩ ∧ a = act g[j] .ret ∧
       c' = set_pool c (mk_pool n (vector_remove v j) (vector_remove g j) none)) ∨
     (∃ (e : sE.I) (k : sE.O e → Thread sE Bn) (kind : OwnedKind) (y : sE.O e) (c1 : OwnedCfg),
-      u0 = .vis (E := CEff) (.inr (.inr e)) k ∧
+      o = .vis (E := CEff) (.inr (.inr e)) k ∧
       prim_step g[j] c e = some (kind, y, c1) ∧ a = act g[j] kind ∧
       c' = set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j))) := by
+  have unique {u} (Hh : headed v[j] u) (hu : unguarded u) : o = u.observe := by
+    have H0' : headed v[j] o.toTree := ⟨m, by simpa only [observe_toTree] using H0⟩
+    simpa only [observe_toTree] using
+      headed_unique _ _ _ H0' Hh (fun q => by simpa only [observe_toTree] using hu0 q) hu
   rcases H with ⟨t, Hh, Ha, Hc⟩ | ⟨k, Hh, Ha, Hc⟩ | ⟨k, Hh, Ha, Hc⟩ | ⟨Hh, Ha, Hc⟩ |
     ⟨e, k, kind, y, c1, Hh, Hs, Ha, Hc⟩
-  · exact .inl ⟨t, headed_unique _ _ _ H0 Hh hu0 (by unguarded_tac), Ha, Hc⟩
-  · exact .inr (.inl ⟨k, headed_unique _ _ _ H0 Hh hu0 (by unguarded_tac), Ha, Hc⟩)
-  · exact .inr (.inr (.inl ⟨k, headed_unique _ _ _ H0 Hh hu0 (by unguarded_tac), Ha, Hc⟩))
-  · exact .inr (.inr (.inr (.inl ⟨headed_unique _ _ _ H0 Hh hu0 (by unguarded_tac), Ha, Hc⟩)))
-  · exact .inr (.inr (.inr (.inr
-      ⟨e, k, kind, y, c1, headed_unique _ _ _ H0 Hh hu0 (by unguarded_tac), Hs, Ha, Hc⟩)))
+  · exact .inl ⟨t, unique Hh (by unguarded_tac), Ha, Hc⟩
+  · exact .inr (.inl ⟨k, unique Hh (by unguarded_tac), Ha, Hc⟩)
+  · exact .inr (.inr (.inl ⟨k, unique Hh (by unguarded_tac), Ha, Hc⟩))
+  · exact .inr (.inr (.inr (.inl ⟨unique Hh (by unguarded_tac), Ha, Hc⟩)))
+  · exact .inr (.inr (.inr (.inr ⟨e, k, kind, y, c1, unique Hh (by unguarded_tac), Hs, Ha, Hc⟩)))
 
 theorem focus_step_head_step (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (t0 : Thread sE Bn) (m : Nat) (a : OwnedAction)
-    (c' : OwnedCfg) (hv : v[j] = guards m (.step t0)) :
+    (c' : OwnedCfg) (hv : HeadAfter m v[j] (.step t0)) :
     focus_step c n v g j a c' ↔
       ∃ t, t = t0 ∧ a = act g[j] .step ∧
         c' = set_pool c (mk_pool (n + 1) (v.set j t) g (some j)) := by
   constructor
   · intro H
-    rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, Ha, Hc⟩ | ⟨k, Hu, -⟩ |
+    rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, Ha, Hc⟩ | ⟨k, Hu, -⟩ |
       ⟨k, Hu, -⟩ | ⟨Hu, -⟩ | ⟨e, k, kind, y, c1, Hu, -⟩
-    · exact ⟨t, (step_eq_step_iff.1 Hu).symm, Ha, Hc⟩
-    all_goals clash Hu
+    · exact ⟨t, (CTreeF.step.inj Hu).symm, Ha, Hc⟩
+    all_goals simp at Hu
   · rintro ⟨t, rfl, rfl, rfl⟩
     exact .inl ⟨t, ⟨m, hv⟩, rfl, rfl⟩
 
 theorem focus_step_head_yield (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (k0 : PUnit → Thread sE Bn) (m : Nat)
-    (a : OwnedAction) (c' : OwnedCfg) (hv : v[j] = guards m (.vis (E := CEff) (.inl ⟨⟩) k0)) :
+    (a : OwnedAction) (c' : OwnedCfg) (hv : HeadAfter m v[j] (.vis (.inl ⟨⟩) k0)) :
     focus_step c n v g j a c' ↔
       ∃ k : PUnit → Thread sE Bn, (∀ x, k x = k0 x) ∧ a = act g[j] .yield ∧
         c' = set_pool c (mk_pool (n + 1) (v.set j (k ⟨⟩)) g none) := by
   constructor
   · intro H
-    rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, Ha, Hc⟩ |
+    rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, Ha, Hc⟩ |
       ⟨k, Hu, -⟩ | ⟨Hu, -⟩ | ⟨e, k, kind, y, c1, Hu, -⟩
-    · clash Hu
-    · exact ⟨k, fun x => congrFun (vis_eq_vis_iff.1 Hu).symm x, Ha, Hc⟩
-    all_goals clash Hu
+    · simp at Hu
+    · exact ⟨k, congrFun (eq_of_heq (CTreeF.vis.inj Hu).2).symm, Ha, Hc⟩
+    all_goals simp at Hu
   · rintro ⟨k, hk, rfl, rfl⟩
     refine .inr (.inl ⟨k, ⟨m, ?_⟩, rfl, rfl⟩)
-    rw [hv, show k = k0 from funext hk]
+    simpa only [show k = k0 from funext hk, observe_vis] using hv
 
 theorem focus_step_head_fork (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (k0 : Bool → Thread sE Bn) (m : Nat)
     (a : OwnedAction) (c' : OwnedCfg)
-    (hv : v[j] = guards m (.vis (E := CEff) (.inr (.inl ⟨⟩)) k0)) :
+    (hv : HeadAfter m v[j] (.vis (.inr (.inl ⟨⟩)) k0)) :
     focus_step c n v g j a c' ↔
       ∃ k : Bool → Thread sE Bn, (∀ x, k x = k0 x) ∧ a = act g[j] .fork ∧
         c' = set_pool c (mk_pool (n + 2) (Vector.cons (k true) (v.set j (k false)))
           (Vector.cons g[j] g) (some j.succ)) := by
   constructor
   · intro H
-    rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
+    rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
       ⟨k, Hu, Ha, Hc⟩ | ⟨Hu, -⟩ | ⟨e, k, kind, y, c1, Hu, -⟩
-    · clash Hu
-    · clash Hu
-    · exact ⟨k, fun x => congrFun (vis_eq_vis_iff.1 Hu).symm x, Ha, Hc⟩
-    all_goals clash Hu
+    · simp at Hu
+    · simp at Hu
+    · exact ⟨k, congrFun (eq_of_heq (CTreeF.vis.inj Hu).2).symm, Ha, Hc⟩
+    · simp at Hu
+    · exact nomatch Sum.inr.inj (CTreeF.vis.inj Hu).1
   · rintro ⟨k, hk, rfl, rfl⟩
     refine .inr (.inr (.inl ⟨k, ⟨m, ?_⟩, rfl, rfl⟩))
-    rw [hv, show k = k0 from funext hk]
+    simpa only [show k = k0 from funext hk, observe_vis] using hv
 
 theorem focus_step_head_ret (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (m : Nat) (a : OwnedAction) (c' : OwnedCfg)
-    (hv : v[j] = guards m (pure ⟨⟩)) :
+    (hv : HeadAfter m v[j] (.ret ⟨⟩)) :
     focus_step c n v g j a c' ↔
       a = act g[j] .ret ∧
         c' = set_pool c (mk_pool n (vector_remove v j) (vector_remove g j) none) := by
   constructor
   · intro H
-    rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
+    rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
       ⟨k, Hu, -⟩ | ⟨-, Ha, Hc⟩ | ⟨e, k, kind, y, c1, Hu, -⟩
-    · clash Hu
-    · clash Hu
-    · clash Hu
+    · simp at Hu
+    · simp at Hu
+    · simp at Hu
     · exact ⟨Ha, Hc⟩
-    · clash Hu
+    · simp at Hu
   · rintro ⟨rfl, rfl⟩
     exact .inr (.inr (.inr (.inl ⟨⟨m, hv⟩, rfl, rfl⟩)))
 
 theorem focus_step_head_prim (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (e0 : sE.I) (k0 : sE.O e0 → Thread sE Bn)
     (m : Nat) (a : OwnedAction) (c' : OwnedCfg)
-    (hv : v[j] = guards m (.vis (E := CEff) (.inr (.inr e0)) k0)) :
+    (hv : HeadAfter m v[j] (.vis (.inr (.inr e0)) k0)) :
     focus_step c n v g j a c' ↔
       ∃ (k : sE.O e0 → Thread sE Bn) (kind : OwnedKind) (y : sE.O e0) (c1 : OwnedCfg),
         (∀ x, k x = k0 x) ∧ prim_step g[j] c e0 = some (kind, y, c1) ∧ a = act g[j] kind ∧
         c' = set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j)) := by
   constructor
   · intro H
-    rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
+    rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
       ⟨k, Hu, -⟩ | ⟨Hu, -⟩ | ⟨e, k, kind, y, c1, Hu, Hs, Ha, Hc⟩
-    · clash Hu
-    · clash Hu
-    · clash Hu
-    · clash Hu
-    · have hu := congrArg CTree.unfold Hu
-      simp only [unfold_vis, CTreeF.vis.injEq] at hu
-      obtain ⟨h1, hk⟩ := hu
+    · simp at Hu
+    · simp at Hu
+    · exact nomatch Sum.inr.inj (CTreeF.vis.inj Hu).1
+    · simp at Hu
+    · obtain ⟨h1, hk⟩ := CTreeF.vis.inj Hu
       injection h1 with h1; injection h1 with h1; subst h1
       cases hk
       exact ⟨_, kind, y, c1, fun _ => rfl, Hs, Ha, Hc⟩
   · rintro ⟨k, kind, y, c1, hk, Hs, rfl, rfl⟩
     refine .inr (.inr (.inr (.inr ⟨e0, k, kind, y, c1, ⟨m, ?_⟩, Hs, rfl, rfl⟩)))
-    rw [hv, show k = k0 from funext hk]
+    simpa only [show k = k0 from funext hk, observe_vis] using hv
 
 theorem focus_step_head_stuck (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (m : Nat) (a : OwnedAction) (c' : OwnedCfg)
-    (hv : v[j] = guards m .stuck) : ¬ focus_step c n v g j a c' := by
+    (hv : HeadAfter m v[j] .stuck) : ¬ focus_step c n v g j a c' := by
   intro H
-  rcases focus_step_heads ⟨m, hv⟩ (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
+  rcases focus_step_heads hv (by unguarded_tac) H with ⟨t, Hu, -⟩ | ⟨k, Hu, -⟩ |
     ⟨k, Hu, -⟩ | ⟨Hu, -⟩ | ⟨e, k, kind, y, c1, Hu, -⟩
-  all_goals clash Hu
+  all_goals simp at Hu
 
 /-! ## Ordered slot views of the vector pool
 

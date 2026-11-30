@@ -121,7 +121,7 @@ def act (i : Side) (k : OwnedKind) : OwnedAction := ⟨i, k⟩
 
 /-- Selection and source steps retain raw `tau`; successful mutations and emissions are visible. -/
 def erase_action_label (a : OwnedAction) (post : ManagedHeap) :
-    Option (Label (writerE (CSLObs (Nat × Nat)))) :=
+    Option (Label.{0,1} (writerE (CSLObs (Nat × Nat)))) :=
   match a.action_kind with
   | .select | .step => some .tau
   | .write | .free (_ + 1) | .cas true =>
@@ -130,7 +130,7 @@ def erase_action_label (a : OwnedAction) (post : ManagedHeap) :
   | _ => none
 
 /-- A thread reaches the non-guard head `u` after finitely many guards. -/
-def headed (t u : Thread sE Bn) : Prop := ∃ n, t = guards n u
+def headed (t u : Thread sE Bn) : Prop := ∃ n, HeadAfter n t u.observe
 
 /-- One primitive on the owner's local heap. Allocation has no rule; failed primitives have no
 result. -/
@@ -533,16 +533,21 @@ theorem headed_equ (t t' u : Thread sE Bn) : t = t' → headed t u → headed t'
 /-- A finite head of a self-guarded tree is itself guarded: it cannot expose a primitive or a
 return. -/
 theorem self_guard_headed_guard (t u : Thread sE Bn) :
-    t = .guard t → headed t u → ∃ v, u.unfold = .guard v := by
-  rintro hself ⟨n, hhead⟩
-  induction n generalizing u with
-  | zero =>
-    obtain rfl : u = t := hhead.symm
-    exact ⟨u, (congrArg CTree.unfold hself).trans (unfold_guard u)⟩
-  | succ n ih =>
-    have := congrArg CTree.unfold (hself.symm.trans hhead)
-    simp only [guards_succ, unfold_guard, CTreeF.guard.injEq] at this
-    exact ih u this
+    t ≅ .guard t → headed t u → ∃ v, u.observe = .guard v := by
+  rintro hself ⟨_, z, path, hz⟩
+  have along {n} {a b : Thread sE Bn} (p : GuardPath n a b) : a ≅ .spin → b ≅ .spin := by
+    induction p with
+    | nil => exact id
+    | cons ho _ ih =>
+      intro h
+      have he := equ_unfold.1 h
+      rw [ho, observe_spin] at he
+      cases he with | guard hq => exact ih hq
+  have he := equ_unfold.1 (along path (equ_guard_fixed_spin hself))
+  rw [observe_spin] at he
+  rw [← hz]
+  generalize z.observe = o at he ⊢
+  cases he with | guard _ => exact ⟨_, rfl⟩
 
 theorem sel_step_equ (c d : OwnedCfg) (n : Nat) (v w : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (a : OwnedAction) (c' : OwnedCfg) :

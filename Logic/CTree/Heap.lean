@@ -18,11 +18,11 @@ open ITree (Effect)
 
 section HeapNoStep
 variable {F G B : Effect.{0}} {Sig : Type}
-  (other : (e : G.I) → StateT (ManagedHeap × Sig) (CTree F B) (G.O e))
+  (other : (e : G.I) → StateT (ManagedHeap × Sig) (CTree.{0,0} F B) (G.O e))
 
 /-- An out-of-footprint read cannot step, regardless of its continuation. -/
 theorem interp_heap_rd_nostep {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) (w : World F) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) (w : World.{0,0} F) :
     h a = none →
     ¬ can_step
         (interp_state (h_sum heap_handler other) (heap_read a >>= k) ((h, allocs), aux)) w := by

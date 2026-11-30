@@ -50,8 +50,13 @@ theorem erasable_single_side (i : Side) (c : OwnedCfg) (W : owned_wf c)
 
 /-! ## Exact canonical runner heads, guards kept -/
 
+set_option quotPrecheck false in
+local notation "OwnedTree" => ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)
+set_option quotPrecheck false in
+local notation "OwnedLabel" => Label.{0,1} (writerE (CSLObs (Nat × Nat)))
+
 /-- The canonical nondeterministic runner on the joined state. -/
-def owned_interp (c : OwnedCfg) : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) :=
+def owned_interp (c : OwnedCfg) : OwnedTree :=
   interp_schedule_nd sh c.pool.size c.pool.threads c.pool.focus (joined_state c)
 
 /-- The logs an action contributes to the raw runner. -/
@@ -68,95 +73,143 @@ theorem owned_interp_pool (c : OwnedCfg) {n : Nat} {v : Pool sE Bn n} {g : Vecto
     owned_interp c = RHS n v f (joined_state c) := by
   unfold owned_interp; rw [hp]; rfl
 
-theorem rhs_empty (v : Pool sE Bn 0) (s : SSig) : RHS 0 v none s = pure (⟨⟩, s) := by
-  have : schedule 0 v none = pure ⟨⟩ := unfold_inj (by rw [schedule_empty_none, unfold_pure])
-  rw [interp_schedule_nd, this, project_scheduled_ret, interp_state_ret]
+theorem rhs_empty_observe (v : Pool sE Bn 0) (s : SSig) :
+    (RHS 0 v none s).observe =
+      .ret (⟨⟩, s) :=
+  interp_schedule_nd_empty_observe _ v s
+
+theorem rhs_empty (v : Pool sE Bn 0) (s : SSig) :
+    RHS 0 v none s ≅
+      pure (⟨⟩, s) :=
+  equ_of_observe_eq (rhs_empty_observe v s)
+
+theorem rhs_ret_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
+    (h : v[j].observe = .ret ⟨⟩) :
+    (RHS (n + 1) v (some j) s).observe =
+      .guard (RHS n (v.eraseIdx j) none s) :=
+  interp_schedule_nd_ret_observe _ n v j s h
 
 theorem rhs_ret (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
-    (h : v[j].unfold = .ret ⟨⟩) :
-    RHS (n + 1) v (some j) s = .guard (RHS n (v.eraseIdx j) none s) := by
-  have : schedule (n + 1) v (some j) = .guard (schedule n (v.eraseIdx j) none) :=
-    unfold_inj (by rw [schedule_focused_ret n v j h, unfold_guard])
-  simp only [interp_schedule_nd, this, project_scheduled_guard, interp_state_guard]
+    (h : v[j].observe = .ret ⟨⟩) :
+    RHS (n + 1) v (some j) s ≅
+      .guard (RHS n (v.eraseIdx j) none s) :=
+  equ_of_observe_eq (rhs_ret_observe n v j s h)
+
+theorem rhs_stuck_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
+    (h : v[j].observe = .stuck) :
+    (RHS (n + 1) v (some j) s).observe =
+      .stuck :=
+  interp_schedule_nd_stuck_observe _ n v j s h
 
 theorem rhs_stuck (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
-    (h : v[j].unfold = .stuck) : RHS (n + 1) v (some j) s = .stuck := by
-  have : schedule (n + 1) v (some j) = .stuck :=
-    unfold_inj (by rw [schedule_focused_stuck n v j h, unfold_stuck])
-  simp only [interp_schedule_nd, this, project_scheduled_stuck, interp_state_stuck]
+    (h : v[j].observe = .stuck) :
+    RHS (n + 1) v (some j) s ≅
+      .stuck :=
+  equ_of_observe_eq (rhs_stuck_observe n v j s h)
+
+theorem rhs_step_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
+    (s : SSig) (h : v[j].observe = .step t) :
+    (RHS (n + 1) v (some j) s).observe =
+      .step (guards 3 (RHS (n + 1) (v.set j t) (some j) s)) :=
+  interp_schedule_nd_step_observe _ n v j t s h
 
 theorem rhs_step (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (s : SSig) (h : v[j].unfold = .step t) :
-    RHS (n + 1) v (some j) s = .step (guards 2 (RHS (n + 1) (v.set j t) (some j) s)) := by
-  have : schedule (n + 1) v (some j) = .step (schedule (n + 1) (v.set j t) (some j)) :=
-    unfold_inj (by rw [schedule_focused_step n v j t h, unfold_step])
-  simp only [interp_schedule_nd, this, project_scheduled_step, interp_state_step,
-    interp_state_guard, guards_succ, guards_zero]
+    (s : SSig) (h : v[j].observe = .step t) :
+    RHS (n + 1) v (some j) s ≅
+      .step (guards 3 (RHS (n + 1) (v.set j t) (some j) s)) :=
+  equ_of_observe_eq (rhs_step_observe n v j t s h)
+
+theorem rhs_guard_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
+    (s : SSig) (h : v[j].observe = .guard t) :
+    (RHS (n + 1) v (some j) s).observe =
+      .guard (RHS (n + 1) (v.set j t) (some j) s) :=
+  interp_schedule_nd_guard_observe _ n v j t s h
 
 theorem rhs_guard (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (s : SSig) (h : v[j].unfold = .guard t) :
-    RHS (n + 1) v (some j) s = .guard (RHS (n + 1) (v.set j t) (some j) s) := by
-  have : schedule (n + 1) v (some j) = .guard (schedule (n + 1) (v.set j t) (some j)) :=
-    unfold_inj (by rw [schedule_focused_guard n v j t h, unfold_guard])
-  simp only [interp_schedule_nd, this, project_scheduled_guard, interp_state_guard]
+    (s : SSig) (h : v[j].observe = .guard t) :
+    RHS (n + 1) v (some j) s ≅
+      .guard (RHS (n + 1) (v.set j t) (some j) s) :=
+  equ_of_observe_eq (rhs_guard_observe n v j t s h)
+
+theorem rhs_yield_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
+    (k : PUnit → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inl ⟨⟩) k) :
+    (RHS (n + 1) v (some j) s).observe =
+      .guard (RHS (n + 1) (v.set j (k ⟨⟩)) none s) :=
+  interp_schedule_nd_yield_observe _ n v j k s h
 
 theorem rhs_yield (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
-    (k : PUnit → Thread sE Bn) (s : SSig) (h : v[j].unfold = .vis (.inl ⟨⟩) k) :
-    RHS (n + 1) v (some j) s = .guard (RHS (n + 1) (v.set j (k ⟨⟩)) none s) := by
-  have : schedule (n + 1) v (some j) = .guard (schedule (n + 1) (v.set j (k ⟨⟩)) none) :=
-    unfold_inj (by rw [schedule_focused_yield n v j k h, unfold_guard])
-  simp only [interp_schedule_nd, this, project_scheduled_guard, interp_state_guard]
+    (k : PUnit → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inl ⟨⟩) k) :
+    RHS (n + 1) v (some j) s ≅
+      .guard (RHS (n + 1) (v.set j (k ⟨⟩)) none s) :=
+  equ_of_observe_eq (rhs_yield_observe n v j k s h)
+
+theorem rhs_fork_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
+    (k : Bool → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    (RHS (n + 1) v (some j) s).observe =
+      .guard (RHS (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ) s) :=
+  interp_schedule_nd_fork_observe _ n v j k s h
 
 theorem rhs_fork (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
-    (k : Bool → Thread sE Bn) (s : SSig) (h : v[j].unfold = .vis (.inr (.inl ⟨⟩)) k) :
-    RHS (n + 1) v (some j) s =
-      .guard (RHS (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ) s) := by
-  have : schedule (n + 1) v (some j) =
-      .guard (schedule (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ)) :=
-    unfold_inj (by rw [schedule_focused_fork n v j k h, unfold_guard])
-  simp only [interp_schedule_nd, this, project_scheduled_guard, interp_state_guard]
+    (k : Bool → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    RHS (n + 1) v (some j) s ≅
+      .guard (RHS (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ) s) :=
+  equ_of_observe_eq (rhs_fork_observe n v j k s h)
+
+theorem rhs_user_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (e : sE.I)
+    (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k) :
+    (RHS (n + 1) v (some j) s).observe =
+      (CTree.lift (sh e s) >>= fun p =>
+        guards 3 (RHS (n + 1) (v.set j (k p.down.1)) (some j) p.down.2)).observe :=
+  interp_schedule_nd_user_observe _ n v j e k s h
 
 theorem rhs_user (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (e : sE.I)
-    (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].unfold = .vis (.inr (.inr e)) k) :
-    RHS (n + 1) v (some j) s =
-      (sh e s >>= fun p => guards 2 (RHS (n + 1) (v.set j (k p.1)) (some j) p.2)) := by
-  have : schedule (n + 1) v (some j) =
-      .vis (.inl e) fun x => schedule (n + 1) (v.set j (k x)) (some j) :=
-    unfold_inj (by rw [schedule_focused_user_event n v j e k h, unfold_vis])
-  simp only [interp_schedule_nd, this, project_scheduled_user, interp_state_vis,
-    interp_state_guard, guards_succ, guards_zero]
+    (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k) :
+    RHS (n + 1) v (some j) s ≅
+      CTree.lift (sh e s) >>= fun p =>
+        guards 3 (RHS (n + 1) (v.set j (k p.down.1)) (some j) p.down.2) :=
+  equ_of_observe_eq (rhs_user_observe n v j e k s h)
+
+theorem rhs_none_observe (n : Nat) (v : Pool sE Bn (n + 1)) (s : SSig) :
+    (RHS (n + 1) v none s).observe = (match n, v with
+      | 0, v => .step (guards 3 (RHS 1 v (some 0) s))
+      | m + 1, v => CTree.brn (m + 2) fun i =>
+          guards 2 (.step (guards 3 (RHS (m + 2) v (some i) s))) : OwnedTree).observe := by
+  cases n with
+  | zero => exact interp_schedule_nd_select_zero_observe _ v s
+  | succ m => exact interp_schedule_nd_select_succ_observe _ m v s
 
 theorem rhs_none (n : Nat) (v : Pool sE Bn (n + 1)) (s : SSig) :
-    RHS (n + 1) v none s = match n, v with
-      | 0, v => .step (guards 2 (RHS 1 v (some 0) s))
+    RHS (n + 1) v none s ≅ match n, v with
+      | 0, v => .step (guards 3 (RHS 1 v (some 0) s))
       | m + 1, v => CTree.brn (m + 2) fun i =>
-          guards 2 (.step (guards 2 (RHS (m + 2) v (some i) s))) := by
-  rw [interp_schedule_nd, schedule_no_focus_nonempty]
-  cases n with
-  | zero =>
-    simp only [project_scheduled_scheduled, interp_state_step, interp_state_guard, guards_succ,
-      guards_zero, interp_schedule_nd]
-  | succ m =>
-    simp only [CTree.brn, CTree.br', project_scheduled_br, project_scheduled_scheduled,
-      interp_state_br, CTree.branch', br_bind, pure_bind, interp_state_guard, interp_state_step,
-      guards_succ, guards_zero, interp_schedule_nd]
-    rfl
+          guards 2 (.step (guards 3 (RHS (m + 2) v (some i) s))) :=
+  equ_of_observe_eq (rhs_none_observe n v s)
+
+private theorem rhs_prim_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
+    (e : sE.I) (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k)
+    {logs : List (CSLObs (Nat × Nat))} {y : sE.O e} {s' : SSig}
+    (hr : sh e s = emit_list logs (pure (y, s'))) :
+    (RHS (n + 1) v (some j) s).observe =
+      (emit_list logs (guards 3 (RHS (n + 1) (v.set j (k y)) (some j) s'))).observe := by
+  rw [rhs_user_observe n v j e k s h, hr, lift_emit_list, emit_list_bind]
+  rfl
 
 /-- Leading guards of the focused slot are leading guards of the runner. -/
 theorem rhs_focus_guards (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (m : Nat) (u : Thread sE Bn)
-    (H : v[j] = guards m u) :
-    owned_interp (set_pool c (mk_pool (n + 1) v g (some j))) =
-      guards m (owned_interp (set_pool c (mk_pool (n + 1) (v.set j u) g (some j)))) := by
+    (H : GuardPath m v[j] u) :
+    GuardPath m (owned_interp (set_pool c (mk_pool (n + 1) v g (some j))))
+      (owned_interp (set_pool c (mk_pool (n + 1) (v.set j u) g (some j)))) := by
   induction m generalizing v with
-  | zero => subst H; simp
+  | zero =>
+    obtain rfl := GuardPath.zero_iff.mp H
+    simp [Fin.getElem_fin]
   | succ m ih =>
-    have E := rhs_guard n v j (guards m u) (joined_state c) (by rw [H, guards_succ, unfold_guard])
-    have := ih (v.set j (guards m u)) (by simp)
-    simp only [Vector.set_set] at this
-    change RHS (n + 1) v (some j) (joined_state c) = _
-    rw [E, guards_succ]
-    exact congrArg CTree.guard this
+    obtain ⟨q, hg, path⟩ := GuardPath.succ_iff.mp H
+    refine .cons (rhs_guard_observe n v j q (joined_state c) hg) ?_
+    have p := ih (v.set j q) (by simpa [Fin.getElem_fin] using path)
+    rw [Vector.set_set (xs := v) q j.isLt] at p
+    exact p
 
 /-! ## Primitive reflection on the joined heap -/
 
@@ -316,37 +369,40 @@ theorem prim_reflect_joined (i : Side) (c : OwnedCfg) (e : sE.I) (W : owned_wf c
 def thread_ok (t : Thread sE Bn) : Prop :=
   Framable (okE_thread component_event_ok) t ∧ BranchFree t
 
-theorem thread_ok_guards (n : Nat) (t u : Thread sE Bn) (E : t = guards n u)
+theorem thread_ok_guards (n : Nat) (t u : Thread sE Bn) (p : GuardPath n t u)
     (h : thread_ok t) : thread_ok u := by
-  subst E
-  induction n with
-  | zero => exact h
-  | succ n ih =>
+  induction p with
+  | nil => exact h
+  | cons hg _ ih =>
     obtain ⟨F, Bf⟩ := h
-    rw [guards_succ, framable_unfold, unfold_guard] at F
-    rw [guards_succ, branchfree_unfold, unfold_guard] at Bf
+    rw [framable_unfold, hg] at F
+    rw [branchfree_unfold, hg] at Bf
     cases F with | guard _ F => cases Bf with | guard _ Bf => exact ih ⟨F, Bf⟩
 
-theorem thread_ok_headed (t u : Thread sE Bn) (h : headed t u) : thread_ok t → thread_ok u :=
-  let ⟨n, E⟩ := h; thread_ok_guards n t u E
+theorem thread_ok_headed (t u : Thread sE Bn) (h : headed t u) (ht : thread_ok t) : thread_ok u := by
+  obtain ⟨n, z, p, hz⟩ := h
+  obtain ⟨F, Bf⟩ := thread_ok_guards n t z p ht
+  refine ⟨(framable_unfold _ _).2 ?_, (branchfree_unfold _).2 ?_⟩
+  · rw [← hz]; exact (framable_unfold _ _).1 F
+  · rw [← hz]; exact (branchfree_unfold _).1 Bf
 
 theorem thread_ok_step (t : Thread sE Bn) (h : thread_ok (.step t)) : thread_ok t := by
   obtain ⟨F, Bf⟩ := h
-  rw [framable_unfold, unfold_step] at F
-  rw [branchfree_unfold, unfold_step] at Bf
+  rw [framable_unfold, observe_step] at F
+  rw [branchfree_unfold, observe_step] at Bf
   cases F with | step _ F => cases Bf with | step _ Bf => exact ⟨F, Bf⟩
 
 theorem thread_ok_vis (e : CEff.I) (k : CEff.O e → Thread sE Bn) (x : CEff.O e)
     (h : thread_ok (.vis e k)) : thread_ok (k x) := by
   obtain ⟨F, Bf⟩ := h
-  rw [framable_unfold, unfold_vis] at F
-  rw [branchfree_unfold, unfold_vis] at Bf
+  rw [framable_unfold, observe_vis] at F
+  rw [branchfree_unfold, observe_vis] at Bf
   cases F with | vis _ _ _ F => cases Bf with | vis _ _ Bf => exact ⟨F x, Bf x⟩
 
 theorem thread_ok_vis_ok (e : sE.I) (k : sE.O e → Thread sE Bn)
     (h : thread_ok (.vis (E := CEff) (.inr (.inr e)) k)) : component_event_ok e := by
   obtain ⟨F, -⟩ := h
-  rw [framable_unfold, unfold_vis] at F
+  rw [framable_unfold, observe_vis] at F
   cases F with | vis _ _ ok _ => exact ok
 
 /-- An admitted, branch-free pool. -/
@@ -411,9 +467,9 @@ theorem erasable_step (c : OwnedCfg) (a : OwnedAction) (c' : OwnedCfg) (He : era
 
 /-! ### Forgetting a guard of the focused slot -/
 
-theorem headed_guard (t t' u : Thread sE Bn) (E : t = .guard t') (h : headed t' u) :
+theorem headed_guard (t t' u : Thread sE Bn) (E : t.observe = .guard t') (h : headed t' u) :
     headed t u :=
-  let ⟨n, Hn⟩ := h; ⟨n + 1, by rw [E, Hn]; rfl⟩
+  let ⟨n, z, p, hz⟩ := h; ⟨n + 1, z, .cons E p, hz⟩
 
 theorem prim_step_set_pool (i : Side) (c : OwnedCfg) (p : TaggedPool) (e : sE.I) :
     prim_step i (set_pool c p) e =
@@ -436,10 +492,9 @@ theorem prim_step_repool (i : Side) (c : OwnedCfg) (p q : TaggedPool) (e : sE.I)
 /-- Forgetting a leading guard of the focused slot keeps every action. -/
 theorem strip_step (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (t : Thread sE Bn) (a : OwnedAction) (d : OwnedCfg)
-    (H : v[j].unfold = .guard t)
+    (H : v[j].observe = .guard t)
     (Hs : owned_step (set_pool c (mk_pool (n + 1) (v.set j t) g (some j))) a d) :
     owned_step (set_pool c (mk_pool (n + 1) v g (some j))) a d := by
-  have E : v[j] = .guard t := unfold_inj (by rw [H, unfold_guard])
   change focus_step _ n (v.set j t) g j a d at Hs
   change focus_step _ n v g j a d
   have hs : (v.set j t)[j] = t := by simp
@@ -447,7 +502,7 @@ theorem strip_step (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
   rw [hs] at Hs
   rcases Hs with ⟨t1, Hh, rfl, rfl⟩ | ⟨k, Hh, rfl, rfl⟩ | ⟨k, Hh, rfl, rfl⟩ | ⟨Hh, rfl, rfl⟩ |
     ⟨e, k, kind, y, c1, Hh, Hpr, rfl, rfl⟩ <;>
-    have Hh' := headed_guard _ _ _ E Hh
+    have Hh' := headed_guard _ _ _ H Hh
   · exact .inl ⟨t1, Hh', rfl, by simp [Vector.set_set, set_pool]⟩
   · exact .inr (.inl ⟨k, Hh', rfl, by simp [Vector.set_set, set_pool]⟩)
   · exact .inr (.inr (.inl ⟨k, Hh', rfl, by simp [Vector.set_set, set_pool]⟩))
@@ -457,7 +512,7 @@ theorem strip_step (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
 
 theorem strip_head_confined (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (H : v[j].unfold = .guard t)
+    (H : v[j].observe = .guard t)
     (Hc : head_confined (set_pool c (mk_pool (n + 1) v g (some j)))) :
     head_confined (set_pool c (mk_pool (n + 1) (v.set j t) g (some j))) := by
   intro t0 i e k Hf Hh
@@ -466,16 +521,14 @@ theorem strip_head_confined (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
   obtain ⟨rfl, rfl⟩ := Hf
   have Hh' : headed (v.set j t)[j] (.vis (E := CEff) (.inr (.inr e)) k) := Hh
   rw [hs] at Hh'
-  exact Hc v[j] g[j] e k rfl (headed_guard _ _ _ (unfold_inj (by rw [H, unfold_guard])) Hh')
+  exact Hc v[j] g[j] e k rfl (headed_guard _ _ _ H Hh')
 
 theorem erasable_guard (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (H : v[j].unfold = .guard t) (He : erasable (set_pool c (mk_pool (n + 1) v g (some j)))) :
+    (H : v[j].observe = .guard t) (He : erasable (set_pool c (mk_pool (n + 1) v g (some j)))) :
     erasable (set_pool c (mk_pool (n + 1) (v.set j t) g (some j))) := by
   obtain ⟨W, F, Bf, Cf⟩ := He
-  have Ht := thread_ok_guards 1 v[j] t (unfold_inj (by rw [H, guards_succ, guards_zero,
-    unfold_guard]))
-    (pool_ok_nth v j ⟨F, Bf⟩)
+  have Ht := thread_ok_guards 1 v[j] t (.cons H (.nil _)) (pool_ok_nth v j ⟨F, Bf⟩)
   obtain ⟨F', Bf'⟩ := pool_ok_replace v j t ⟨F, Bf⟩ Ht
   refine ⟨W, F', Bf', fun d Hd => ?_⟩
   rcases Hd.cases_head with rfl | ⟨d1, ⟨a, Ha⟩, Hrest⟩
@@ -483,10 +536,6 @@ theorem erasable_guard (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
   · exact Cf d (Star.head ⟨a, strip_step c n v g j t a d1 H Ha⟩ Hrest)
 
 /-! ## Erasure -/
-
-theorem headed_obs (t : Thread sE Bn) (ot : CTreeF CEff Bn PUnit (Thread sE Bn))
-    (H : t.unfold = ot) : headed t (CTree.fold ot) :=
-  ⟨0, by rw [← H, fold_unfold]; rfl⟩
 
 theorem erasable_reach (c d : OwnedCfg) (He : erasable c) (H : Star owned_next c d) :
     erasable d := by
@@ -531,22 +580,33 @@ theorem owned_interp_set_pool (c : OwnedCfg) (n : Nat) (v : Pool sE Bn n) (g : V
     (f : Option (Fin n)) :
     owned_interp (set_pool c (mk_pool n v g f)) = RHS n v f (joined_state c) := rfl
 
-theorem guards_trans_inv {E B : Effect.{0}} {X : Type} {l : Label E} (n : Nat)
-    {t u : CTree E B X} (h : trans l (guards n t) u) : trans l t u := by
+theorem guards_trans_inv {E B : Effect.{0}} {X : Type v} {l : Label.{0,v} E} (n : Nat)
+    {t u : CTree.{0,v} E B X} (h : trans l (guards n t) u) : trans l t u := by
   induction n with
   | zero => exact h
   | succ n ih => exact ih (trans_guard_inv h)
 
+private theorem path_trans {t z u : OwnedTree} {n l}
+    (p : GuardPath n t z) (ht : trans l z u) : trans l t u := by
+  induction p with
+  | nil => exact ht
+  | cons hg _ ih => unfold CTree.trans; rw [hg]; exact .guard (ih ht)
+
+private theorem path_sbisim {t z v u : OwnedTree} {n} (p : GuardPath n t z)
+    (hz : z.observe = v.observe) (hv : v ~ u) : t ~ u :=
+  sbisim_trans (sbisim_equ_l p.equ_guards (guards_sbisim n z))
+    (sbisim_equ_l (equ_of_observe_eq hz) hv)
+
 /-- Labels other than those of selection and source steps are single observations. -/
 theorem erase_label_shape (a : OwnedAction) (h : ManagedHeap)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (hl : erase_action_label a h = some l) :
+    (l : OwnedLabel) (hl : erase_action_label a h = some l) :
     (l = .tau ∧ (a.action_kind = .select ∨ a.action_kind = .step)) ∨
       ∃ o, l = .obs (E := writerE (CSLObs (Nat × Nat))) o ⟨⟩ := by
   unfold erase_action_label at hl
   split at hl <;> cases hl <;> simp_all
 
 theorem action_logs_some (a : OwnedAction) (h : ManagedHeap)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (hl : erase_action_label a h = some l) :
+    (l : OwnedLabel) (hl : erase_action_label a h = some l) :
     action_logs a h = label_logs [l] := by
   simp [action_logs, hl]
 
@@ -583,77 +643,77 @@ theorem owned_interp_action (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg) (He 
     refine ⟨fun h => by simp [erase_action_label, act] at h, fun l hl => ?_⟩
     simp only [erase_action_label, act, Option.some.injEq] at hl
     subst hl
-    rw [owned_interp_set_pool c _ v g none, rhs_none]
     cases n with
     | zero =>
       obtain rfl : j = 0 := Fin.fin_one_eq_zero j
-      exact ⟨_, trans_step _, guards_sbisim 2 _⟩
+      refine ⟨_, ?_, guards_sbisim 3 _⟩
+      unfold CTree.trans
+      rw [owned_interp_set_pool, interp_schedule_nd_select_zero_observe]
+      exact .step
     | succ n =>
-      refine ⟨_, ?_, guards_sbisim 2 _⟩
+      refine ⟨_, ?_, guards_sbisim 3 _⟩
+      unfold CTree.trans
+      rw [owned_interp_set_pool, interp_schedule_nd_select_succ_observe]
       exact trans_br' (B₁ := Bn) ⟨j⟩ (guards_trans 2 (trans_step _))
   have Hs : focus_step _ n v g j a d := Hs
-  rcases Hs with ⟨t, ⟨m, Hh⟩, rfl, rfl⟩ | ⟨k, ⟨m, Hh⟩, rfl, rfl⟩ | ⟨k, ⟨m, Hh⟩, rfl, rfl⟩ |
-    ⟨⟨m, Hh⟩, rfl, rfl⟩ | ⟨e, k, kind, y, c1, ⟨m, Hh⟩, P, rfl, rfl⟩ <;>
-    have E := rhs_focus_guards c n v g j m _ Hh
-  · rw [owned_interp_set_pool c _ (v.set j (.step t)) g (some j),
-      rhs_step n (v.set j (.step t)) j t _ (by simp [unfold_step]), Vector.set_set] at E
-    refine ⟨fun h => by simp [erase_action_label, act] at h, fun l hl => ?_⟩
+  rcases Hs with ⟨t, ⟨m, z, p, Hh⟩, rfl, rfl⟩ | ⟨k, ⟨m, z, p, Hh⟩, rfl, rfl⟩ |
+    ⟨k, ⟨m, z, p, Hh⟩, rfl, rfl⟩ | ⟨⟨m, z, p, Hh⟩, rfl, rfl⟩ |
+    ⟨e, k, kind, y, c1, ⟨m, z, p, Hh⟩, P, rfl, rfl⟩ <;>
+    have path := rhs_focus_guards c n v g j m z p
+  · refine ⟨fun h => by simp [erase_action_label, act] at h, fun l hl => ?_⟩
     simp only [erase_action_label, act, Option.some.injEq] at hl
     subst hl
-    exact ⟨_, by rw [E]; exact guards_trans m (trans_step _), guards_sbisim 2 _⟩
-  · rw [owned_interp_set_pool c _ (v.set j (.vis (.inl ⟨⟩) k)) g (some j),
-      rhs_yield n (v.set j (.vis (.inl ⟨⟩) k)) j k _ (by simp [unfold_vis]),
-      Vector.set_set] at E
-    refine ⟨fun _ => ?_, fun l hl => by simp [erase_action_label, act] at hl⟩
-    rw [E]
-    exact sbisim_trans (guards_sbisim m _) (sb_guard _)
-  · rw [owned_interp_set_pool c _ (v.set j (.vis (.inr (.inl ⟨⟩)) k)) g (some j),
-      rhs_fork n (v.set j (.vis (.inr (.inl ⟨⟩)) k)) j k _ (by simp [unfold_vis]),
-      Vector.set_set] at E
-    refine ⟨fun _ => ?_, fun l hl => by simp [erase_action_label, act] at hl⟩
-    rw [E]
-    exact sbisim_trans (guards_sbisim m _) (sb_guard _)
-  · rw [owned_interp_set_pool c _ (v.set j (pure ⟨⟩)) g (some j),
-      rhs_ret n (v.set j (pure ⟨⟩)) j _ (by simp [unfold_pure])] at E
-    refine ⟨fun _ => ?_, fun l hl => by simp [erase_action_label, act] at hl⟩
-    rw [E, show (v.set j (pure ⟨⟩)).eraseIdx j = vector_remove v j from
-      vector_remove_replace v j _]
-    exact sbisim_trans (guards_sbisim m _) (sb_guard _)
+    refine ⟨_, path_trans path ?_, guards_sbisim 3 _⟩
+    unfold CTree.trans
+    rw [owned_interp_set_pool, rhs_step_observe n (v.set j z) j t _
+      (by simpa [Fin.getElem_fin] using Hh), Vector.set_set]
+    exact .step
+  · refine ⟨fun _ => path_sbisim path ?_ (sb_guard _),
+      fun l hl => by simp [erase_action_label, act] at hl⟩
+    rw [owned_interp_set_pool, rhs_yield_observe n (v.set j z) j k _
+      (by simpa [Fin.getElem_fin] using Hh), Vector.set_set]
+    rfl
+  · refine ⟨fun _ => path_sbisim path ?_ (sb_guard _),
+      fun l hl => by simp [erase_action_label, act] at hl⟩
+    rw [owned_interp_set_pool, rhs_fork_observe n (v.set j z) j k _
+      (by simpa [Fin.getElem_fin] using Hh), Vector.set_set]
+    rfl
+  · refine ⟨fun _ => path_sbisim path ?_ (sb_guard _),
+      fun l hl => by simp [erase_action_label, act] at hl⟩
+    rw [owned_interp_set_pool, rhs_ret_observe n (v.set j z) j _
+      (by simpa [Fin.getElem_fin] using Hh),
+      show (v.set j z).eraseIdx j = vector_remove v j from vector_remove_replace v j z]
+    rfl
   · obtain ⟨W, F, Bf, C⟩ := He
     have Hok : component_event_ok e :=
-      thread_ok_vis_ok e k (thread_ok_headed v[j] _ ⟨m, Hh⟩ (pool_ok_nth v j ⟨F, Bf⟩))
+      thread_ok_vis_ok e k (thread_ok_headed v[j] _ ⟨m, z, p, Hh⟩ (pool_ok_nth v j ⟨F, Bf⟩))
     have Ha : prim_addr_ok ((set_pool c (mk_pool (n + 1) v g (some j))).anchor g[j]) e :=
-      C _ .refl v[j] g[j] e k rfl ⟨m, Hh⟩
+      C _ .refl v[j] g[j] e k rfl ⟨m, z, p, Hh⟩
     have Hr : sh e (joined_state c) = emit_list (action_logs (act g[j] kind) (joined_heap c1))
         (pure (y, joined_state c1)) := by
       have H0 := prim_reflect_joined g[j] _ e W Hok Ha
       rw [P] at H0; exact H0
-    rw [owned_interp_set_pool c _ (v.set j (.vis (.inr (.inr e)) k)) g (some j),
-      rhs_user n (v.set j (.vis (.inr (.inr e)) k)) j e k _ (by simp [unfold_vis])] at E
-    change _ = guards m (sh e (joined_state c) >>= _) at E
-    rw [Hr, emit_list_ret_bind] at E
+    have E := rhs_prim_observe n (v.set j z) j e k (joined_state c)
+      (by simpa [Fin.getElem_fin] using Hh) Hr
     simp only [Vector.set_set] at E
-    change owned_interp _ = guards m (emit_list _
-      (guards 2 (owned_interp (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j)))))) at E
     rw [show joined_heap c1 = joined_heap (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g
       (some j))) from rfl] at E
     have Hk := prim_step_kind _ _ _ _ _ _ P
     rcases hl : erase_action_label (act g[j] kind)
       (joined_heap (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j)))) with _ | l
     · rw [action_logs_none _ _ hl] at E
-      refine ⟨fun _ => ?_, fun l h => by cases h⟩
-      rw [E]
-      exact sbisim_trans (guards_sbisim m _) (guards_sbisim 2 _)
+      exact ⟨fun _ => path_sbisim path E (guards_sbisim 3 _), fun l h => by cases h⟩
     · rcases erase_label_shape _ _ l hl with ⟨-, hk | hk⟩ | ⟨o, rfl⟩
       · exact absurd hk Hk.1
       · exact absurd hk Hk.2
-      rw [action_logs_some _ _ _ hl, show label_logs [Label.obs o PUnit.unit] = [o] from rfl,
+      rw [action_logs_some _ _ _ hl, show label_logs [(.obs o ⟨⟩ : OwnedLabel)] = [o] from rfl,
         emit_list_cons] at E
       refine ⟨fun h => (by cases h), fun l' hl' => ?_⟩
       cases hl'
-      refine ⟨_, ?_, guards_sbisim 2 _⟩
-      rw [E]
-      exact guards_trans m (trans_vis (E := writerE (CSLObs (Nat × Nat))) ⟨⟩ _)
+      refine ⟨_, path_trans path ?_, guards_sbisim 3 _⟩
+      unfold CTree.trans
+      rw [owned_interp_set_pool, E]
+      exact trans_vis (E := writerE (CSLObs (Nat × Nat))) ⟨⟩ _
 
 /-- Selection contributes one raw step. -/
 theorem owned_interp_select (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
@@ -699,7 +759,7 @@ theorem owned_project_label_none (i : Side) (c : OwnedCfg) (a : OwnedAction)
   unfold project_action erase_action_label
   split <;> split <;> simp_all [act]
 
-theorem owned_label_not_value (a : OwnedAction) (h : ManagedHeap) {X : Type} (x : X) :
+theorem owned_label_not_value (a : OwnedAction) (h : ManagedHeap) {X : Type 1} (x : X) :
     erase_action_label a h ≠ some (.val x) := by
   intro hl
   rcases erase_label_shape a h _ hl with ⟨h, -⟩ | ⟨o, h⟩ <;> cases h
@@ -731,7 +791,7 @@ theorem owned_interp_silent (c d : OwnedCfg) (He : erasable c) (Hp : Star silent
     exact sbisim_trans ih ((owned_interp_action _ a _ (owned_silent_erasable _ _ He Hp) Hs).1 Hl)
 
 theorem owned_interp_visible (c d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (He : erasable c) (Hp : Star silent_next c d)
+    (l : OwnedLabel) (He : erasable c) (Hp : Star silent_next c d)
     (Hs : owned_step d a d') (Hl : erase_action_label a (joined_heap d') = some l) :
     ∃ T, trans l (owned_interp c) T ∧ T ~ owned_interp d' := by
   obtain ⟨U, HU, EU⟩ := (owned_interp_action d a d' (owned_silent_erasable c d He Hp) Hs).2 l Hl
@@ -743,22 +803,22 @@ theorem owned_interp_visible (c d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg)
 
 /-- A finite answer of the canonical runner: a silent owned prefix, then one visible action or
 the terminal empty pool. -/
-def owned_forward_result (c : OwnedCfg) (l : Label (writerE (CSLObs (Nat × Nat))))
-    (T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) : Prop :=
+def owned_forward_result (c : OwnedCfg) (l : OwnedLabel)
+    (T : OwnedTree) : Prop :=
   ∃ d, Star silent_next c d ∧
     ((∃ a d', owned_step d a d' ∧ erase_action_label a (joined_heap d') = some l ∧
         T ~ owned_interp d') ∨
-     (d.pool.size = 0 ∧ l = .val (PUnit.unit, joined_state d) ∧
-        T ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))))
+     (d.pool.size = 0 ∧ l = .val ((⟨⟩ : PUnit.{2}), joined_state d) ∧
+        T ~ (.stuck : OwnedTree)))
 
 theorem owned_result_visible (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))
+    (l : OwnedLabel) (T : OwnedTree)
     (Hs : owned_step c a d) (Hl : erase_action_label a (joined_heap d) = some l)
     (HT : T ~ owned_interp d) : owned_forward_result c l T :=
   ⟨c, .refl, .inl ⟨a, d, Hs, Hl, HT⟩⟩
 
 theorem owned_result_silent (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))
+    (l : OwnedLabel) (T : OwnedTree)
     (Hs : owned_step c a d) (Hl : erase_action_label a (joined_heap d) = none)
     (H : owned_forward_result d l T) : owned_forward_result c l T :=
   let ⟨out, Hp, Hout⟩ := H; ⟨out, Star.head ⟨a, Hs, Hl⟩ Hp, Hout⟩
@@ -767,8 +827,8 @@ theorem owned_result_silent (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg)
 back to the original focused slot instead. -/
 theorem owned_result_guard (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))
-    (Hg : v[j].unfold = .guard t)
+    (l : OwnedLabel) (T : OwnedTree)
+    (Hg : v[j].observe = .guard t)
     (H : owned_forward_result (set_pool c (mk_pool (n + 1) (v.set j t) g (some j))) l T) :
     owned_forward_result (set_pool c (mk_pool (n + 1) v g (some j))) l T := by
   obtain ⟨d, Hp, Hout⟩ := H
@@ -782,12 +842,12 @@ theorem owned_result_guard (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
 source guards lift the eventual finite result. -/
 theorem owned_interp_head (c : OwnedCfg) (He : erasable c) :
     (∀ l T, trans l (owned_interp c) T → owned_forward_result c l T) ∨
-    ∃ d k, owned_interp c = guards (k + 1) (owned_interp d) ∧ erasable d ∧
+    ∃ d k, GuardPath (k + 1) (owned_interp c) (owned_interp d) ∧ erasable d ∧
       ∀ l T, owned_forward_result d l T → owned_forward_result c l T := by
   suffices ∀ n v g f, erasable (set_pool c (mk_pool n v g f)) →
       (∀ l T, trans l (owned_interp (set_pool c (mk_pool n v g f))) T →
         owned_forward_result (set_pool c (mk_pool n v g f)) l T) ∨
-      ∃ d k, owned_interp (set_pool c (mk_pool n v g f)) = guards (k + 1) (owned_interp d) ∧
+      ∃ d k, GuardPath (k + 1) (owned_interp (set_pool c (mk_pool n v g f))) (owned_interp d) ∧
         erasable d ∧ ∀ l T, owned_forward_result d l T →
           owned_forward_result (set_pool c (mk_pool n v g f)) l T from
     this c.pool.size c.pool.threads c.pool.tags c.pool.focus He
@@ -796,54 +856,60 @@ theorem owned_interp_head (c : OwnedCfg) (He : erasable c) :
   rcases n with _ | n
   · rcases f with _ | j
     · refine .inl fun l T HT => ?_
-      rw [owned_interp_set_pool, rhs_empty] at HT
-      obtain ⟨rfl, rfl⟩ := trans_ret_inv HT
+      unfold CTree.trans at HT
+      rw [owned_interp_set_pool, rhs_empty_observe] at HT
+      cases HT
       exact ⟨_, .refl, .inr ⟨rfl, rfl, sbisim_refl _⟩⟩
     · exact j.elim0
   rcases f with _ | j
   · refine .inl fun l T HT => ?_
-    rw [owned_interp_set_pool, rhs_none] at HT
+    unfold CTree.trans at HT
+    rw [owned_interp_set_pool] at HT
     cases n with
     | zero =>
-      obtain ⟨rfl, rfl⟩ := trans_step_inv HT
+      rw [interp_schedule_nd_select_zero_observe] at HT
+      cases HT
       exact owned_result_visible _ (act g[0] .select) _ _ _ ⟨0, rfl, rfl⟩ rfl
-        (guards_sbisim 2 _)
+        (guards_sbisim 3 _)
     | succ n =>
+      rw [interp_schedule_nd_select_succ_observe] at HT
       obtain ⟨⟨j⟩, HT⟩ := trans_br'_inv HT
       obtain ⟨rfl, rfl⟩ := trans_step_inv (guards_trans_inv 2 HT)
       exact owned_result_visible _ (act g[j] .select) _ _ _ ⟨j, rfl, rfl⟩ rfl
-        (guards_sbisim 2 _)
+        (guards_sbisim 3 _)
   have He : erasable (set_pool c (mk_pool (n + 1) v g (some j))) := ⟨W, F, Bf, Cf⟩
   have Ht := pool_ok_nth v j ⟨F, Bf⟩
-  rcases H : v[j].unfold with ⟨⟩ | _ | t | t | ⟨(⟨⟩ | ⟨⟩ | pe), k⟩ | ⟨b, k⟩
+  rcases H : v[j].observe with ⟨⟩ | _ | t | t | ⟨(⟨⟩ | ⟨⟩ | pe), k⟩ | ⟨b, k⟩
   · -- return
     have Hs : owned_step (set_pool c (mk_pool (n + 1) v g (some j))) (act g[j] .ret)
         (set_pool c (mk_pool n (vector_remove v j) (vector_remove g j) none)) :=
       .inr (.inr (.inr (.inl ⟨headed_obs _ _ H, rfl, rfl⟩)))
-    exact .inr ⟨_, 0, by rw [owned_interp_set_pool, rhs_ret n v j _ H]; rfl,
+    exact .inr ⟨_, 0, .cons (rhs_ret_observe n v j _ H) (.nil _),
       erasable_step _ _ _ He Hs, fun l T => owned_result_silent _ _ _ l T Hs rfl⟩
   · refine .inl fun l T HT => ?_
-    rw [owned_interp_set_pool, rhs_stuck n v j _ H] at HT
-    exact (trans_stuck_inv HT).elim
+    unfold CTree.trans at HT
+    rw [owned_interp_set_pool, rhs_stuck_observe n v j _ H] at HT
+    cases HT
   · refine .inl fun l T HT => ?_
-    rw [owned_interp_set_pool, rhs_step n v j t _ H] at HT
-    obtain ⟨rfl, rfl⟩ := trans_step_inv HT
+    unfold CTree.trans at HT
+    rw [owned_interp_set_pool, rhs_step_observe n v j t _ H] at HT
+    cases HT
     exact owned_result_visible _ (act g[j] .step) _ _ _ (.inl ⟨t, headed_obs _ _ H, rfl, rfl⟩)
-      rfl (guards_sbisim 2 _)
-  · exact .inr ⟨_, 0, by rw [owned_interp_set_pool, rhs_guard n v j t _ H]; rfl,
+      rfl (guards_sbisim 3 _)
+  · exact .inr ⟨_, 0, .cons (rhs_guard_observe n v j t _ H) (.nil _),
       erasable_guard c n v g j t H He, fun l T => owned_result_guard c n v g j t l T H⟩
   · -- yield
     have Hs : owned_step (set_pool c (mk_pool (n + 1) v g (some j))) (act g[j] .yield)
         (set_pool c (mk_pool (n + 1) (v.set j (k ⟨⟩)) g none)) :=
       .inr (.inl ⟨k, headed_obs _ _ H, rfl, rfl⟩)
-    exact .inr ⟨_, 0, by rw [owned_interp_set_pool, rhs_yield n v j k _ H]; rfl,
+    exact .inr ⟨_, 0, .cons (rhs_yield_observe n v j k _ H) (.nil _),
       erasable_step _ _ _ He Hs, fun l T => owned_result_silent _ _ _ l T Hs rfl⟩
   · -- fork
     have Hs : owned_step (set_pool c (mk_pool (n + 1) v g (some j))) (act g[j] .fork)
         (set_pool c (mk_pool (n + 2) (Vector.cons (k true) (v.set j (k false)))
           (Vector.cons g[j] g) (some j.succ))) :=
       .inr (.inr (.inl ⟨k, headed_obs _ _ H, rfl, rfl⟩))
-    exact .inr ⟨_, 0, by rw [owned_interp_set_pool, rhs_fork n v j k _ H]; rfl,
+    exact .inr ⟨_, 0, .cons (rhs_fork_observe n v j k _ H) (.nil _),
       erasable_step _ _ _ He Hs, fun l T => owned_result_silent _ _ _ l T Hs rfl⟩
   · -- primitive
     have Hok : component_event_ok pe :=
@@ -851,21 +917,17 @@ theorem owned_interp_head (c : OwnedCfg) (He : erasable c) :
     have Ha : prim_addr_ok ((set_pool c (mk_pool (n + 1) v g (some j))).anchor g[j]) pe :=
       Cf _ .refl v[j] g[j] pe k rfl (headed_obs _ _ H)
     have Hr0 := prim_reflect_joined g[j] _ pe W Hok Ha
-    have E := rhs_user n v j pe k (joined_state c) H
     rcases P : prim_step g[j] (set_pool c (mk_pool (n + 1) v g (some j))) pe with
       _ | ⟨kind, y, c1⟩ <;> rw [P] at Hr0
     · have Hr : sh pe (joined_state c) = .stuck := Hr0
       refine .inl fun l T HT => ?_
-      rw [owned_interp_set_pool, E] at HT
-      change trans l (sh pe (joined_state c) >>= _) T at HT
-      rw [Hr, stuck_bind] at HT
-      exact (trans_stuck_inv HT).elim
+      unfold CTree.trans at HT
+      rw [owned_interp_set_pool, rhs_user_observe n v j pe k _ H, Hr, lift_stuck, stuck_bind,
+        observe_stuck] at HT
+      cases HT
     have Hr : sh pe (joined_state c) = emit_list (action_logs (act g[j] kind) (joined_heap c1))
         (pure (y, joined_state c1)) := Hr0
-    change _ = sh pe (joined_state c) >>= _ at E
-    rw [Hr, emit_list_ret_bind] at E
-    change RHS (n + 1) v (some j) (joined_state c) = emit_list _
-      (guards 2 (owned_interp (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j))))) at E
+    have E := rhs_prim_observe n v j pe k (joined_state c) H Hr
     rw [show joined_heap c1 = joined_heap (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g
       (some j))) from rfl] at E
     have Hs : owned_step (set_pool c (mk_pool (n + 1) v g (some j))) (act g[j] kind)
@@ -875,62 +937,67 @@ theorem owned_interp_head (c : OwnedCfg) (He : erasable c) :
     rcases hl : erase_action_label (act g[j] kind)
       (joined_heap (set_pool c1 (mk_pool (n + 1) (v.set j (k y)) g (some j)))) with _ | l
     · rw [action_logs_none _ _ hl] at E
-      exact .inr ⟨_, 1, E, erasable_step _ _ _ He Hs,
+      exact .inr ⟨_, 2, .cons E (.cons rfl (.cons rfl (.nil _))), erasable_step _ _ _ He Hs,
         fun l T => owned_result_silent _ _ _ l T Hs hl⟩
     · rcases erase_label_shape _ _ l hl with ⟨-, hk | hk⟩ | ⟨o, rfl⟩
       · exact absurd hk Hk.1
       · exact absurd hk Hk.2
-      rw [action_logs_some _ _ _ hl, show label_logs [Label.obs o PUnit.unit] = [o] from rfl,
+      rw [action_logs_some _ _ _ hl, show label_logs [(.obs o ⟨⟩ : OwnedLabel)] = [o] from rfl,
         emit_list_cons] at E
       refine .inl fun l' T HT => ?_
+      unfold CTree.trans at HT
       rw [owned_interp_set_pool, E] at HT
       obtain ⟨⟨⟩, rfl, rfl⟩ := trans_vis_inv HT
-      exact owned_result_visible _ _ _ _ _ Hs hl (guards_sbisim 2 _)
+      exact owned_result_visible _ _ _ _ _ Hs hl (guards_sbisim 3 _)
   · exfalso
     have Hb := Ht.2
     rw [branchfree_unfold, H] at Hb
     cases Hb
 
-private theorem owned_interp_trans_aux {l : Label (writerE (CSLObs (Nat × Nat)))}
-    {ot : CTreeF (writerE (CSLObs (Nat × Nat))) Bn (PUnit × SSig)
-      (ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))}
-    {T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)} (HT : Trans_ l ot T) :
-    Trans_ l ot T → ∀ n c, erasable c → ot = (guards n (owned_interp c)).unfold →
-      owned_forward_result c l T := by
+private theorem owned_interp_trans_aux {l : OwnedLabel}
+    {ot : CTreeF (writerE (CSLObs (Nat × Nat))) Bn (PUnit.{2} × SSig) OwnedTree}
+    {T : OwnedTree} (HT : Trans_ l ot T) :
+    ∀ c n, erasable c → ∀ (t : OwnedTree), t.observe = ot →
+      GuardPath n t (owned_interp c) → owned_forward_result c l T := by
+  suffices Trans_ l ot T → ∀ c n, erasable c → ∀ t, t.observe = ot →
+      GuardPath n t (owned_interp c) → owned_forward_result c l T from this HT
   induction HT
-  case guard t t' l h ih =>
-    intro H0 n c He Et
+  case guard q T l h ih =>
+    intro HT c n He t ho p
     cases n with
     | succ n =>
-      rw [guards_succ, unfold_guard] at Et
-      injection Et with Et
-      exact ih h n c He (congrArg CTree.unfold Et)
+      obtain ⟨q', hg, tail⟩ := GuardPath.succ_iff.mp p
+      cases CTreeF.guard.inj (ho.symm.trans hg)
+      exact ih h c n He _ rfl tail
     | zero =>
-      rcases owned_interp_head c He with Hnow | ⟨d, k, Eh, Hd, Hlift⟩
-      · exact Hnow _ _ (by
-          unfold CTree.trans; rw [← guards_zero (owned_interp c), ← Et]; exact H0)
-      · rw [guards_zero, Eh, guards_succ, unfold_guard] at Et
-        injection Et with Et
-        exact Hlift _ _ (ih h k d Hd (congrArg CTree.unfold Et))
+      obtain rfl := GuardPath.zero_iff.mp p
+      rcases owned_interp_head c He with now | ⟨d, k, path, Hd, back⟩
+      · exact now _ _ (by unfold CTree.trans; rwa [ho])
+      · obtain ⟨q', hg, tail⟩ := GuardPath.succ_iff.mp path
+        cases CTreeF.guard.inj (ho.symm.trans hg)
+        exact back _ _ (ih h d k Hd _ rfl tail)
   all_goals
-    intro H0 n c He Et
+    intro HT c n He t ho p
     cases n with
-    | succ n => rw [guards_succ, unfold_guard] at Et; cases Et
+    | succ n =>
+      obtain ⟨_, hg, _⟩ := GuardPath.succ_iff.mp p
+      rw [ho] at hg; cases hg
     | zero =>
-      rcases owned_interp_head c He with Hnow | ⟨d, k, Eh, -, -⟩
-      · exact Hnow _ _ (by
-          unfold CTree.trans; rw [← guards_zero (owned_interp c), ← Et]; exact H0)
-      · rw [guards_zero, Eh, guards_succ, unfold_guard] at Et; cases Et
+      obtain rfl := GuardPath.zero_iff.mp p
+      rcases owned_interp_head c He with now | ⟨_, _, path, _⟩
+      · exact now _ _ (by unfold CTree.trans; rwa [ho])
+      · obtain ⟨_, hg, _⟩ := GuardPath.succ_iff.mp path
+        rw [ho] at hg; cases hg
 
-theorem owned_interp_trans_forward (c : OwnedCfg) (l : Label (writerE (CSLObs (Nat × Nat))))
-    (T : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) (He : erasable c)
+theorem owned_interp_trans_forward (c : OwnedCfg) (l : OwnedLabel)
+    (T : OwnedTree) (He : erasable c)
     (HT : trans l (owned_interp c) T) :
     ∃ d, Star silent_next c d ∧
       ((∃ a d', owned_step d a d' ∧ erase_action_label a (joined_heap d') = some l ∧
           T ~ owned_interp d') ∨
-       (d.pool.size = 0 ∧ l = .val (PUnit.unit, joined_state d) ∧
-          T ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)))) :=
-  owned_interp_trans_aux HT HT 0 c He rfl
+       (d.pool.size = 0 ∧ l = .val ((⟨⟩ : PUnit.{2}), joined_state d) ∧
+          T ~ (.stuck : OwnedTree))) :=
+  owned_interp_trans_aux HT c 0 He _ rfl (.nil _)
 
 theorem owned_silent_local (c d : OwnedCfg) (i : Side) (He : active_erasable c)
     (Hp : Star silent_next c d) : owned_interp (project i c) ~ owned_interp (project i d) := by
@@ -947,16 +1014,16 @@ theorem owned_silent_local (c d : OwnedCfg) (i : Side) (He : active_erasable c)
     · rw [owned_equ_eq (owned_step_foreign i b a d' Hs Ho)]; exact sbisim_refl _
 
 theorem owned_label_ktrans (a : OwnedAction) (h : ManagedHeap)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (t u : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))
-    (w : World (writerE (CSLObs (Nat × Nat)))) (Hl : erase_action_label a h = some l)
+    (l : OwnedLabel) (t u : OwnedTree)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (Hl : erase_action_label a h = some l)
     (HT : trans l t u) (Hw : NotDone w) : ktrans t w u (after_logs (action_logs a h) w) := by
   rw [action_logs_some a h l Hl]
   rcases erase_label_shape a h l Hl with ⟨rfl, -⟩ | ⟨o, rfl⟩
   · exact .tau Hw HT
   · exact .obs o ⟨⟩ Hw HT
 
-theorem owned_ktrans_forward (c : OwnedCfg) (w : World (writerE (CSLObs (Nat × Nat))))
-    (u : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) (v : World (writerE (CSLObs (Nat × Nat))))
+theorem owned_ktrans_forward (c : OwnedCfg) (w : World.{0,1} (writerE (CSLObs (Nat × Nat))))
+    (u : OwnedTree) (v : World.{0,1} (writerE (CSLObs (Nat × Nat))))
     (He : erasable c) (Hw : NotDone w) (HT : ktrans (owned_interp c) w u v) (Hv : NotDone v) :
     ∃ d a d' l, Star silent_next c d ∧ owned_step d a d' ∧
       erase_action_label a (joined_heap d') = some l ∧ u ~ owned_interp d' ∧
@@ -974,7 +1041,7 @@ theorem owned_ktrans_forward (c : OwnedCfg) (w : World (writerE (CSLObs (Nat × 
   | finish => cases Hv
 
 theorem owned_owner_ktrans (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg) (i : Side)
-    (w : World (writerE (CSLObs (Nat × Nat)))) (He : active_erasable c) (Hs : owned_step c a d)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (He : active_erasable c) (Hs : owned_step c a d)
     (Ho : a.owner = i) (Hv : erase_action_label a (joined_heap d) ≠ none) (Hw : NotDone w) :
     ∃ u, ktrans (owned_interp (project i c)) w u
         (after_logs (action_logs (project_action i c a) (joined_heap (project i d))) w) ∧
@@ -987,21 +1054,21 @@ theorem owned_owner_ktrans (c : OwnedCfg) (a : OwnedAction) (d : OwnedCfg) (i : 
     owned_interp_visible _ _ _ _ l (owned_active_local c i He) .refl Hq Hl
   exact ⟨u, owned_label_ktrans _ _ l _ u w Hl Hu Hw, Eu⟩
 
-theorem owned_interp_val_forward (c : OwnedCfg) (r : PUnit × SSig)
-    (u : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) (He : erasable c)
+theorem owned_interp_val_forward (c : OwnedCfg) (r : PUnit.{2} × SSig)
+    (u : OwnedTree) (He : erasable c)
     (HT : trans (.val r) (owned_interp c) u) :
-    ∃ d, Star silent_next c d ∧ d.pool.size = 0 ∧ r = (PUnit.unit, joined_state d) ∧
-      u ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+    ∃ d, Star silent_next c d ∧ d.pool.size = 0 ∧ r = ((⟨⟩ : PUnit.{2}), joined_state d) ∧
+      u ~ (.stuck : OwnedTree) := by
   obtain ⟨d, Hp, ⟨a, d', -, Hl, -⟩ | ⟨Hz, Hl, Eu⟩⟩ := owned_interp_trans_forward c _ u He HT
   · exact absurd Hl (owned_label_not_value a _ r)
   · exact ⟨d, Hp, Hz, val_eq_inv Hl, Eu⟩
 
-theorem owned_ktrans_terminal (c : OwnedCfg) (w : World (writerE (CSLObs (Nat × Nat))))
-    (u : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) (v : World (writerE (CSLObs (Nat × Nat))))
+theorem owned_ktrans_terminal (c : OwnedCfg) (w : World.{0,1} (writerE (CSLObs (Nat × Nat))))
+    (u : OwnedTree) (v : World.{0,1} (writerE (CSLObs (Nat × Nat))))
     (He : erasable c) (HT : ktrans (owned_interp c) w u v) (Hnd : ¬ NotDone v) :
     ∃ d, Star silent_next c d ∧ d.pool.size = 0 ∧
-      u ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) ∧
-      DoneWith (fun r predecessor => r = (PUnit.unit, joined_state d) ∧ predecessor = w) v := by
+      u ~ (.stuck : OwnedTree) ∧
+      DoneWith (fun r predecessor => r = ((⟨⟩ : PUnit.{2}), joined_state d) ∧ predecessor = w) v := by
   cases HT with
   | tau Hw => exact absurd Hw Hnd
   | obs e x => exact absurd (.obs e x) Hnd
@@ -1055,19 +1122,19 @@ theorem owned_side_ready_empty (i : Side) (c : OwnedCfg) (Hr : owned_side_ready 
     exact absurd (Hz ▸ r.isLt : r.val < 0) (Nat.not_lt_zero _)
 
 theorem owned_interp_terminal (c : OwnedCfg) (_ : erasable c) (Hz : c.pool.size = 0) :
-    owned_interp c ~ (pure (PUnit.unit, joined_state c) :
-      ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+    owned_interp c ~ (pure ((⟨⟩ : PUnit.{2}), joined_state c) :
+      OwnedTree) := by
   rcases c with ⟨⟨n, v, g, f⟩, an, he, cx, b, co, la⟩
   cases Hz
   rcases f with _ | j
-  · exact (rhs_empty v _).symm ▸ sbisim_refl _
+  · exact equ_sbisim (rhs_empty v _)
   · exact j.elim0
 
 theorem owned_interp_terminal_trans (c d : OwnedCfg) (He : erasable c)
     (Hp : Star silent_next c d) (Hz : d.pool.size = 0) :
-    ∃ T, trans (.val (PUnit.unit, joined_state d)) (owned_interp c) T ∧
-      T ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  have Eback : (pure (PUnit.unit, joined_state d) : ctreeW (CSLObs (Nat × Nat)) Bn _) ~
+    ∃ T, trans (.val ((⟨⟩ : PUnit.{2}), joined_state d)) (owned_interp c) T ∧
+      T ~ (.stuck : OwnedTree) := by
+  have Eback : (pure ((⟨⟩ : PUnit.{2}), joined_state d) : OwnedTree) ~
       owned_interp c :=
     sbisim_trans (sbisim_symm (owned_interp_terminal d (owned_silent_erasable c d He Hp) Hz))
       (sbisim_symm (owned_interp_silent c d He Hp))

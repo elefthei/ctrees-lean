@@ -25,15 +25,16 @@ open ITree (Effect)
 /-! ## Shallow kernels -/
 
 section Shallow
-variable {E B : Effect.{u}} {X : Type u} {q : Ticlq} {P Q : CTree.{_,0} E B X → World E → Prop}
-  {t : CTree.{_,0} E B X} {w : World E}
+variable {E B : Effect.{u}} {X : Type (max u v)} {q : Ticlq}
+  {P Q : CTree.{u,v} E B X → World.{u,max u v} E → Prop}
+  {t : CTree.{u,v} E B X} {w : World.{u,max u v} E}
 
 theorem quntil_unfold : quntil q P Q t w ↔ Q t w ∨ qnext q P (quntil q P Q) t w := by
   cases q
   · exact auc_unfold
   · exact euc_unfold
 
-theorem qnext_vis_iff {e : E.I} {k : E.O e → CTree.{_,0} E B X} (y₀ : E.O e)
+theorem qnext_vis_iff {e : E.I} {k : E.O e → CTree.{u,v} E B X} (y₀ : E.O e)
     (hlive : ∀ t w, P t w → NotDone w) :
     qnext q P Q (CTree.vis e k) w ↔
       P (CTree.vis e k) w ∧
@@ -50,7 +51,7 @@ theorem qnext_vis_iff {e : E.I} {k : E.O e → CTree.{_,0} E B X} (y₀ : E.O e)
     obtain ⟨y, rfl, rfl, -⟩ := ktrans_vis.1 tr
     exact ⟨hp, y, hq⟩
 
-theorem qnext_brS_iff {c : B.I} {k : B.O c → CTree.{_,0} E B X} (y₀ : B.O c)
+theorem qnext_brS_iff {c : B.I} {k : B.O c → CTree.{u,v} E B X} (y₀ : B.O c)
     (hlive : ∀ t w, P t w → NotDone w) :
     qnext q P Q (CTree.brS c k) w ↔
       P (CTree.brS c k) w ∧
@@ -87,13 +88,13 @@ theorem qnext_dead_iff (hdead : ∀ u z, ¬ ktrans t w u z) : qnext q P Q t w �
 theorem quntil_dead_iff (hdead : ∀ u z, ¬ ktrans t w u z) : quntil q P Q t w ↔ Q t w := by
   rw [quntil_unfold, qnext_dead_iff hdead, or_false]
 
-theorem spin_no_ktrans : ∀ (u : CTree.{_,0} E B X) z, ¬ ktrans CTree.spin w u z :=
+theorem spin_no_ktrans : ∀ (u : CTree.{u,v} E B X) z, ¬ ktrans CTree.spin w u z :=
   fun _ _ tr => let ⟨_, tr, _⟩ := ktrans_trans.1 tr; spin_isStuck _ _ tr
 
 end Shallow
 
-theorem qnext_log_iff {W : Type u} {B : Effect.{u}} {X : Type u} {q : Ticlq}
-    {P Q : ctreeW W B X → World (writerE W) → Prop} {o : W} {t : ctreeW W B X}
+theorem qnext_log_iff {W : Type u} {B : Effect.{u}} {X : Type (max u v)} {q : Ticlq}
+    {P Q : ctreeW.{u,v} W B X → World (writerE W) → Prop} {o : W} {t : ctreeW.{u,v} W B X}
     {w : World (writerE W)} (hlive : ∀ t w, P t w → NotDone w) :
     qnext q P Q (log o >>= fun _ => t) w ↔
       P (log o >>= fun _ => t) w ∧ Q t (.obs (E := writerE W) o ⟨⟩) := by
@@ -102,37 +103,38 @@ theorem qnext_log_iff {W : Type u} {B : Effect.{u}} {X : Type u} {q : Ticlq}
   · exact and_congr_right fun _ => ⟨fun h => h ⟨⟩, fun h _ => h⟩
   · exact and_congr_right fun _ => ⟨fun ⟨_, h⟩ => h, fun h => ⟨⟨⟩, h⟩⟩
 
-theorem quntil_log_iff {W : Type u} {B : Effect.{u}} {X : Type u} {q : Ticlq}
-    {P Q : ctreeW W B X → World (writerE W) → Prop} {o : W} {t : ctreeW W B X}
+theorem quntil_log_iff {W : Type u} {B : Effect.{u}} {X : Type (max u v)} {q : Ticlq}
+    {P Q : ctreeW.{u,v} W B X → World (writerE W) → Prop} {o : W} {t : ctreeW.{u,v} W B X}
     {w : World (writerE W)} (hlive : ∀ t w, P t w → NotDone w) :
     quntil q P Q (log o >>= fun _ => t) w ↔
       Q (log o >>= fun _ => t) w ∨
         (P (log o >>= fun _ => t) w ∧ quntil q P Q t (.obs (E := writerE W) o ⟨⟩)) :=
   quntil_unfold.trans (or_congr_right (qnext_log_iff hlive))
 
-theorem qnext_sb {E B : Effect.{u}} {X : Type u} {q : Ticlq}
-    {P Q : CTree.{_,0} E B X → World E → Prop} {w : World E}
-    (hP : SbProper P) (hQ : SbProper Q) {t u : CTree.{_,0} E B X} (h : t ~ u) :
+theorem qnext_sb {E B : Effect.{u}} {X : Type (max u v)} {q : Ticlq}
+    {P Q : CTree.{u,v} E B X → World E → Prop} {w : World E}
+    (hP : SbProper P) (hQ : SbProper Q) {t u : CTree.{u,v} E B X} (h : t ~ u) :
     qnext q P Q t w ↔ qnext q P Q u w :=
   proper_qnext_equ (meq := (· ~ ·)) (fun _ _ w h => hP w h) (fun _ _ w h => hQ w h) q h
 
-theorem quntil_sb {E B : Effect.{u}} {X : Type u} {q : Ticlq}
-    {P Q : CTree.{_,0} E B X → World E → Prop} {w : World E}
-    (hP : SbProper P) (hQ : SbProper Q) {t u : CTree.{_,0} E B X} (h : t ~ u) :
+theorem quntil_sb {E B : Effect.{u}} {X : Type (max u v)} {q : Ticlq}
+    {P Q : CTree.{u,v} E B X → World E → Prop} {w : World E}
+    (hP : SbProper P) (hQ : SbProper Q) {t u : CTree.{u,v} E B X} (h : t ~ u) :
     quntil q P Q t w ↔ quntil q P Q u w :=
   proper_quntil_equ (meq := (· ~ ·)) (fun _ _ w h => hP w h) (fun _ _ w h => hQ w h) q h
 
 /-! ## Bind rules -/
 
 section BindLemmas
-variable {E B : Effect.{u}} {X Y : Type u} {i : Option (Type u)} {w : World E}
-  {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X}
+variable {E B : Effect.{u}} {X Y : Type (max u v)} {i : Option (Type (max u v))}
+  {w : World.{u,max u v} E}
+  {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X}
 
 private theorem not_done_eq {y : Y} {w : World E} (hd : done_eq y w) (h : NotDone w) : False := by
   cases hd <;> cases h
 
-private theorem ticll_bind_l_aux {i : Option (Type u)} (φ : Ticl E i) (hi : i = none)
-    {t : CTree.{_,0} E B Y} {w : World E} (h : entails φ t w) : entails φ (t >>= k) w := by
+private theorem ticll_bind_l_aux {i : Option (Type (max u v))} (φ : Ticl E i) (hi : i = none)
+    {t : CTree.{u,v} E B Y} {w : World E} (h : entails φ t w) : entails φ (t >>= k) w := by
   induction φ generalizing t w with
   | now p => exact h
   | ret p => cases hi
@@ -164,7 +166,7 @@ private theorem ticll_bind_l_aux {i : Option (Type u)} (φ : Ticl E i) (hi : i =
       exact ⟨ihp rfl hp, _, w', ktrans_bind_l tr (ticl_not_done r hr), ihr hi hr⟩
   | cg q p ihp =>
     cases q
-    · let Z : CTree.{_,0} E B X → World E → Prop := fun u z => ∃ t₀, u = t₀ >>= k ∧ agc (entails p) t₀ z
+    · let Z : CTree.{u,v} E B X → World E → Prop := fun u z => ∃ t₀, u = t₀ >>= k ∧ agc (entails p) t₀ z
       refine le_gfp (b := agcF (entails p)) (x := Z) ?_ _ _ ⟨t, rfl, h⟩
       rintro _ z ⟨t₀, rfl, h⟩
       obtain ⟨hp, ⟨t₁, w₁, tr₁⟩, hk⟩ := agc_unfold.1 h
@@ -173,7 +175,7 @@ private theorem ticll_bind_l_aux {i : Option (Type u)} (φ : Ticl E i) (hi : i =
       rcases ktrans_bind_inv htr with ⟨v, tr, -, rfl⟩ | ⟨y, w₀, tr, hd, -⟩
       · exact ⟨v, rfl, hk _ _ tr⟩
       · exact (not_done_eq hd (ticl_not_done (.cg .A p) (hk _ _ tr))).elim
-    · let Z : CTree.{_,0} E B X → World E → Prop := fun u z => ∃ t₀, u = t₀ >>= k ∧ egc (entails p) t₀ z
+    · let Z : CTree.{u,v} E B X → World E → Prop := fun u z => ∃ t₀, u = t₀ >>= k ∧ egc (entails p) t₀ z
       refine le_gfp (b := egcF (entails p)) (x := Z) ?_ _ _ ⟨t, rfl, h⟩
       rintro _ z ⟨t₀, rfl, h⟩
       obtain ⟨hp, t', w', tr, h'⟩ := egc_unfold.1 h
@@ -243,7 +245,7 @@ theorem ax_au_bind_r {φ : TiclL E} {ψ : Ticl E i} {R : Y → World E → Prop}
   · exact (not_done_eq hd (ticl_not_done _ (hn _ _ tr))).elim
 
 /-- A fixed terminal result on every successor is exactly native return. -/
-theorem ret_done_eq_iff {t : CTree.{_,0} E B X} {r : X} {wr : World E} :
+theorem ret_done_eq_iff {t : CTree.{u,v} E B X} {r : X} {wr : World E} :
     anc (entails (⊤ : TiclL E)) (fun _ wd => DoneWith (fun x z => r = x ∧ wr = z) wd) t w ↔
       entails (.ret fun x z => r = x ∧ wr = z) t w := by
   refine ⟨fun ⟨htop, hs, htr⟩ => ?_, ret_done_next _⟩
@@ -261,12 +263,12 @@ Every element `R` of the final chain of `agcF (entails φ)` is closed under sequ
 that satisfies `φ` until it returns with postcondition `Post`, provided the continuation lands in
 `R`. The `gfp` itself is a chain element (`gfp_chain`). -/
 
-theorem ag_bind_chain {φ : TiclL E} {Post : Y → World E → Prop} {R : Rel (CTree.{_,0} E B X) (World E)}
+theorem ag_bind_chain {φ : TiclL E} {Post : Y → World E → Prop} {R : Rel (CTree.{u,v} E B X) (World E)}
     (hR : Chain (agcF (entails φ)) R) (h : entails (φ AU .ret Post) t w)
     (hk : ∀ x w, Post x w → R (k x) w) : R (t >>= k) w := by
   revert t k w
-  refine tower (P := fun R : Rel (CTree.{_,0} E B X) (World E) =>
-      ∀ {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} {w : World E},
+  refine tower (P := fun R : Rel (CTree.{u,v} E B X) (World E) =>
+      ∀ {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} {w : World E},
       entails (φ AU .ret Post) t w → (∀ x w, Post x w → R (k x) w) → R (t >>= k) w)
     (fun T hT t k w h hk => Rel.sInf_apply.2 fun R hR =>
       hT R hR h fun x w hp => Rel.sInf_apply.1 (hk x w hp) R hR) ?_ R hR
@@ -293,12 +295,12 @@ theorem ag_bind_r {φ : TiclL E} {R : Y → World E → Prop} (h : entails (φ A
     (hk : ∀ x w, R x w → entails (AG φ) (k x) w) : entails (AG φ) (t >>= k) w :=
   ag_bind_chain (gfp_chain _) h hk
 
-theorem eg_bind_chain {φ : TiclL E} {Post : Y → World E → Prop} {R : Rel (CTree.{_,0} E B X) (World E)}
+theorem eg_bind_chain {φ : TiclL E} {Post : Y → World E → Prop} {R : Rel (CTree.{u,v} E B X) (World E)}
     (hR : Chain (egcF (entails φ)) R) (h : entails (φ EU .ret Post) t w)
     (hk : ∀ x w, Post x w → R (k x) w) : R (t >>= k) w := by
   revert t k w
-  refine tower (P := fun R : Rel (CTree.{_,0} E B X) (World E) =>
-      ∀ {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} {w : World E},
+  refine tower (P := fun R : Rel (CTree.{u,v} E B X) (World E) =>
+      ∀ {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} {w : World E},
       entails (φ EU .ret Post) t w → (∀ x w, Post x w → R (k x) w) → R (t >>= k) w)
     (fun T hT t k w h hk => Rel.sInf_apply.2 fun R hR =>
       hT R hR h fun x w hp => Rel.sInf_apply.1 (hk x w hp) R hR) ?_ R hR
@@ -331,8 +333,9 @@ end BindLemmas
 /-! ## Logged instrumentation events -/
 
 section LogLemmas
-variable {B : Effect.{u}} {X W : Type u} {i : Option (Type u)} {s : W} {k : ctreeW W B X}
-  {w : World (writerE W)} {φ : TiclL (writerE W)} {ψ : Ticl (writerE W) i}
+variable {B : Effect.{u}} {X : Type (max u v)} {W : Type u} {i : Option (Type (max u v))}
+  {s : W} {k : ctreeW.{u,v} W B X}
+  {w : World.{u,max u v} (writerE W)} {φ : TiclL.{u,max u v} (writerE W)} {ψ : Ticl (writerE W) i}
 
 /-- A log has one successor, at its recorded observation world. -/
 theorem an_log_iff :

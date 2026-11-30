@@ -21,62 +21,71 @@ open CTree Coinduction Tisl.Notation
 open ITree (Effect)
 
 /-- Raw handler equations remain valid after relabelling. -/
-theorem relabel_equ_sb {W X : Type} (t u : ctreeW W Bn X) (h : t = u) :
+theorem relabel_equ_sb {W X : Type} (t u : ctreeW.{0,0} W Bn X) (h : t ≅ u) :
     translate relabel_log t ~ translate relabel_log u :=
-  h ▸ sbisim_refl _
+  CTree.equ_sbisim (translate_equ relabel_log h)
 
 /-! ## Policy traces and fairness -/
 
 /-- The policy's own pick stream for a live pool of size `n+1`. -/
-def sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) : ctreeW Nat Bn PUnit :=
-  br_alts (sch.sched_arity n st) fun a =>
-    .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
-      sched_trace sch n (sch.sched_pick n st a).2
-partial_fixpoint
+def sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) : ctreeW.{0,0} Nat Bn PUnit.{1} :=
+  .iter st fun s => chooseSlot sch id n s fun _ s' => pure (.inl s')
+
+theorem observe_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
+    (sched_trace sch n st).observe =
+      (br_alts (sch.sched_arity n st) fun a =>
+        .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
+          .guard (sched_trace sch n (sch.sched_pick n st a).2)).observe := by
+  simp only [sched_trace, observe_iter, chooseSlot_bind]
+  rfl
 
 theorem unfold_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
-    sched_trace sch n st =
+    sched_trace sch n st ≅
       br_alts (sch.sched_arity n st) fun a =>
         .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
-          sched_trace sch n (sch.sched_pick n st a).2 := by
-  rw [sched_trace]
+          .guard (sched_trace sch n (sch.sched_pick n st a).2) :=
+  equ_of_observe_eq (observe_sched_trace sch n st)
 
 theorem sched_trace_select (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
     sched_trace sch n st ~
       CTree.brn (sch.sched_arity n st + 1) fun a =>
         .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
           sched_trace sch n (sch.sched_pick n st a).2 := by
-  rw [unfold_sched_trace]
-  have key : ∀ m (k : Fin (m + 1) → ctreeW Nat Bn PUnit), br_alts m k ~ CTree.brn (m + 1) k
+  refine sbisim_trans (CTree.equ_sbisim (unfold_sched_trace sch n st)) (sbisim_trans
+    (br_alts_sbisim _ fun _ => sb_vis _ fun _ => sb_guard _) ?_)
+  have key : ∀ m (k : Fin (m + 1) → ctreeW.{0,0} Nat Bn PUnit.{1}), br_alts m k ~ CTree.brn (m + 1) k
     | 0, k => sbisim_symm (sb_br_l _ (⟨0⟩ : ULift (Fin 1)) _ _ fun _ =>
         have h : ∀ y : Fin 1, k y ~ k 0 := fun y => by rw [fin1_eq y]; exact sbisim_refl _
         h _)
     | _ + 1, _ => sbisim_refl _
   exact key _ _
 
+private theorem ktrans_same_head {t u t' : ctreeW.{0,0} Nat Bn PUnit.{1}} {w w'}
+    (h : t.observe = u.observe) : ktrans t w t' w' ↔ ktrans u w t' w' := by
+  simp only [ktrans_trans, CTree.trans, h]
+
 /-- Exact residuals matter for transition induction: the uniform selection bisimulation is not a
 replacement for these native trace transitions. -/
 theorem sched_trace_pick (sch : Scheduler) (n : Nat) (st : sch.sched_state)
-    (a : Fin (sch.sched_arity n st + 1)) (w : World (writerE Nat)) (hw : NotDone w) :
-    ktrans (sched_trace sch n st) w (sched_trace sch n (sch.sched_pick n st a).2)
+    (a : Fin (sch.sched_arity n st + 1)) (w : World.{0,0} (writerE Nat)) (hw : NotDone w) :
+    ktrans (sched_trace sch n st) w (.guard (sched_trace sch n (sch.sched_pick n st a).2))
       (.obs (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) ⟨⟩) := by
-  rw [unfold_sched_trace]
+  apply (ktrans_same_head (observe_sched_trace sch n st)).2
   exact ktrans_br_alts.2 ⟨a, ktrans_vis.2 ⟨⟨⟩, rfl, rfl, hw⟩⟩
 
 theorem sched_trace_pick_inv (sch : Scheduler) (n : Nat) (st : sch.sched_state)
-    (w : World (writerE Nat)) (t' : ctreeW Nat Bn PUnit) (w' : World (writerE Nat))
+    (w : World.{0,0} (writerE Nat)) (t' : ctreeW.{0,0} Nat Bn PUnit.{1}) (w' : World.{0,0} (writerE Nat))
     (tr : ktrans (sched_trace sch n st) w t' w') :
     ∃ a, w' = .obs (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) ⟨⟩ ∧
-      sched_trace sch n (sch.sched_pick n st a).2 = t' := by
-  rw [unfold_sched_trace] at tr
-  obtain ⟨a, tr⟩ := ktrans_br_alts.1 tr
+      .guard (sched_trace sch n (sch.sched_pick n st a).2) = t' := by
+  obtain ⟨a, tr⟩ := ktrans_br_alts.1 ((ktrans_same_head (observe_sched_trace sch n st)).1 tr)
   obtain ⟨⟨⟩, rfl, h, -⟩ := ktrans_vis.1 tr
   exact ⟨a, rfl, h⟩
 
 /-- Fairness: from every policy state, every slot of a fixed-size pool is picked again and
 again. -/
 class FairScheduler (sch : Scheduler) : Prop where
-  fair_scheduled : ∀ n (i : Fin (n + 1)) (st : sch.sched_state) (w : World (writerE Nat)),
+  fair_scheduled : ∀ n (i : Fin (n + 1)) (st : sch.sched_state) (w : World.{0,0} (writerE Nat)),
     NotDone w → entails (AG (AF (visWₜ (slot_index i = ·)))) (sched_trace sch n st) w
 
 export FairScheduler (fair_scheduled)
@@ -112,21 +121,20 @@ theorem eventually_picks_simulation {V : Type} (source target : Scheduler) (n : 
 section FairBridge
 variable (sch : Scheduler) (n : Nat) (i : Fin (n + 1))
 
-theorem eventually_picks_af (st : sch.sched_state) (w : World (writerE Nat))
+theorem eventually_picks_af (st : sch.sched_state) (w : World.{0,0} (writerE Nat))
     (hep : EventuallyPicks sch n i st) (hw : NotDone w) :
     entails (AF (visWₜ (slot_index i = ·))) (sched_trace sch n st) w := by
   induction hep generalizing w with
   | intro st _ ih =>
-    rw [unfold_sched_trace]
-    refine au_br_alts (ticll_top hw) ⟨0, (can_step_vis PUnit.unit).2 hw⟩ fun a t' w' tr => ?_
-    obtain ⟨⟨⟩, rfl, rfl, -⟩ := ktrans_vis.1 tr
+    refine .stepA (ticll_top hw) ⟨_, _, sched_trace_pick sch n st 0 w hw⟩ fun t' w' tr => ?_
+    obtain ⟨a, rfl, rfl⟩ := sched_trace_pick_inv sch n st w t' w' tr
     by_cases hpick : (sch.sched_pick n st a).1 = i
     · exact .matchA ⟨.obs _ _ (hpick ▸ rfl), .obs _ _⟩
-    · exact ih a hpick _ (.obs _ _)
+    · exact (proper_entails_meq _ (sb_guard _)).2 (ih a hpick _ (.obs _ _))
 
-theorem af_trace_eventually_picks (t : ctreeW Nat Bn PUnit) (w : World (writerE Nat))
+theorem af_trace_eventually_picks (t : ctreeW.{0,0} Nat Bn PUnit.{1}) (w : World.{0,0} (writerE Nat))
     (h : entails (AF (visWₜ (slot_index i = ·))) t w) :
-    ∀ st, t = sched_trace sch n st → w ≠ .obs (E := writerE Nat) (slot_index i) ⟨⟩ →
+    ∀ st, t ~ sched_trace sch n st → w ≠ .obs (E := writerE Nat) (slot_index i) ⟨⟩ →
       EventuallyPicks sch n i st := by
   induction h with
   | matchA hq =>
@@ -135,14 +143,16 @@ theorem af_trace_eventually_picks (t : ctreeW Nat Bn PUnit) (w : World (writerE 
     cases hv with
     | obs e v h => cases h; exact (hw rfl).elim
   | stepA hp _ _ ih =>
-    intro st et _
-    exact .intro st fun a hne => ih _ _ (by rw [et]; exact sched_trace_pick sch n st a _ hp.2)
-      _ rfl fun ew => hne (Fin.ext (World.obs.inj ew).1)
+    intro st ht _
+    refine .intro st fun a hne => ?_
+    obtain ⟨t', tr, hnext⟩ := ktrans_semiproper (sbisim_symm ht) (sched_trace_pick sch n st a _ hp.2)
+    exact ih t' _ tr _ (sbisim_trans (sbisim_symm hnext) (sb_guard _))
+      fun ew => hne (Fin.ext (World.obs.inj ew).1)
 
 theorem fair_eventually_picks [FairScheduler sch] (st : sch.sched_state) :
     EventuallyPicks sch n i st :=
   af_trace_eventually_picks sch n i _ .pure (agc_unfold.1 (fair_scheduled n i st .pure .pure)).1
-    st rfl nofun
+    st (sbisim_refl _) nofun
 
 end FairBridge
 
@@ -150,13 +160,16 @@ end FairBridge
 theorem eventually_picks_fair (sch : Scheduler)
     (hep : ∀ n (i : Fin (n + 1)) st, EventuallyPicks sch n i st) : FairScheduler sch := by
   refine ⟨fun n i => ?_⟩
+  suffices H : ∀ st t w, t ~ sched_trace sch n st → NotDone w →
+      entails (AG (AF (visWₜ (slot_index i = ·)))) t w from
+    fun st w hw => H st _ w (sbisim_refl _) hw
   coinduction R _ cih
-  intro st w hw
-  refine ⟨eventually_picks_af sch n i st w (hep n i st) hw, ?_, fun t' w' tr => ?_⟩
-  · rw [unfold_sched_trace]
-    exact can_step_br_alts.2 ⟨0, (can_step_vis PUnit.unit).2 hw⟩
-  · obtain ⟨a, rfl, rfl⟩ := sched_trace_pick_inv sch n st w t' w' tr
-    exact cih _ _ (.obs _ _)
+  intro st t w ht hw
+  refine ⟨(proper_entails_meq _ ht).2 (eventually_picks_af sch n i st w (hep n i st) hw),
+    (proper_can_step ht).2 ⟨_, _, sched_trace_pick sch n st 0 w hw⟩, fun t' w' tr => ?_⟩
+  obtain ⟨u, tr, hu⟩ := ktrans_semiproper ht tr
+  obtain ⟨a, rfl, rfl⟩ := sched_trace_pick_inv sch n st w u w' tr
+  exact cih _ t' _ (sbisim_trans hu (sb_guard _)) (.obs _ _)
 
 theorem rr_eventually_picks (n : Nat) (i : Fin (n + 1)) :
     ∀ m : Nat, EventuallyPicks rr_scheduler n i m := by
@@ -218,7 +231,7 @@ helpful slot. Fairness of the policy guarantees that the helpful slot is eventua
 pool text is part of the invariant: threads may change code at turn boundaries. -/
 
 section PoolRulesFair
-variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
   (sch : Scheduler) {n : Nat}
 
 structure FairCertificate {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop)
@@ -226,7 +239,7 @@ structure FairCertificate {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg →
   fair_wf : WellFounded ltV
   fair_turn : ∀ g ts σ (j : Fin (n + 1)), Inv g ts σ →
     ∃ g' logs residual σ',
-      ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ' ∧
+      ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ' ∧
       Inv g' (ts.set j residual) σ' ∧
       ((∃ o ∈ logs, P o) ∨ ltV (rank g') (rank g) ∨
         (j ≠ target g ∧ rank g' = rank g ∧ target g' = target g))
@@ -235,7 +248,7 @@ structure FairCertificate {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg →
 def ClosedPool {G : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop) : Prop :=
   ∀ g ts σ (j : Fin (n + 1)), Inv g ts σ →
     ∃ g' logs residual σ',
-      ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ' ∧
+      ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ' ∧
       Inv g' (ts.set j residual) σ'
 
 theorem fair_certificate_closed {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop)
@@ -248,7 +261,7 @@ theorem fair_certificate_closed {G V : Type} (Inv : G → Pool E Bn (n + 1) → 
 /-- A focused turn of slot `j` is its relabelled logs followed by the unfocused pool. -/
 private theorem segment_fair (ts : Pool E Bn (n + 1)) (j : Fin (n + 1)) (st : sch.sched_state)
     (σ : Sg) (logs : List W) (residual : Thread E Bn) (σ' : Sg)
-    (hseg : ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ') :
+    (hseg : ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ') :
     interp_schedule_fair sch handler (n + 1) ts (some j) st σ ~
       emit_list (logs.map .inl)
         (interp_schedule_fair sch handler (n + 1) (ts.set j residual) none st σ') :=
@@ -257,15 +270,15 @@ private theorem segment_fair (ts : Pool E Bn (n + 1)) (j : Fin (n + 1)) (st : sc
 
 /-- The `AG` half: closed turns keep `φ` invariant on the fair runner. -/
 theorem ag_pool_fair_invariance {G : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop)
-    (φ : TiclL (writerE (W ⊕ Nat))) (hclosed : ClosedPool handler Inv)
-    (hlog : ∀ (o : W) (t : ctreeW (W ⊕ Nat) Bn (PUnit × Sg)) w, NotDone w →
+    (φ : TiclL.{0,1} (writerE (W ⊕ Nat))) (hclosed : ClosedPool handler Inv)
+    (hlog : ∀ (o : W) (t : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × Sg)) w, NotDone w →
       entails φ t (.obs (E := writerE (W ⊕ Nat)) (.inl o) ⟨⟩) →
       entails φ (CTree.vis (E := writerE (W ⊕ Nat)) (.inl o) fun _ => t) w)
     (hφ : ∀ g ts σ st w, Inv g ts σ → NotDone w →
       entails φ (interp_schedule_fair sch handler (n + 1) ts none st σ) w) :
     ∀ g ts σ focus st w, Inv g ts σ → NotDone w →
       entails (AG φ) (interp_schedule_fair sch handler (n + 1) ts focus st σ) w := by
-  have hpref : ∀ (xs : List W) (t : ctreeW (W ⊕ Nat) Bn (PUnit × Sg)),
+  have hpref : ∀ (xs : List W) (t : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × Sg)),
       (∀ w, NotDone w → entails φ t w) →
         ∀ w, NotDone w → entails φ (emit_list (xs.map .inl) t) w := by
     intro xs t ht
@@ -275,7 +288,7 @@ theorem ag_pool_fair_invariance {G : Type} (Inv : G → Pool E Bn (n + 1) → Sg
       intro w hw
       rw [List.map_cons, emit_list_cons]
       exact hlog o _ w hw (ih _ (.obs _ _))
-  suffices hcoind : ∀ (t : ctreeW (W ⊕ Nat) Bn (PUnit × Sg)) (w : World (writerE (W ⊕ Nat))),
+  suffices hcoind : ∀ (t : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × Sg)) (w : World.{0,1} (writerE (W ⊕ Nat))),
       NotDone w → ∀ (g : G) (ts : Pool E Bn (n + 1)) (σ : Sg) (st : sch.sched_state)
         (xs : List W), Inv g ts σ →
         t ~ emit_list (xs.map .inl) (interp_schedule_fair sch handler (n + 1) ts none st σ) →
@@ -323,7 +336,7 @@ theorem aul_pool_fair_eventually [FairScheduler sch] {G V : Type}
     Inv g ts σ → NotDone w → entails (AF (visWₜ (fair_obs P)))
       (interp_schedule_fair sch handler (n + 1) ts focus st σ) w) g fun g ihrank => ?_
   -- A hit inside the logs of a turn.
-  have hhit : ∀ (logs : List W) (t : ctreeW (W ⊕ Nat) Bn (PUnit × Sg)) w, NotDone w →
+  have hhit : ∀ (logs : List W) (t : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × Sg)) w, NotDone w →
       (∃ o ∈ logs, P o) → entails (AF (visWₜ (fair_obs P))) (emit_list (logs.map .inl) t) w :=
     fun logs _ w hw ⟨o, hin, hp⟩ =>
       af_emit_list_member _ _ w _ (.inl o) hw (List.mem_map_of_mem hin) hp
@@ -398,7 +411,7 @@ def FairTurns {G V : Type} (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (Inv : G �
     (rank : G → V) (ltV : V → V → Prop) (P : W → Prop) : Prop :=
   ∀ g σ (j : Fin (n + 1)), Inv g σ →
     ∃ g' σ' logs,
-      segment_to handler (fun _ t u => t = u) ts[j] σ logs ts[j] σ' ∧ Inv g' σ' ∧
+      segment_to handler (fun _ t u => t ≅ u) ts[j] σ logs ts[j] σ' ∧ Inv g' σ' ∧
       ((∃ o ∈ logs, P o) ∨ ltV (rank g') (rank g) ∨ (j ≠ i ∧ rank g' = rank g))
 
 theorem fair_turns_certificate {G V : Type} (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
@@ -460,8 +473,5 @@ theorem agaf_pool_simulation_fair [FairScheduler sch] {St Act G V : Type}
   exact ⟨g', event, residual, σ', hseg, ⟨hg', hagree', hpool'⟩, hcase⟩
 
 end PoolRulesFair
-
--- Not ported: `exactW` and the local `fair` (Rocq `Abbreviation`s: written out as
--- `fun _ t u => t = u` and `interp_schedule_fair sch handler (n + 1)`).
 
 end Tisl.Yield

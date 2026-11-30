@@ -9,17 +9,17 @@ Lean equality distinguishes loop presentations. Behavioural equality (`≅`) and
 (`~`) are greatest fixed points in Mathlib. `Coinductive/Tower.lean` provides the `coinduction` and
 `step` tactics from [Pous's coinduction library](https://github.com/damien-pous/coinduction).
 
-The default build checks `Coinductive`, `ITree`, `CTree`, and `Test.CTree` with Lean and Mathlib
-`v4.36.0`. From a checkout:
+The default build checks `Coinductive`, `ITree`, `CTree`, `Logic`, and the `Test.CTree` and
+`Test.Scheduler` suites with Lean and Mathlib `v4.36.0`. From a checkout:
 
 ```sh
 lake exe cache get
 lake build
 ```
 
-The 41 scheduler-free [TICL](https://github.com/vellvm/ticl) modules build against the inductive
-core. The scheduler-dependent logic, languages, and examples are not yet in the build.
-See [migration status](PORTING.md#migration-status) for the module gate.
+`import Logic` includes all 63 [TICL](https://github.com/vellvm/ticl) modules: the cooperative
+schedulers, their temporal and fairness proofs, and the owned heap semantics. `Lang` and `Examples`
+remain outside the build. See [migration status](PORTING.md#migration-status) for the module gates.
 
 ## Install
 

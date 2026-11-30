@@ -13,23 +13,25 @@ until modalities `Auc`/`Euc`, the coinductive always modalities `agc`/`egc`, and
 -/
 
 @[expose] public section
+universe u r m
+
 namespace Tisl
 open ITree (Effect)
 open Coinduction
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
-  {X : Type u}
+variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {E B : Effect.{u}} [Kripke M E B]
+  {X : Type r}
 set_option hygiene false in
-local notation "MP" => M E B X → World E → Prop
+local notation "MP" => M E B X → World.{u,r} E → Prop
 
 section Shallow
 
 /-- Forall-next: `p` holds now, the model can step, and `q` holds after every step. -/
-def anc (p q : MP) (t : M E B X) (w : World E) : Prop :=
+def anc (p q : MP) (t : M E B X) (w : World.{u,r} E) : Prop :=
   p t w ∧ can_step t w ∧ ∀ t' w', ktrans t w t' w' → q t' w'
 
 /-- Exists-next: `p` holds now and `q` holds after some step. -/
-def enc (p q : MP) (t : M E B X) (w : World E) : Prop :=
+def enc (p q : MP) (t : M E B X) (w : World.{u,r} E) : Prop :=
   p t w ∧ ∃ t' w', ktrans t w t' w' ∧ q t' w'
 
 /-- Forall strong until: the least fixpoint of `fun R => q ∨ anc p R` (inlined, since Lean rejects
@@ -44,7 +46,7 @@ inductive Euc (p q : MP) : MP
   | matchE {t w} : q t w → Euc p q t w
   | stepE {t w} (t' w') : p t w → ktrans t w t' w' → Euc p q t' w' → Euc p q t w
 
-variable {p p' q q' : MP} {t : M E B X} {w : World E}
+variable {p p' q q' : MP} {t : M E B X} {w : World.{u,r} E}
 
 /-- Rocq's `StepA` constructor. -/
 theorem Auc.stepA' (h : anc p (Auc p q) t w) : Auc p q t w := .stepA h.1 h.2.1 h.2.2
@@ -146,12 +148,12 @@ theorem euc_join : ∀ t w, Euc p (Euc p q) t w → Euc p q t w := by
   | stepE t' w' hp tr _ ih => exact .stepE t' w' hp tr ih
 
 /-- The functor of the forall-always modality. -/
-def agcF (p : MP) : Rel (M E B X) (World E) →o Rel (M E B X) (World E) where
+def agcF (p : MP) : Rel (M E B X) (World.{u,r} E) →o Rel (M E B X) (World.{u,r} E) where
   toFun := anc p
   monotone' _ _ h _ _ H := anc_mono_r (fun t w => h t w) _ _ H
 
 /-- The functor of the exists-always modality. -/
-def egcF (p : MP) : Rel (M E B X) (World E) →o Rel (M E B X) (World E) where
+def egcF (p : MP) : Rel (M E B X) (World.{u,r} E) →o Rel (M E B X) (World.{u,r} E) where
   toFun := enc p
   monotone' _ _ h _ _ H := enc_mono_r (fun t w => h t w) _ _ H
 
@@ -171,7 +173,7 @@ end Shallow
 /-! ## Entailment -/
 
 /-- Semantics of TICL formulas. -/
-def entails : {i : Option (Type u)} → Ticl E i → M E B X → World E → Prop
+def entails : {i : Option (Type r)} → Ticl E i → M E B X → World.{u,r} E → Prop
   | _, .now p => fun _ w => p w ∧ NotDone w
   | _, .ret p => fun t w => ∃ x, p x w ∧ anc (fun _ w => NotDone w) (fun _ => DoneOf x w) t w
   | _, .cu .A p r => Auc (entails p) (entails r)
@@ -184,12 +186,12 @@ def entails : {i : Option (Type u)} → Ticl E i → M E B X → World E → Pro
   | _, .or p r => fun t w => entails p t w ∨ entails r t w
 
 /-- Entailment of prefix formulas, with the model's return type explicit. -/
-abbrev entailsL (X : Type u) (p : TiclL E) : M E B X → World E → Prop := entails p
+abbrev entailsL (X : Type r) (p : TiclL E) : M E B X → World.{u,r} E → Prop := entails p
 /-- Entailment of formulas with a return postcondition. -/
-abbrev entailsR (p : TiclR E X) : M E B X → World E → Prop := entails p
+abbrev entailsR (p : TiclR E X) : M E B X → World.{u,r} E → Prop := entails p
 
 section Laws
-variable {i : Option (Type u)} {t : M E B X} {w : World E}
+variable {i : Option (Type r)} {t : M E B X} {w : World.{u,r} E}
 open Notation
 
 @[simp] theorem entails_cu_A (p : TiclL E) (r : Ticl E i) :
@@ -205,7 +207,7 @@ open Notation
 @[simp] theorem entails_cx (q : Ticlq) (p : TiclL E) (r : Ticl E i) :
     entails (.cx q p r) t w = qnext q (entails p) (entails r) t w := by cases q <;> rfl
 
-theorem ticl_now (p : World E → Prop) : entails (.now p) t w ↔ p w ∧ NotDone w := Iff.rfl
+theorem ticl_now (p : World.{u,r} E → Prop) : entails (.now p) t w ↔ p w ∧ NotDone w := Iff.rfl
 
 theorem ticl_pure : entails (pureₜ : TiclL E) t w ↔ w = .pure :=
   ⟨fun h => h.1, fun h => ⟨h, h ▸ .pure⟩⟩
@@ -213,7 +215,7 @@ theorem ticl_pure : entails (pureₜ : TiclL E) t w ↔ w = .pure :=
 theorem ticl_vis (p : (e : E.I) → E.O e → Prop) : entails (visₜ p) t w ↔ VisWith p w :=
   ⟨fun h => h.1, fun h => ⟨h, by cases h; constructor⟩⟩
 
-theorem ticl_ret {Y : Type u} (p : Y → World E → Prop) :
+theorem ticl_ret {Y : Type r} (p : Y → World.{u,r} E → Prop) :
     entails (.ret p) t w ↔ ∃ x, p x w ∧ anc (fun _ w => NotDone w) (fun _ => DoneOf x w) t w :=
   Iff.rfl
 
@@ -286,14 +288,14 @@ theorem ticl_not_done (φ : Ticl E i) (h : entails φ t w) : NotDone w := by
 
 /-- Native return implies a terminal postcondition after its final transition, evaluated at the
 unchanged predecessor world. -/
-theorem ret_done_next (R : X → World E → Prop) (h : entails (.ret R) t w) :
+theorem ret_done_next (R : X → World.{u,r} E → Prop) (h : entails (.ret R) t w) :
     anc (entails (⊤ : TiclL E)) (fun _ wd => DoneWith R wd) t w := by
   obtain ⟨x, hR, hd, hs, hk⟩ := h
   refine ⟨⟨trivial, hd⟩, hs, fun t' w' tr => ?_⟩
   cases hk t' w' tr <;> constructor <;> exact hR
 
 /-- Universal eventual native return includes the final value transition. -/
-theorem af_ret_done (R : X → World E → Prop) (h : entails (AF (.ret R)) t w) :
+theorem af_ret_done (R : X → World.{u,r} E → Prop) (h : entails (AF (.ret R)) t w) :
     Auc (entails (⊤ : TiclL E)) (fun _ wd => DoneWith R wd) t w := by
   change Auc _ _ t w at h
   induction h with
@@ -303,7 +305,7 @@ theorem af_ret_done (R : X → World E → Prop) (h : entails (AF (.ret R)) t w)
   | stepA hp hs _ ih => exact .stepA hp hs ih
 
 /-- Existential eventual native return includes one final value transition. -/
-theorem ef_ret_done (R : X → World E → Prop) (h : entails (EF (.ret R)) t w) :
+theorem ef_ret_done (R : X → World.{u,r} E → Prop) (h : entails (EF (.ret R)) t w) :
     Euc (entails (⊤ : TiclL E)) (fun _ wd => DoneWith R wd) t w := by
   change Euc _ _ t w at h
   induction h with
@@ -331,18 +333,18 @@ theorem ticll_sound_ef : ¬ entails (EF (⊥ : TiclL E)) t w := by
 theorem ticll_sound_af : ¬ entails (AF (⊥ : TiclL E)) t w :=
   fun h => ticll_sound_ef (ticl_au_eu h)
 
-theorem ticlr_sound_ef : ¬ entails (EF (.ret fun (_ : X) (_ : World E) => False)) t w := by
+theorem ticlr_sound_ef : ¬ entails (EF (.ret fun (_ : X) (_ : World.{u,r} E) => False)) t w := by
   intro h
   change Euc _ _ t w at h
   induction h with
   | matchE h => obtain ⟨_, h, _⟩ := h; exact h
   | stepE _ _ _ _ _ ih => exact ih
 
-theorem ticlr_sound_af : ¬ entails (AF (.ret fun (_ : X) (_ : World E) => False)) t w :=
+theorem ticlr_sound_af : ¬ entails (AF (.ret fun (_ : X) (_ : World.{u,r} E) => False)) t w :=
   fun h => ticlr_sound_ef (ticl_au_eu h)
 
 /-- Eventual terminal postconditions rule out infinite paths. -/
-theorem af_done_accessible (R : X → World E → Prop)
+theorem af_done_accessible (R : X → World.{u,r} E → Prop)
     (h : Auc (entails (⊤ : TiclL E)) (fun _ wd => DoneWith R wd) t w) :
     Acc kripke_step (t, w) := by
   induction h with

@@ -20,7 +20,7 @@ open ITree (Effect)
 
 /-- Interpret `stateE S` events into the writer monad with ghost state `S`. -/
 def instr_stateE {S : Type u} {B : Effect.{u}} {X : Type u} (t : CTree.{_,0} (stateE S) B X) (σ : S) :
-    ctreeW S B (X × S) :=
+    ctreeW.{u,0} S B (X × S) :=
   interp_state h_stateW t σ
 
 section InterpStateTicl
@@ -45,7 +45,7 @@ end InterpStateTicl
 /-- `get` returns the state silently. -/
 theorem interp_state_get {S : Type u} {B : Effect.{u}} (s : S) :
     interp_state (h_stateW (B := B)) (CTree.get : CTree.{_,0} (stateE S) B S) s ~
-      (pure (s, s) : ctreeW S B (S × S)) := by
+      (pure (s, s) : ctreeW.{u,0} S B (S × S)) := by
   show interp_state _ (CTree.trigger (E := stateE S) StateOp.get) s ~ _
   erw [interp_state_trigger]
   simp only [h_stateW, pure_bind']
@@ -54,7 +54,7 @@ theorem interp_state_get {S : Type u} {B : Effect.{u}} (s : S) :
 /-- `put s'` logs `s'` and returns `(⟨⟩, s')`. -/
 theorem interp_state_put {S : Type u} {B : Effect.{u}} (s s' : S) :
     interp_state (h_stateW (B := B)) (CTree.put s' : CTree.{_,0} (stateE S) B PUnit) s ~
-      (log s' >>= fun _ => pure (⟨⟩, s') : ctreeW S B (PUnit × S)) := by
+      (log s' >>= fun _ => pure (⟨⟩, s') : ctreeW.{u,0} S B (PUnit × S)) := by
   show interp_state _ (CTree.trigger (E := stateE S) (StateOp.put s')) s ~ _
   erw [interp_state_trigger]
   simp only [h_stateW, log, vis_bind, pure_bind']
@@ -72,7 +72,7 @@ theorem instr_state_unfold_iter {S : Type u} {B : Effect.{u}} {I R : Type u}
 /-- Interpreting one indexed emission: `h_indexed` leaves exactly one observation and advances the
 shared occurrence counter once; the auxiliary state and the other handler are arbitrary. -/
 theorem interp_indexed_emit {A Sg : Type u} {E B : Effect.{u}} {X : Type u}
-    (other : (e : E.I) → StateT (Sg × Nat) (ctreeW (Indexed A) B) (E.O e))
+    (other : (e : E.I) → StateT (Sg × Nat) (ctreeW.{u,0} (Indexed A) B) (E.O e))
     (a : A) (s : Sg) (c : Nat) (k : PUnit → CTree.{_,0} (E ⊕ₑ writerE A) B X) :
     interp_state (h_sum other h_indexed)
       ((CTree.trigger (E := E ⊕ₑ writerE A) (.inr a) : CTree.{_,0} (E ⊕ₑ writerE A) B PUnit) >>= k)

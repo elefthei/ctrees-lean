@@ -21,10 +21,10 @@ open CTree Notation
 open ITree (Effect)
 
 section RetLemmas
-variable {E B : Effect.{u}} {X Y : Type u} {w : World E}
+variable {E B : Effect.{u}} {X Y : Type (max u v)} {w : World.{u,max u v} E}
 
-private theorem ret_impl {i : Option (Type u)} (φ : Ticl E i) (hi : i = none) {x : X} {y : Y}
-    (h : entails φ (pure x : CTree E B X) w) : entails φ (pure y : CTree E B Y) w := by
+private theorem ret_impl {i : Option (Type (max u v))} (φ : Ticl E i) (hi : i = none) {x : X} {y : Y}
+    (h : entails φ (pure x : CTree.{u,v} E B X) w) : entails φ (pure y : CTree.{u,v} E B Y) w := by
   induction φ generalizing w with
   | now p => exact h
   | ret p => cases hi
@@ -49,7 +49,7 @@ private theorem ret_impl {i : Option (Type u)} (φ : Ticl E i) (hi : i = none) {
 
 /-- Return nodes are prefix-formula equivalent, regardless of the returned value. -/
 theorem ticll_ret_equiv {x : X} {y : Y} {φ : TiclL E} :
-    entails φ (pure x : CTree E B X) w ↔ entails φ (pure y : CTree E B Y) w :=
+    entails φ (pure x : CTree.{u,v} E B X) w ↔ entails φ (pure y : CTree.{u,v} E B Y) w :=
   ⟨ret_impl φ rfl, ret_impl φ rfl⟩
 
 end RetLemmas

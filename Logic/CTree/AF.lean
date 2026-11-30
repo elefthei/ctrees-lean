@@ -17,20 +17,21 @@ open ITree (Effect)
 open Yield (br_alts)
 
 section BasicLemmas
-variable {E B : Effect.{u}} {X : Type u} {i : Option (Type u)} {w : World E} {φ : TiclL E}
+variable {E B : Effect.{u}} {X : Type (max u v)} {i : Option (Type (max u v))}
+  {w : World.{u,max u v} E} {φ : TiclL.{u,max u v} E}
   {ψ : Ticl E i}
 
 /-- Stuckness preserves precisely the until target. -/
 theorem au_stuck :
-    entails ψ (CTree.stuck : CTree E B X) w ↔ entails (φ AU ψ) (CTree.stuck : CTree E B X) w :=
+    entails ψ (CTree.stuck : CTree.{u,v} E B X) w ↔ entails (φ AU ψ) (CTree.stuck : CTree.{u,v} E B X) w :=
   ⟨.matchA, fun h => match (h : Auc _ _ _ _) with
     | .matchA h => h
     | .stepA _ hs _ => (can_step_stuck hs).elim⟩
 
 /-- Return-until retains the target-or-next decomposition. -/
 theorem au_ret {r : X} :
-    entails (ψ ∨ₜ (φ AN ψ)) (pure r : CTree E B X) w ↔
-      entails (φ AU ψ) (pure r : CTree E B X) w := by
+    entails (ψ ∨ₜ (φ AN ψ)) (pure r : CTree.{u,v} E B X) w ↔
+      entails (φ AU ψ) (pure r : CTree.{u,v} E B X) w := by
   constructor
   · rintro (h | h)
     · exact .matchA h
@@ -46,42 +47,42 @@ theorem au_ret {r : X} :
       exact au_stuck (φ := φ).2 h
 
 /-- Hidden branching requires actual transitions from its branches. -/
-theorem au_br {c : B.I} {k : B.O c → CTree E B X} (hφ : entails φ (CTree.br c k) w)
+theorem au_br {c : B.I} {k : B.O c → CTree.{u,v} E B X} (hφ : entails φ (CTree.br c k) w)
     (hs : ∃ y, can_step (k y) w)
     (hk : ∀ y t' w', ktrans (k y) w t' w' → entails (φ AU ψ) t' w') :
     entails (φ AU ψ) (CTree.br c k) w :=
   Auc.stepA' (an_br hφ hs hk)
 
 /-- Until through a nonempty family of policy alternatives. -/
-theorem au_br_alts [Bn -< B] [LawfulSubeffect Bn B] {m : Nat} {k : Fin (m + 1) → CTree E B X}
+theorem au_br_alts [Bn -< B] [LawfulSubeffect Bn B] {m : Nat} {k : Fin (m + 1) → CTree.{u,v} E B X}
     (hφ : entails φ (br_alts m k) w) (hs : ∃ a, can_step (k a) w)
     (hk : ∀ a t' w', ktrans (k a) w t' w' → entails (φ AU ψ) t' w') :
     entails (φ AU ψ) (br_alts m k) w :=
   Auc.stepA' (an_br_alts hφ hs hk)
 
 /-- Visible branching keeps an explicit inhabitant to witness progress. -/
-theorem au_brS {c : B.I} {k : B.O c → CTree E B X} (y : B.O c) :
+theorem au_brS {c : B.I} {k : B.O c → CTree.{u,v} E B X} (y : B.O c) :
     (entails ψ (CTree.brS c k) w ∨
       entails φ (CTree.brS c k) w ∧ ∀ y, entails (φ AU ψ) (k y) w) ↔
       entails (φ AU ψ) (CTree.brS c k) w :=
   (auc_unfold.trans (or_congr_right (an_brS (φ := φ) (ψ := φ AU ψ) y))).symm
 
 /-- Visible step iff lemma for the forall-until modality. -/
-theorem au_step {t : CTree E B X} :
+theorem au_step {t : CTree.{u,v} E B X} :
     (entails ψ (CTree.step t) w ∨
       entails φ (CTree.step t) w ∧ entails (φ AU ψ) t w) ↔
       entails (φ AU ψ) (CTree.step t) w :=
   (auc_unfold.trans (or_congr_right (an_step (φ := φ) (ψ := φ AU ψ)))).symm
 
 /-- Visible events keep an explicit answer inhabitant to witness progress. -/
-theorem au_vis {e : E.I} {k : E.O e → CTree E B X} (v : E.O e) :
+theorem au_vis {e : E.I} {k : E.O e → CTree.{u,v} E B X} (v : E.O e) :
     (entails ψ (CTree.vis e k) w ∨
       entails φ (CTree.vis e k) w ∧ ∀ v, entails (φ AU ψ) (k v) (.obs e v)) ↔
       entails (φ AU ψ) (CTree.vis e k) w :=
   (auc_unfold.trans (or_congr_right (an_vis (φ := φ) (ψ := φ AU ψ) v))).symm
 
 /-- `au_vis` for `AF` (= `⊤ AU`). -/
-theorem af_vis {e : E.I} {k : E.O e → CTree E B X} (v : E.O e) :
+theorem af_vis {e : E.I} {k : E.O e → CTree.{u,v} E B X} (v : E.O e) :
     (entails ψ (CTree.vis e k) w ∨ NotDone w ∧ ∀ v, entails (AF ψ) (k v) (.obs e v)) ↔
       entails (AF ψ) (CTree.vis e k) w := by
   rw [← au_vis v, ticl_now, true_and]

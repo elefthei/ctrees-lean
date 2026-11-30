@@ -19,51 +19,51 @@ open ITree (Effect)
 open Yield (br_alts)
 
 section CanStepCtrees
-variable {E B : Effect.{u}} {X Y : Type u} {w : World E}
+variable {E B : Effect.{u}} {X Y : Type (max u v)} {w : World.{u,max u v} E}
 
 /-- A hidden branch can step iff one of its branches can. -/
-theorem can_step_br {c : B.I} {k : B.O c → CTree.{_,0} E B X} :
+theorem can_step_br {c : B.I} {k : B.O c → CTree.{u,v} E B X} :
     can_step (CTree.br c k) w ↔ ∃ y, can_step (k y) w :=
   ⟨fun ⟨t', w', tr⟩ => let ⟨y, tr⟩ := ktrans_br.1 tr; ⟨y, t', w', tr⟩,
    fun ⟨y, t', w', tr⟩ => ⟨t', w', ktrans_br.2 ⟨y, tr⟩⟩⟩
 
 theorem can_step_br_alts [Bn -< B] [LawfulSubeffect Bn B] {m : Nat}
-    {k : Fin (m + 1) → CTree.{_,0} E B X} : can_step (br_alts m k) w ↔ ∃ a, can_step (k a) w :=
+    {k : Fin (m + 1) → CTree.{u,v} E B X} : can_step (br_alts m k) w ↔ ∃ a, can_step (k a) w :=
   ⟨fun ⟨t', w', tr⟩ => let ⟨a, tr⟩ := ktrans_br_alts.1 tr; ⟨a, t', w', tr⟩,
    fun ⟨a, t', w', tr⟩ => ⟨t', w', ktrans_br_alts.2 ⟨a, tr⟩⟩⟩
 
 /-- A visible branch can step iff the world is not done. -/
-theorem can_step_brS {c : B.I} {k : B.O c → CTree.{_,0} E B X} (y : B.O c) :
+theorem can_step_brS {c : B.I} {k : B.O c → CTree.{u,v} E B X} (y : B.O c) :
     can_step (CTree.brS c k) w ↔ NotDone w :=
   ⟨can_step_not_done, fun hd => ⟨k y, w, ktrans_brS.2 ⟨y, rfl, rfl, hd⟩⟩⟩
 
 /-- A visible step can step iff the world is not done. -/
-theorem can_step_step {t : CTree.{_,0} E B X} : can_step (CTree.step t) w ↔ NotDone w :=
+theorem can_step_step {t : CTree.{u,v} E B X} : can_step (CTree.step t) w ↔ NotDone w :=
   ⟨can_step_not_done, fun hd => ⟨t, w, ktrans_step.2 ⟨rfl, rfl, hd⟩⟩⟩
 
 /-- A guard can step iff the guarded tree can. -/
-theorem can_step_guard {t : CTree.{_,0} E B X} : can_step (CTree.guard t) w ↔ can_step t w :=
+theorem can_step_guard {t : CTree.{u,v} E B X} : can_step (CTree.guard t) w ↔ can_step t w :=
   ⟨fun ⟨t', w', tr⟩ => ⟨t', w', ktrans_guard.1 tr⟩,
    fun ⟨t', w', tr⟩ => ⟨t', w', ktrans_guard.2 tr⟩⟩
 
 /-- A visible event can step iff the world is not done. -/
-theorem can_step_vis {e : E.I} {k : E.O e → CTree.{_,0} E B X} (v : E.O e) :
+theorem can_step_vis {e : E.I} {k : E.O e → CTree.{u,v} E B X} (v : E.O e) :
     can_step (CTree.vis e k) w ↔ NotDone w :=
   ⟨can_step_not_done, fun hd => ⟨k v, .obs e v, ktrans_vis.2 ⟨v, rfl, rfl, hd⟩⟩⟩
 
 /-- A return can step from any non-done world. -/
-theorem can_step_ret {x : X} (hd : NotDone w) : can_step (pure x : CTree.{_,0} E B X) w := by
+theorem can_step_ret {x : X} (hd : NotDone w) : can_step (pure x : CTree.{u,v} E B X) w := by
   cases hd
   · exact ⟨_, _, ktrans_done.2 ⟨rfl, rfl⟩⟩
   · exact ⟨_, _, ktrans_finish.2 ⟨rfl, rfl⟩⟩
 
 /-- A stuck tree cannot step. -/
-theorem can_step_stuck : ¬ can_step (.stuck : CTree.{_,0} E B X) w :=
+theorem can_step_stuck : ¬ can_step (.stuck : CTree.{u,v} E B X) w :=
   fun ⟨_, _, tr⟩ => ktrans_stuck tr
 
 /-- A bind can step iff its prefix steps without terminating, or terminates and the
 continuation can step. -/
-theorem can_step_bind {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} :
+theorem can_step_bind {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} :
     can_step (t >>= k) w ↔
       (∃ t' w', ktrans t w t' w' ∧ NotDone w') ∨
         (∃ y w', ktrans t w .stuck w' ∧ done_eq y w' ∧ can_step (k y) w) := by
@@ -77,13 +77,13 @@ theorem can_step_bind {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} :
     · exact ⟨u, w'', ktrans_bind_r tr hd trk⟩
 
 /-- A bind can step if its prefix steps without terminating. -/
-theorem can_step_bind_l {t t' : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} {w' : World E}
+theorem can_step_bind_l {t t' : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} {w' : World E}
     (tr : ktrans t w t' w') (hd : NotDone w') : can_step (t >>= k) w :=
   can_step_bind.2 (.inl ⟨t', w', tr, hd⟩)
 
 /-- A bind can step if its prefix eventually returns into states where the continuation can
 step. -/
-theorem can_step_bind_r {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} {R : Y → World E → Prop}
+theorem can_step_bind_r {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} {R : Y → World E → Prop}
     (hau : entails (AF (.ret R)) t w) (hk : ∀ y w, R y w → can_step (k y) w) :
     can_step (t >>= k) w := by
   refine can_step_bind.2 ?_
@@ -99,7 +99,7 @@ theorem can_step_bind_r {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X} {R
     exact .inl ⟨t', w', tr, hd⟩
 
 /-- An iteration can step if its body can step without terminating. -/
-theorem can_step_iter {I : Type u} {k : I → CTree.{_,0} E B (I ⊕ X)} {i : I} {t' : CTree.{_,0} E B (I ⊕ X)}
+theorem can_step_iter {I : Type (max u v)} {k : I → CTree.{u,v} E B (I ⊕ X)} {i : I} {t' : CTree.{u,v} E B (I ⊕ X)}
     {w' : World E} (tr : ktrans (k i) w t' w') (hd : NotDone w') :
     can_step (CTree.iter i k) w := by
   exact (can_step_equ iter_unfold).2 (can_step_bind_l tr hd)
@@ -110,18 +110,18 @@ end CanStepCtrees
 
 section CanStepInterp
 variable {E F B : Effect.{u}} {S : Type u} (h : (e : E.I) → StateT S (CTree.{_,0} F B) (E.O e))
-  {X Y : Type u} {w : World F}
+  {X Y : Type u} {w : World.{u,u} F}
 
 /-- A stateful bind can step if the interpreted prefix steps without terminating. -/
 theorem can_step_state_bind_l {k : X → CTree.{_,0} E B Y} {s : S} {t : CTree.{_,0} E B X}
-    {t' : CTree.{_,0} F B (X × S)} {w' : World F} (tr : ktrans (interp_state h t s) w t' w')
+    {t' : CTree.{_,0} F B (X × S)} {w' : World.{u,u} F} (tr : ktrans (interp_state h t s) w t' w')
     (hd : NotDone w') : can_step (interp_state h (t >>= k) s) w := by
   rw [interp_state_bind]; exact can_step_bind_l tr hd
 
 /-- A stateful bind can step if the interpreted prefix eventually returns `(x, s')` in `w'` and
 the interpreted continuation can step from there. -/
 theorem can_step_state_bind_r {k : X → CTree.{_,0} E B Y} {s s' : S} {t : CTree.{_,0} E B X} {x : X}
-    {w' : World F} (hau : entails (AF (ret= (x, s') w')) (interp_state h t s) w)
+    {w' : World.{u,u} F} (hau : entails (AF (ret= (x, s') w')) (interp_state h t s) w)
     (hk : can_step (interp_state h (k x) s') w') : can_step (interp_state h (t >>= k) s) w := by
   rw [interp_state_bind]
   refine can_step_bind_r hau ?_
@@ -130,7 +130,7 @@ theorem can_step_state_bind_r {k : X → CTree.{_,0} E B Y} {s s' : S} {t : CTre
 
 /-- A stateful iteration can step if its interpreted body can step without terminating. -/
 theorem can_step_state_iter {I : Type u} {k : I → CTree.{_,0} E B (I ⊕ X)} {i : I} {s : S}
-    {t' : CTree.{_,0} F B ((I ⊕ X) × S)} {w' : World F} (tr : ktrans (interp_state h (k i) s) w t' w')
+    {t' : CTree.{_,0} F B ((I ⊕ X) × S)} {w' : World.{u,u} F} (tr : ktrans (interp_state h (k i) s) w t' w')
     (hd : NotDone w') : can_step (interp_state h (CTree.iter i k) s) w := by
   exact (can_step_equ (interp_state_unfold_iter h k i s)).2 (can_step_bind_l tr hd)
 
@@ -139,20 +139,21 @@ end CanStepInterp
 /-! ## Logs -/
 
 section CanStepLog
-variable {S X : Type u} {B : Effect.{u}} {w : World (writerE S)}
+variable {S : Type u} {X : Type (max u v)} {B : Effect.{u}} {w : World.{u,max u v} (writerE S)}
 
 /-- `log s` can step from any non-done world. -/
-theorem can_step_log (s : S) (hd : NotDone w) : can_step (log s : CTree.{_,0} (writerE S) B PUnit) w :=
+theorem can_step_log (s : S) (hd : NotDone w) :
+    can_step (log s : CTree.{u,v} (writerE S) B PUnit) w :=
   (can_step_vis (E := writerE S) (⟨⟩ : PUnit)).2 hd
 
-theorem can_step_log_bind (s : S) {t : ctreeW S B X} (hd : NotDone w) :
+theorem can_step_log_bind (s : S) {t : ctreeW.{u,v} S B X} (hd : NotDone w) :
     can_step (log s >>= fun _ => t) w :=
   can_step_bind_l (ktrans_vis.2 ⟨(⟨⟩ : PUnit), rfl, rfl, hd⟩) (.obs (E := writerE S) s ⟨⟩)
 
 end CanStepLog
 
 /-- A bind cannot step when its prefix cannot. -/
-theorem nostep_bind {E B : Effect.{u}} {X Y : Type u} {t : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X}
+theorem nostep_bind {E B : Effect.{u}} {X Y : Type (max u v)} {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X}
     {w : World E} (hns : ¬ can_step t w) : ¬ can_step (t >>= k) w := fun hs => by
   rcases can_step_bind.1 hs with ⟨t', w', tr, -⟩ | ⟨y, w', tr, -⟩
   · exact hns ⟨t', w', tr⟩
@@ -164,10 +165,10 @@ theorem nostep_bind {E B : Effect.{u}} {X Y : Type u} {t : CTree.{_,0} E B Y} {k
 ctrees this is exactly strong bisimilarity to `pure x`. -/
 
 section CTreeRet
-variable {E B : Effect.{u}} {X : Type u} {t : CTree.{_,0} E B X} {w : World E}
+variable {E B : Effect.{u}} {X : Type (max u v)} {t : CTree.{u,v} E B X} {w : World.{u,max u v} E}
 
 /-- Every transition of a tree whose world transitions all return `x` is the `val x` one. -/
-private theorem trans_done_eq_inv {t' : CTree.{_,0} E B X} {x : X} {l : Label.{_,0} E} (hd : NotDone w)
+private theorem trans_done_eq_inv {t' : CTree.{u,v} E B X} {x : X} {l : Label.{u,v} E} (hd : NotDone w)
     (htr : ∀ t' w', ktrans t w t' w' → done_eq x w') (tr : trans l t t') :
     l = .val x ∧ t' = .stuck := by
   cases l with
@@ -189,7 +190,7 @@ private theorem done_eq_of_done_of {x : X} {w' : World E} (h : DoneOf x w w') : 
   · exact .finish _ _ x rfl
 
 theorem ret_sbisim {R : X → World E → Prop} (h : entails (.ret R) t w) :
-    ∃ x, R x w ∧ t ~ (pure x : CTree.{_,0} E B X) := by
+    ∃ x, R x w ∧ t ~ (pure x : CTree.{u,v} E B X) := by
   obtain ⟨x, hR, hd, ⟨t₁, w₁, tr₁⟩, htr⟩ := h
   have htr' : ∀ t' w', ktrans t w t' w' → done_eq x w' := fun t' w' tr =>
     done_eq_of_done_of (htr t' w' tr)
@@ -201,7 +202,7 @@ theorem ret_sbisim {R : X → World E → Prop} (h : entails (.ret R) t w) :
 
 /-- `pure x` satisfies `ret R` in every non-done world where `R x` holds. -/
 theorem ret_ret {x : X} {R : X → World E → Prop} (hd : NotDone w) (hR : R x w) :
-    entails (.ret R) (pure x : CTree.{_,0} E B X) w := by
+    entails (.ret R) (pure x : CTree.{u,v} E B X) w := by
   refine ⟨x, hR, hd, can_step_ret hd, fun t' w' tr => ?_⟩
   cases hd
   · obtain ⟨rfl, -⟩ := ktrans_done.1 tr; exact .pure
@@ -213,7 +214,7 @@ theorem ret_guard {R : X → World E → Prop} :
   proper_entails_meq (.ret R) (sb_guard t)
 
 /-- A hidden branch whose branches all return exactly `x` returns `x`. -/
-theorem ret_br {c : B.I} {k : B.O c → CTree.{_,0} E B X} (y : B.O c) {x : X} {R : X → World E → Prop}
+theorem ret_br {c : B.I} {k : B.O c → CTree.{u,v} E B X} (y : B.O c) {x : X} {R : X → World E → Prop}
     (hd : NotDone w) (hR : R x w) (hk : ∀ y, entails (ret= x w) (k y) w) :
     entails (.ret R) (CTree.br c k) w := by
   obtain ⟨_, -, -, hs, -⟩ := hk y

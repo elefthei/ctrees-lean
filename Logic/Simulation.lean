@@ -12,6 +12,8 @@ prefix guards and predecessor worlds (← `Logic/Simulation.v`).
 -/
 
 @[expose] public section
+universe u r m
+
 namespace Tisl
 open ITree (Effect)
 open Coinduction
@@ -19,7 +21,7 @@ open Coinduction
 /-- Relations on events. The answers of related events are related by `HEq` where needed. -/
 def event_rel (E : Effect.{u}) : Type u := E.I → E.I → Prop
 
-variable {E : Effect.{u}} {X : Type u}
+variable {E : Effect.{u}} {X : Type r}
 
 def event_eq : event_rel E := fun e e' => e = e'
 
@@ -35,7 +37,7 @@ theorem event_eq_right_unique : event_right_unique (event_eq (E := E)) :=
 theorem event_eq_refl (e : E.I) : event_eq e e := rfl
 
 /-- Related worlds retain constructor shape; event answers are equal (as `HEq`). -/
-inductive simW (ER : event_rel E) (RV : X → X → Prop) : World E → World E → Prop
+inductive simW (ER : event_rel E) (RV : X → X → Prop) : World.{u,r} E → World.{u,r} E → Prop
   | pure : simW ER RV .pure .pure
   | obs (e e' : E.I) (v : E.O e) (v' : E.O e') :
       ER e e' → HEq v v' → simW ER RV (.obs e v) (.obs e' v')
@@ -46,15 +48,15 @@ inductive simW (ER : event_rel E) (RV : X → X → Prop) : World E → World E 
 section SimW
 variable (ER : event_rel E) (RV : X → X → Prop)
 
-theorem simW_not_done_iff {w w' : World E} (h : simW ER RV w w') : NotDone w ↔ NotDone w' := by
+theorem simW_not_done_iff {w w' : World.{u,r} E} (h : simW ER RV w w') : NotDone w ↔ NotDone w' := by
   cases h <;> simp
 
-theorem simW_refl (hR : ∀ e, ER e e) (w : World E) (hw : NotDone w) : simW ER RV w w := by
+theorem simW_refl (hR : ∀ e, ER e e) (w : World.{u,r} E) (hw : NotDone w) : simW ER RV w w := by
   cases hw with
   | pure => exact .pure
   | obs e v => exact .obs e e v v (hR e) .rfl
 
-theorem simW_not_done_right_unique (hU : event_right_unique ER) (w w1 w2 : World E)
+theorem simW_not_done_right_unique (hU : event_right_unique ER) (w w1 w2 : World.{u,r} E)
     (hw : NotDone w) (h1 : simW ER RV w w1) (h2 : simW ER RV w w2) : w1 = w2 := by
   cases hw with
   | pure => cases h1; cases h2; rfl
@@ -65,7 +67,7 @@ theorem simW_not_done_right_unique (hU : event_right_unique ER) (w w1 w2 : World
     cases hv1.symm.trans hv2
     rfl
 
-theorem simW_event_eq_not_done (w w' : World E) (h : simW event_eq RV w w') (hw : NotDone w) :
+theorem simW_event_eq_not_done (w w' : World.{u,r} E) (h : simW event_eq RV w w') (hw : NotDone w) :
     w' = w := by
   cases hw with
   | pure => cases h; rfl
@@ -78,23 +80,23 @@ end SimW
 /-! ## Framing formulas -/
 
 /-- `framer` at an arbitrary index whose return atoms have type `X`. -/
-def framerAux (ER : event_rel E) (RV : X → X → Prop) {i : Option (Type u)} (p : Ticl E i)
+def framerAux (ER : event_rel E) (RV : X → X → Prop) {i : Option (Type r)} (p : Ticl E i)
     (h : ∀ Y, i = some Y → Y = X) : Ticl E i :=
   mapAtomsAux (fun P w' => ∃ w, simW ER RV w w' ∧ P w)
     (fun P x' w' => ∃ x w, RV x x' ∧ simW ER RV w w' ∧ P x w) p h
 
 /-- Every atom, including guards and predecessor worlds, is transported along `simW`. -/
-def framer (X : Type u) (b : Bool) (ER : event_rel E) (RV : X → X → Prop) (p : TiclAt E X b) :
+def framer (X : Type r) (b : Bool) (ER : event_rel E) (RV : X → X → Prop) (p : TiclAt E X b) :
     TiclAt E X b :=
   map_atoms (fun P w' => ∃ w, simW ER RV w w' ∧ P w)
     (fun P x' w' => ∃ x w, RV x x' ∧ simW ER RV w w' ∧ P x w) b p
 
 section Framer
-variable (X : Type u) (ER : event_rel E) (RV : X → X → Prop)
+variable (X : Type r) (ER : event_rel E) (RV : X → X → Prop)
 
-theorem framer_now (P : World E → Prop) :
+theorem framer_now (P : World.{u,r} E → Prop) :
     framer X false ER RV (Ticl.now P) = Ticl.now fun w' => ∃ w, simW ER RV w w' ∧ P w := rfl
-theorem framer_ret (P : X → World E → Prop) :
+theorem framer_ret (P : X → World.{u,r} E → Prop) :
     framer X true ER RV (Ticl.ret P) =
       Ticl.ret fun x' w' => ∃ x w, RV x x' ∧ simW ER RV w w' ∧ P x w := rfl
 theorem framer_u (b : Bool) (q : Ticlq) (p : TiclL E) (r : TiclAt E X b) :
@@ -111,7 +113,7 @@ theorem framer_or (b : Bool) (p r : TiclAt E X b) :
 end Framer
 
 /-- `prefix_stable` at an arbitrary index (return atoms impose nothing). -/
-def prefixStableAux (ER : event_rel E) (RV : X → X → Prop) : {i : Option (Type u)} → Ticl E i → Prop
+def prefixStableAux (ER : event_rel E) (RV : X → X → Prop) : {i : Option (Type r)} → Ticl E i → Prop
   | _, .now P => ∀ w w', NotDone w → simW ER RV w w' → P w → P w'
   | _, .ret _ => True
   | _, .cu _ p r => prefixStableAux ER RV p ∧ prefixStableAux ER RV r
@@ -125,8 +127,8 @@ def prefix_stable (ER : event_rel E) (RV : X → X → Prop) (p : TiclL E) : Pro
   prefixStableAux ER RV p
 
 section PrefixStable
-variable (ER : event_rel E) (RV : X → X → Prop) (q : Ticlq) (p r : TiclL E)
-@[simp] theorem prefix_stable_now (P : World E → Prop) :
+variable (ER : event_rel E) (RV : X → X → Prop) (q : Ticlq) (p r : TiclL.{u,r} E)
+@[simp] theorem prefix_stable_now (P : World.{u,r} E → Prop) :
     prefix_stable ER RV (.now P) ↔ ∀ w w', NotDone w → simW ER RV w w' → P w → P w' := .rfl
 @[simp] theorem prefix_stable_cu :
     prefix_stable ER RV (.cu q p r) ↔ prefix_stable ER RV p ∧ prefix_stable ER RV r := .rfl
@@ -142,7 +144,7 @@ end PrefixStable
 /-! ## Shallow simulations between two Kripke structures on the same models -/
 
 section ShallowKripkeSim
-variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}}
+variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {B : Effect.{u}}
   (KS KT : Kripke M E B) (ER : event_rel E) (RV : X → X → Prop)
   (Fr : M E B X → M E B X → Prop)
   (sim_l : ∀ t t' w w' t1 w1, Fr t t' → simW ER RV w w' → KS.ktrans t w t1 w1 →
@@ -158,7 +160,7 @@ theorem sim_can_step (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
   ⟨t1', w1', hT'⟩
 
 section Binary
-variable (P P' Q Q' : M E B X → World E → Prop)
+variable (P P' Q Q' : M E B X → World.{u,r} E → Prop)
   (HP : ∀ t t' w w', Fr t t' → simW ER RV w w' → P t w → P' t' w')
   (HQ : ∀ t t' w w', Fr t t' → simW ER RV w w' → Q t w → Q' t' w')
 include HP HQ
@@ -200,7 +202,7 @@ theorem sim_euc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
 end Binary
 
 section Always
-variable (P P' : M E B X → World E → Prop)
+variable (P P' : M E B X → World.{u,r} E → Prop)
   (HP : ∀ t t' w w', Fr t t' → simW ER RV w w' → P t w → P' t' w')
 include HP
 
@@ -215,7 +217,7 @@ theorem sim_agc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
     t' w' ⟨t, w, hF, hW, h⟩
 
 include sim_r in
-theorem sim_agc_chain (R : Rel (M E B X) (World E)) (hR : Chain (@agcF M E B KT X P') R)
+theorem sim_agc_chain (R : Rel (M E B X) (World.{u,r} E)) (hR : Chain (@agcF M E B KT X P') R)
     (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : (@agcF M E B KS X P).gfp t w) :
     R t' w' :=
   gfp_le_chain hR t' w' (sim_agc KS KT ER RV Fr sim_l sim_r P P' HP t t' w w' hF hW h)
@@ -229,7 +231,7 @@ theorem sim_egc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
         t t' w w' hF hW (gfp_pfp (b := @egcF M E B KS X P) t w h))
     t' w' ⟨t, w, hF, hW, h⟩
 
-theorem sim_egc_chain (R : Rel (M E B X) (World E)) (hR : Chain (@egcF M E B KT X P') R)
+theorem sim_egc_chain (R : Rel (M E B X) (World.{u,r} E)) (hR : Chain (@egcF M E B KT X P') R)
     (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : (@egcF M E B KS X P).gfp t w) :
     R t' w' :=
   gfp_le_chain hR t' w' (sim_egc KS KT ER RV Fr sim_l P P' HP t t' w w' hF hW h)
@@ -242,7 +244,7 @@ end ShallowKripkeSim
 section DoneTransport
 variable (ER : event_rel E) (RV : X → X → Prop)
 
-theorem sim_done_with (P : X → World E → Prop) (w w' : World E) (hW : simW ER RV w w')
+theorem sim_done_with (P : X → World.{u,r} E → Prop) (w w' : World.{u,r} E) (hW : simW ER RV w w')
     (hD : DoneWith P w) :
     DoneWith (fun x' z' => ∃ x z, RV x x' ∧ simW ER RV z z' ∧ P x z) w' := by
   cases hD with
@@ -252,7 +254,7 @@ theorem sim_done_with (P : X → World E → Prop) (w w' : World E) (hW : simW E
     | finish _ e' _ v' _ x' he hv hR =>
       exact .finish e' v' x' ⟨x, .obs e v, hR, .obs e e' v v' he hv, h⟩
 
-theorem sim_done_of (x : X) (w z z' : World E) (hW : simW ER RV z z') (hD : DoneOf x w z) :
+theorem sim_done_of (x : X) (w z z' : World.{u,r} E) (hW : simW ER RV z z') (hD : DoneOf x w z) :
     ∃ x' q', RV x x' ∧ simW ER RV w q' ∧ DoneOf x' q' z' := by
   cases hD with
   | pure => cases hW with | done _ x' hR => exact ⟨x', .pure, hR, .pure, .pure⟩
@@ -263,7 +265,7 @@ theorem sim_done_of (x : X) (w z z' : World E) (hW : simW ER RV z z') (hD : Done
 end DoneTransport
 
 section KripkeSim
-variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}} [K : Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {B : Effect.{u}} [K : Kripke M E B]
   (ER : event_rel E) (RV : X → X → Prop) (Fr : M E B X → M E B X → Prop)
   (sim_l : ∀ t t' w w' t1 w1, Fr t t' → simW ER RV w w' → ktrans t w t1 w1 →
     ∃ t1' w1', ktrans t' w' t1' w1' ∧ Fr t1 t1' ∧ simW ER RV w1 w1')
@@ -272,7 +274,7 @@ variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}} 
 include sim_l sim_r
 
 /-- `ticl_sim` at an arbitrary index; return atoms need the uniqueness of `sim_unique true`. -/
-theorem ticl_sim_aux {i : Option (Type u)} (p : Ticl E i) (h : ∀ Y, i = some Y → Y = X)
+theorem ticl_sim_aux {i : Option (Type r)} (p : Ticl E i) (h : ∀ Y, i = some Y → Y = X)
     (hu : i ≠ none → sim_unique true ER RV) :
     ∀ t t' w w', Fr t t' → simW ER RV w w' → entails p t w →
       entails (framerAux ER RV p h) t' w' := by
@@ -339,9 +341,9 @@ end KripkeSim
 /-! ## Atomic transport -/
 
 section AtomicTransport
-variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {B : Effect.{u}} [Kripke M E B]
 
-theorem prefix_stable_framer (X : Type u) (ER : event_rel E) (RV : X → X → Prop) (p : TiclL E)
+theorem prefix_stable_framer (X : Type r) (ER : event_rel E) (RV : X → X → Prop) (p : TiclL E)
     (hS : prefix_stable ER RV p) : impl_ticl M B X (framer X false ER RV p) p := by
   suffices H : ∀ {i} (p : Ticl E i) (h : ∀ Y, i = some Y → Y = X), i = none →
       prefixStableAux ER RV p → impl_ticl M B X (framerAux ER RV p h) p from
@@ -361,8 +363,8 @@ theorem prefix_stable_framer (X : Type u) (ER : event_rel E) (RV : X → X → P
   | or p r ihp ihr => intro h hi hS; exact impl_ticl_or (ihp h hi hS.1) (ihr h hi hS.2)
 
 /-- With equality of events, `framer` only relates returned values. -/
-theorem framer_event_eq (X : Type u) (b : Bool) (RV : X → X → Prop) (p : TiclAt E X b)
-    (t : M E B X) (w : World E) :
+theorem framer_event_eq (X : Type r) (b : Bool) (RV : X → X → Prop) (p : TiclAt E X b)
+    (t : M E B X) (w : World.{u,r} E) :
     entails (framer X b event_eq RV p) t w ↔
       (match b, p with
        | false, f => entails f t w
