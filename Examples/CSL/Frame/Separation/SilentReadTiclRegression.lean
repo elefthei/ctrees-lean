@@ -25,10 +25,9 @@ def read_alone : OwnedCfg := init_local .parent read_loop read_heap [] 0 true
 def read_head : Thread sE Bn :=
   .vis (E := CEff) (.inr (.inr (.inl (.read 2)))) fun _ => .guard (denote read_loop)
 
-theorem read_loop_unfold : denote read_loop = read_head := by
-  show denote_flow read_loop >>= _ = _
-  rw [read_loop, source_raw_until, source_raw_bind, source_raw_read_head]
-  simp only [source_raw_ret]
+theorem read_loop_unfold : (denote read_loop).observe = read_head.observe := by
+  show (denote_flow (.untilNone _) >>= _).observe = _
+  rw [source_raw_until, source_raw_bind, source_raw_read_head]
   rfl
 
 theorem read_admissible : admissible (.ret ()) read_loop managed_empty read_heap [] 0 :=
@@ -42,14 +41,14 @@ def read_Inv (d : OwnedCfg) : Prop :=
   (d.heap .parent).1 2 = some 8 ∧
   ∃ (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1)) (j : Fin (n + 1)),
     d.pool = mk_pool (n + 1) v g (some j) ∧ g[j] = .parent ∧
-    ∃ m, v[j] = guards m read_head
+    ∃ m, HeadAfter m v[j] read_head.observe
 
 theorem read_initial_Inv : read_Inv read_initial :=
   ⟨rfl, 1, #v[denote (.ret ()), denote read_loop], #v[.child, .parent], 1, rfl, rfl, 0,
-    read_loop_unfold⟩
+    _, .nil _, read_loop_unfold⟩
 
 theorem read_alone_Inv : read_Inv read_alone :=
-  ⟨rfl, 0, #v[denote read_loop], #v[.parent], 0, rfl, rfl, 0, read_loop_unfold⟩
+  ⟨rfl, 0, #v[denote read_loop], #v[.parent], 0, rfl, rfl, 0, _, .nil _, read_loop_unfold⟩
 
 theorem read_Inv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
     read_Inv d → owned_step d a d' → a = act .parent .read ∧ read_Inv d' := by
@@ -62,10 +61,9 @@ theorem read_Inv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
   rw [Hg] at Hprim
   simp only [prim_step, heap_prim, Hcell, Option.some.injEq, Prod.mk.injEq] at Hprim
   obtain ⟨rfl, rfl, rfl⟩ := Hprim
-  refine ⟨by rw [Hg], Hcell, n, v.set j (k (8 : Nat)), g, j, rfl, Hg, 1, ?_⟩
-  rw [Fin.getElem_fin, Vector.getElem_set_self, Hk, guards_succ, guards_zero]
-  show CTree.guard (denote read_loop) = _
-  rw [read_loop_unfold]
+  refine ⟨by rw [Hg], Hcell, n, v.set j (k (8 : Nat)), g, j, rfl, Hg,
+    1, _, .cons ?_ (.nil _), read_loop_unfold⟩
+  rw [Fin.getElem_fin, Vector.getElem_set_self, Hk]; rfl
 
 theorem read_Inv_can (d : OwnedCfg) : read_Inv d → ∃ d', owned_step d (act .parent .read) d' := by
   rintro ⟨Hcell, n, v, g, j, Hpool, Hg, m, Hm⟩
@@ -137,14 +135,15 @@ theorem read_first_step : owned_step read_initial (act .parent .read) read_again
   show focus_step read_initial 1 #v[denote (.ret ()), denote read_loop] #v[.child, .parent] 1
     (act .parent .read) read_again
   exact (focus_step_head_prim read_initial 1 #v[denote (.ret ()), denote read_loop]
-    #v[.child, .parent] 1 _ _ 0 _ _ read_loop_unfold).2
+    #v[.child, .parent] 1 _ _ 0 _ _ ⟨_, .nil _, read_loop_unfold⟩).2
     ⟨fun _ => .guard (denote read_loop), .read, (8 : Nat), read_initial, fun _ => rfl, rfl, rfl,
       rfl⟩
 
 theorem read_again_step : owned_step read_again (act .parent .read) read_again := by
   show focus_step read_again 1 #v[denote (.ret ()), .guard (denote read_loop)]
     #v[.child, .parent] 1 (act .parent .read) read_again
-  have H : CTree.guard (denote read_loop) = guards 1 read_head := by rw [read_loop_unfold]; rfl
+  have H : HeadAfter 1 (.guard (denote read_loop)) read_head.observe :=
+    ⟨_, .cons rfl (.nil _), read_loop_unfold⟩
   exact (focus_step_head_prim read_again 1 #v[denote (.ret ()), .guard (denote read_loop)]
     #v[.child, .parent] 1 _ _ 1 _ _ H).2
     ⟨fun _ => .guard (denote read_loop), .read, (8 : Nat), read_again, fun _ => rfl, rfl, rfl,

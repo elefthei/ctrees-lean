@@ -39,8 +39,8 @@ theorem write_step : owned_step cfg (act .parent .write) post := by
     (act .parent .write) post
   refine .inr (.inr (.inr (.inr ⟨.inl (.write 2 6), fun _ => pure ⟨⟩, .write, ⟨⟩,
     set_heap cfg .parent (upd (region 2 5).1 2 6, (region 2 5).2),
-    ⟨0, ?_⟩, ?_, rfl, ?_⟩)))
-  · exact source_raw_write_head _ _ _
+    ⟨0, _, .nil _, ?_⟩, ?_, rfl, ?_⟩)))
+  · rfl
   · simp [prim_step, heap_prim, cfg, init_owned, init_owned_threads, region, hsingle]
   · rfl
 

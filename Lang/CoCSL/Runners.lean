@@ -29,17 +29,17 @@ def csl_pool {n : Nat} (ps : Vector (CProg Unit) n) : Pool sE Bn n :=
   ps.map denote
 
 def run_nd_pool {n : Nat} (ps : Vector (CProg Unit) n) (focus : Option (Fin n)) (s : SSig) :
-    ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) :=
+    ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig) :=
   interp_schedule_nd sh n (csl_pool ps) focus s
 
 def run_rr_pool {n : Nat} (ps : Vector (CProg Unit) n) (focus : Option (Fin n)) (cursor : Nat)
-    (s : SSig) : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig) :=
+    (s : SSig) : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig) :=
   interp_schedule_rr sh n (csl_pool ps) focus cursor s
 
-def run_nd (p : CProg Unit) (s : SSig) : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) :=
+def run_nd (p : CProg Unit) (s : SSig) : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig) :=
   run_nd_pool #v[p] (some 0) s
 
-def run_rr (p : CProg Unit) (s : SSig) : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig) :=
+def run_rr (p : CProg Unit) (s : SSig) : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig) :=
   run_rr_pool #v[p] (some 0) 0 s
 
 /-- Derived recurrence of payload-emission edges for every initial counter. -/
@@ -51,11 +51,11 @@ def run_rr_recurrently_emits (p : CProg Unit) (memory : ManagedHeap) (ctx : Ctx)
 observations relabelled `.inl`. -/
 def run_fair_pool (sch : Scheduler) {n : Nat} (ps : Vector (CProg Unit) n)
     (focus : Option (Fin n)) (st : sch.sched_state) (s : SSig) :
-    ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig) :=
+    ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig) :=
   interp_schedule_fair sch sh n (csl_pool ps) focus st s
 
 def run_fair (sch : Scheduler) (p : CProg Unit) (st : sch.sched_state) (s : SSig) :
-    ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig) :=
+    ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig) :=
   run_fair_pool sch #v[p] (some 0) st s
 
 theorem run_nd_unfold (p : CProg Unit) (s : SSig) :
@@ -92,11 +92,11 @@ theorem csl_pool_pair (p q : CProg Unit) : csl_pool #v[p, q] = #v[denote p, deno
 A literal is pure. A variable reads the shared context and on success yields once before
 returning the captured value; a missing variable is stuck, faulting the whole run. -/
 
-theorem source_raw_lit {X : Type} (n : Nat) (K : Nat → CTree CEff Bn X) :
+theorem source_raw_lit {X : Type} (n : Nat) (K : Nat → CTree.{0,0} CEff Bn X) :
     (denote_exp (.lit n) >>= K) = K n := by
   simp [denote_exp]
 
-@[grind =] theorem source_raw_var {X : Type} (name : String) (K : Nat → CTree CEff Bn X) :
+@[grind =] theorem source_raw_var {X : Type} (name : String) (K : Nat → CTree.{0,0} CEff Bn X) :
     (denote_exp (.var name) >>= K) =
       (source_get >>= fun ctx =>
         match Ctx.lookup name ctx with
@@ -142,14 +142,22 @@ theorem interp_nd_var (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (nam
     Ctx.lookup name (csl_context s) = some value →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_exp (.var name) >>= K)) (some i) s ~
       interp_schedule_nd sh (n + 1) (ts.set i (K value)) none s := by
-  grind
+  intro h
+  rw [source_raw_var]
+  refine sbisim_trans (interp_nd_get_ctx n ts i _ s) ?_
+  simp only [h]
+  exact interp_schedule_nd_yield_set sh n ts i _ s
 
 theorem interp_nd_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (name : String) (K : Nat → Thread sE Bn) (s : SSig) :
     Ctx.lookup name (csl_context s) = none →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_exp (.var name) >>= K)) (some i) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
+  intro h
+  rw [source_raw_var]
+  refine sbisim_trans (interp_nd_get_ctx n ts i _ s) ?_
+  simp only [h]
+  exact equ_sbisim (interp_schedule_nd_stuck_set sh n ts i s)
 
 /-! ## Focused source instructions under the nondeterministic runner -/
 
@@ -162,16 +170,16 @@ theorem interp_nd_source_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i :
 theorem interp_nd_source_read (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a : Nat)
     (K : Option Nat → Thread sE Bn) (σ : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i) σ ~
-      (interp_state sh (heap_read (E := sE) (B := Bn) a) σ >>= fun p =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.1))) (some i) p.2) :=
+      (CTree.lift (interp_state sh (heap_read (E := sE) (B := Bn) a) σ) >>= fun p =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.down.1))) (some i) p.down.2) :=
   interp_schedule_nd_user_bind sh n ts i _ (.inl (.read a)) (fun x => K (some x)) σ
     (source_raw_read_head a K)
 
 theorem interp_nd_source_alloc (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (size : Nat) (K : Option Nat → Thread sE Bn) (σ : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K)) (some i) σ ~
-      (interp_state sh (heap_alloc (E := sE) (B := Bn) size) σ >>= fun p =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.1))) (some i) p.2) :=
+      (CTree.lift (interp_state sh (heap_alloc (E := sE) (B := Bn) size) σ) >>= fun p =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.down.1))) (some i) p.down.2) :=
   interp_schedule_nd_user_bind sh n ts i _ (.inl (.alloc size)) (fun x => K (some x)) σ
     (source_raw_alloc_head size K)
 
@@ -179,24 +187,24 @@ theorem interp_nd_source_cas (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
     (a expected desired : Nat) (K : Option Bool → Thread sE Bn) (σ : SSig) :
     interp_schedule_nd sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K)) (some i) σ ~
-      (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) σ >>= fun p =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.1))) (some i) p.2) :=
+      (CTree.lift (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) σ) >>= fun p =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K (some p.down.1))) (some i) p.down.2) :=
   interp_schedule_nd_user_bind sh n ts i _ (.inl (.cas a expected desired))
     (fun x => K (some x)) σ (source_raw_cas_head a expected desired K)
 
 theorem interp_nd_source_write (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a v : Nat) (K : Option Unit → Thread sE Bn) (σ : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K)) (some i) σ ~
-      (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ >>= fun p =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i) p.2) :=
+      (CTree.lift (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ) >>= fun p =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i) p.down.2) :=
   interp_schedule_nd_user_bind sh n ts i _ (.inl (.write a v)) (fun _ => K (some ())) σ
     (source_raw_write_head a v K)
 
 theorem interp_nd_source_emit (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (q v : Nat) (K : Option Unit → Thread sE Bn) (σ : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.emit q v) >>= K)) (some i) σ ~
-      (interp_state sh (semit q v) σ >>= fun p =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i) p.2) :=
+      (CTree.lift (interp_state sh (semit q v) σ) >>= fun p =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i) p.down.2) :=
   interp_schedule_nd_user_bind sh n ts i _ (.inr (.inr (q, v))) (fun _ => K (some ())) σ
     (source_raw_emit_head q v K)
 
@@ -227,9 +235,16 @@ theorem interp_nd_source_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
         (some i.succ) σ := by
   grind
 
+theorem interp_nd_focus_set_observe_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (σ : SSig) {t u : Thread sE Bn} (ho : t.observe = u.observe) :
+    (interp_schedule_nd sh (n + 1) (ts.set i t) (some i) σ).observe =
+      (interp_schedule_nd sh (n + 1) (ts.set i u) (some i) σ).observe :=
+  interp_stateL_observe_eq sh (project_scheduled_observe_eq
+    (schedule_policy_focus_set_observe_eq nd_scheduler n ts i _ ho)) σ
+
 theorem interp_nd_source_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (σ : SSig) :
-    interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ =
+    interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ ≅
       interp_schedule_nd sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
@@ -237,9 +252,8 @@ theorem interp_nd_source_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
         (some i) σ := by
-  exact congrArg (fun t => interp_schedule_nd sh (n + 1) (ts.set i t) (some i) σ)
-    ((source_raw_until body K).trans
-      (congrArg _ (funext fun r => by rcases r with _ | _ | _ <;> rfl)))
+  apply equ_of_observe_eq ∘ interp_nd_focus_set_observe_eq n ts i σ
+  exact source_raw_until body K
 
 /-! ## Handler-resolved equations -/
 
@@ -274,7 +288,12 @@ theorem interp_nd_source_write_present (n : Nat) (ts : Pool sE Bn (n + 1)) (i : 
       (log (CSLObs.heap (upd h a v, allocs) : CSLObs (Nat × Nat)) >>= fun _ =>
         interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i)
           ((upd h a v, allocs), (ctx, c))) := by
-  grind
+  intro hp
+  rw [source_raw_write_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.write a v)) (fun _ => K (some ())) ((h, allocs), (ctx, c))
+  cases hw : h a with
+  | none => exact (hp hw).elim
+  | some _ => rw [sh_write, hw] at H; exact H
 
 theorem interp_nd_source_read_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a value : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat) :
@@ -283,7 +302,11 @@ theorem interp_nd_source_read_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin
         ((h, allocs), (ctx, c)) ~
       interp_schedule_nd sh (n + 1) (ts.set i (K (some value))) (some i)
         ((h, allocs), (ctx, c)) := by
-  grind
+  intro hr
+  rw [source_raw_read_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.read a)) (fun x => K (some x)) ((h, allocs), (ctx, c))
+  rw [sh_read, hr] at H
+  exact H
 
 theorem interp_nd_source_emit_log (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (tag value : Nat) (K : Option Unit → Thread sE Bn) (memory : ManagedHeap) (ctx : Ctx)
@@ -293,7 +316,9 @@ theorem interp_nd_source_emit_log (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (
       (log (CSLObs.emit (stamp (tag, value) c) : CSLObs (Nat × Nat)) >>= fun _ =>
         interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i)
           (memory, (ctx, c + 1))) := by
-  grind
+  rw [source_raw_emit_head]
+  have H := segment_nd_focused_user sh n ts i (.inr (.inr (tag, value))) (fun _ => K (some ())) (memory, (ctx, c))
+  exact H
 
 theorem interp_nd_source_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired current : Nat) (K : Option Bool → Thread sE Bn) (h allocs : Heap)
@@ -309,7 +334,11 @@ theorem interp_nd_source_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin 
       else
         interp_schedule_nd sh (n + 1) (ts.set i (K (some false))) (some i)
           ((h, allocs), (ctx, c))) := by
-  grind
+  intro hr
+  rw [source_raw_cas_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.cas a expected desired)) (fun x => K (some x)) ((h, allocs), (ctx, c))
+  rw [sh_cas, hr] at H
+  by_cases hc : current = expected <;> simp only [hc, ↓reduceIte] at H ⊢ <;> exact H
 
 theorem interp_nd_source_alloc_first (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (size base : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat) :
@@ -320,24 +349,36 @@ theorem interp_nd_source_alloc_first (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fi
       (log (CSLObs.heap (managed_alloc (h, allocs) base size) : CSLObs (Nat × Nat)) >>= fun _ =>
         interp_schedule_nd sh (n + 1) (ts.set i (K (some base))) (some i)
           (managed_alloc (h, allocs) base size, (ctx, c))) := by
-  intro hpos hbase hfree hfirst
-  grind [sh_alloc_first h allocs size base (ctx, c) hpos hbase hfree hfirst]
+  intro hs hb hf hfirst
+  rw [source_raw_alloc_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.alloc size)) (fun x => K (some x)) ((h, allocs), (ctx, c))
+  have hr := sbisim_trans (equ_sbisim (sh_alloc_first (A := Nat × Nat) h allocs size base
+    (ctx, c) hs hb hf hfirst)) (guards_sbisim _ _)
+  exact sbisim_trans H (sbisim_clo_bind_eq (lift_sbisim hr) (fun _ => sbisim_refl _))
 
 theorem interp_nd_source_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat) :
     h a = none →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i)
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_read_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.read a)) (fun x => K (some x)) ((h, allocs), (ctx, c))
+  rw [sh_read, hr] at H
+  exact H
 
 theorem interp_nd_source_write_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a v : Nat) (K : Option Unit → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat) :
     h a = none →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K)) (some i)
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_write_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.write a v)) (fun _ => K (some ())) ((h, allocs), (ctx, c))
+  rw [sh_write, hr] at H
+  exact H
 
 theorem interp_nd_source_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired : Nat) (K : Option Bool → Thread sE Bn) (h allocs : Heap) (ctx : Ctx)
@@ -346,8 +387,12 @@ theorem interp_nd_source_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fi
     interp_schedule_nd sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K)) (some i)
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_cas_head]
+  have H := segment_nd_focused_user sh n ts i (.inl (.cas a expected desired)) (fun x => K (some x)) ((h, allocs), (ctx, c))
+  rw [sh_cas, hr] at H
+  exact H
 
 /-! Whole-block free preserves focus. Nonzero success logs the released memory; free zero is
 silent, and invalid free is a fault. -/
@@ -376,7 +421,7 @@ theorem interp_nd_source_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : F
     managed_free memory base = none →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.free base) >>= K)) (some i)
         (memory, (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   intro hinv
   rw [source_free_raw_heap_free]
   exact interp_nd_heap_free_invalid n ts i base (fun _ => K (some ())) memory ctx c hinv
@@ -403,8 +448,12 @@ theorem exact_source_ret {A : Type} (x : A) (K : Option A → Thread sE Bn) (σ 
 theorem exact_source_until {A : Type} (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (σ : SSig) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn) (σ' : SSig) :
     segment_to sh csl_equ (denote_flow body >>= until_tail body K) σ logs target σ' →
-    segment_to sh csl_equ (denote_flow (.untilNone body) >>= K) σ logs target σ' :=
-  segment_to_equ sh csl_equ _ _ σ logs target σ' (source_raw_until body K)
+    segment_to sh csl_equ (denote_flow (.untilNone body) >>= K) σ logs target σ' := by
+  rintro ⟨r, hs, ht⟩
+  exact ⟨r, .equ (source_raw_until body K) hs rfl, ht⟩
+
+private theorem response_equ {X : Type} {t u : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X}
+    (h : t = u) : csl_equ X t u := h ▸ equ_refl _
 
 theorem exact_source_read (a v : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn)
@@ -416,7 +465,7 @@ theorem exact_source_read (a v : Nat) (K : Option Nat → Thread sE Bn) (h alloc
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_read_head]
   refine .user _ _ _ _ _ [] logs residual σ' ?_ hseg
-  exact heap_handlerW_rd_some CSLObs.heap a h allocs (ctx, c) v hr
+  exact response_equ (heap_handlerW_rd_some CSLObs.heap a h allocs (ctx, c) v hr)
 
 theorem exact_source_write (a v : Nat) (K : Option Unit → Thread sE Bn) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn)
@@ -431,8 +480,8 @@ theorem exact_source_write (a v : Nat) (K : Option Unit → Thread sE Bn) (h all
   | some w =>
     refine ⟨residual, ?_, htail⟩
     rw [source_raw_write_head]
-    refine .user _ _ _ ?r _ [CSLObs.heap (upd h a v, allocs)] logs residual σ' ?p hseg
-    case p => exact heap_handlerW_wr_some CSLObs.heap a h allocs (ctx, c) v w hw
+    refine .user _ _ _ PUnit.unit _ [CSLObs.heap (upd h a v, allocs)] logs residual σ' ?p hseg
+    case p => exact response_equ (heap_handlerW_wr_some CSLObs.heap a h allocs (ctx, c) v w hw)
 
 /-- The raw handler equation `csl_emit_handler_log` is the response certificate here. -/
 theorem exact_source_emit (tag block : Nat) (K : Option Unit → Thread sE Bn)
@@ -444,8 +493,8 @@ theorem exact_source_emit (tag block : Nat) (K : Option Unit → Thread sE Bn)
   rintro ⟨residual, hseg, htail⟩
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_emit_head]
-  refine .user _ _ _ ?r _ [CSLObs.emit (stamp (tag, block) c)] logs residual σ' ?p hseg
-  case p => exact csl_emit_handler_log (tag, block) memory ctx c
+  refine .user _ _ _ PUnit.unit _ [CSLObs.emit (stamp (tag, block) c)] logs residual σ' ?p hseg
+  case p => exact response_equ (csl_emit_handler_log (tag, block) memory ctx c)
 
 theorem exact_source_cas_success (a expected desired : Nat) (K : Option Bool → Thread sE Bn)
     (h allocs : Heap) (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat)))
@@ -458,7 +507,7 @@ theorem exact_source_cas_success (a expected desired : Nat) (K : Option Bool →
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_cas_head]
   refine .user _ _ _ _ _ [CSLObs.heap (upd h a desired, allocs)] logs residual σ' ?_ hseg
-  exact heap_handlerW_cas_success CSLObs.heap a expected desired h allocs (ctx, c) hr
+  exact response_equ (heap_handlerW_cas_success CSLObs.heap a expected desired h allocs (ctx, c) hr)
 
 theorem exact_source_cas_failure (a expected desired current : Nat)
     (K : Option Bool → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat)
@@ -471,7 +520,7 @@ theorem exact_source_cas_failure (a expected desired current : Nat)
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_cas_head]
   refine .user _ _ _ _ _ [] logs residual σ' ?_ hseg
-  exact heap_handlerW_cas_failure CSLObs.heap a expected desired current h allocs (ctx, c) hr hne
+  exact response_equ (heap_handlerW_cas_failure CSLObs.heap a expected desired current h allocs (ctx, c) hr hne)
 
 theorem exact_source_free (base : Nat) (K : Option Unit → Thread sE Bn)
     (memory memory' : ManagedHeap) (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat)))
@@ -487,11 +536,11 @@ theorem exact_source_free (base : Nat) (K : Option Unit → Thread sE Bn)
     (ctx, c) hfree
   cases base with
   | zero =>
-    refine .user _ _ _ ?r _ [] logs residual σ' ?p hseg
-    case p => exact hh
+    refine .user _ _ _ PUnit.unit _ [] logs residual σ' ?p hseg
+    case p => exact response_equ hh
   | succ b =>
-    refine .user _ _ _ ?r _ [CSLObs.heap memory'] logs residual σ' ?p hseg
-    case p => exact hh
+    refine .user _ _ _ PUnit.unit _ [CSLObs.heap memory'] logs residual σ' ?p hseg
+    case p => exact response_equ hh
 
 theorem exact_source_yield (K : Option Unit → Thread sE Bn) (σ : SSig) (target : Thread sE Bn) :
     guard_equ (K (some ())) target →

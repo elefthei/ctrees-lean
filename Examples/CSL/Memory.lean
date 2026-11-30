@@ -79,7 +79,7 @@ private theorem no_lower_fit (h : Heap) (base size : Nat)
 private theorem rr_finish (m : Nat) (σ : SSig) :
     interp_schedule_rr sh 1 ((#v[pure ⟨⟩] : Pool sE Bn 1).set (0 : Fin 1) (pure ⟨⟩)) (some 0) m
       σ ~
-      (pure (⟨⟩, σ) : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (pure (⟨⟩, σ) : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   sbisim_trans (interp_schedule_rr_ret sh 0 _ 0 m σ rfl) (interp_schedule_rr_empty sh _ m σ)
 
 /-- Rewrite the focused thread by one source rule, then normalize its continuation. -/
@@ -115,7 +115,7 @@ theorem lifecycle_scope :
            .emit (stamp (80, 1) 0), .emit (stamp (81, 0) 1), .heap m7,
            .emit (stamp (82, 11) 2)])
           (pure (⟨⟩, (memory, (([] : Ctx), 3))))
-          : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) ∧
+          : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) ∧
       memory.1 1 = none ∧ memory.1 2 = none ∧ memory.1 3 = none ∧
       memory.1 4 = some 11 ∧ memory.1 5 = some 0 ∧
       memory.2 1 = none ∧ memory.2 4 = some 2 := by
@@ -157,7 +157,7 @@ theorem reuse_first_fit :
           [CSLObs.heap allocated, .heap released, .heap allocated_again,
            .emit (stamp (83, 1) 0)])
           (pure (⟨⟩, (memory, (([] : Ctx), 1))))
-          : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) ∧
+          : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) ∧
       memory.2 1 = some 3 ∧
       memory.1 1 = some 0 ∧ memory.1 2 = some 0 ∧ memory.1 3 = some 0 := by
   intro allocated released allocated_again
@@ -177,7 +177,7 @@ theorem reuse_first_fit :
 /-- Freeing null leaves every component of the state unchanged. -/
 theorem free_null_unchanged (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     run_rr (.free 0) (memory, (ctx, c)) ~
-      (pure (⟨⟩, (memory, (ctx, c))) : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+      (pure (⟨⟩, (memory, (ctx, c))) : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus]
   rr_by interp_rr_free 0 _ 0 0 _ 0 memory memory ctx c rfl
   exact rr_finish _ _
@@ -187,7 +187,7 @@ theorem free_null_unchanged (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
 theorem invalid_interior_stuck :
     run_rr invalid_interior (managed_empty, (([] : Ctx), 0)) ~
       (emit_list [.inl (CSLObs.heap (managed_alloc managed_empty 1 3))] .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, invalid_interior]
   simp only [emit_list_cons, emit_list_nil]
   rr_bind; rr_alloc 1; rr_log
@@ -198,7 +198,7 @@ theorem invalid_double_stuck :
       (emit_list (List.map Sum.inl [CSLObs.heap (managed_alloc managed_empty 1 3),
           .heap (hfree_block 1 3 (managed_alloc managed_empty 1 3).1,
                  hfree 1 (managed_alloc managed_empty 1 3).2)]) .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, invalid_double]
   simp only [List.map_cons, List.map_nil, emit_list_cons, emit_list_nil]
   rr_bind; rr_alloc 1; rr_log
@@ -210,7 +210,7 @@ theorem use_after_free_read_stuck :
       (emit_list (List.map Sum.inl [CSLObs.heap (managed_alloc managed_empty 1 3),
           .heap (hfree_block 1 3 (managed_alloc managed_empty 1 3).1,
                  hfree 1 (managed_alloc managed_empty 1 3).2)]) .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, use_after_free_read]
   simp only [List.map_cons, List.map_nil, emit_list_cons, emit_list_nil]
   rr_bind; rr_alloc 1; rr_log
@@ -223,7 +223,7 @@ theorem use_after_free_write_stuck :
       (emit_list (List.map Sum.inl [CSLObs.heap (managed_alloc managed_empty 1 3),
           .heap (hfree_block 1 3 (managed_alloc managed_empty 1 3).1,
                  hfree 1 (managed_alloc managed_empty 1 3).2)]) .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, use_after_free_write]
   simp only [List.map_cons, List.map_nil, emit_list_cons, emit_list_nil]
   rr_bind; rr_alloc 1; rr_log
@@ -235,7 +235,7 @@ theorem use_after_free_cas_stuck :
       (emit_list (List.map Sum.inl [CSLObs.heap (managed_alloc managed_empty 1 3),
           .heap (hfree_block 1 3 (managed_alloc managed_empty 1 3).1,
                  hfree 1 (managed_alloc managed_empty 1 3).2)]) .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, use_after_free_cas]
   simp only [List.map_cons, List.map_nil, emit_list_cons, emit_list_nil]
   rr_bind; rr_alloc 1; rr_log

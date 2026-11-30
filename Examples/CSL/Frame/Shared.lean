@@ -19,6 +19,8 @@ namespace Examples.CSL.Frame.Shared
 open CTree Tisl Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
 open ITree (Effect)
 
+universe v
+
 /-! ## Programs -/
 
 /-- Read, increment, write, and emit one owned cell. -/
@@ -84,8 +86,8 @@ theorem upd_region (i a v : Nat) : ((upd (region i a).1 i v, (region i a).2) : M
 
 /-- Standalone work returns its incremented region and one stamped emission. -/
 def Qwork (i a : Nat) (ctx : Ctx) (c : Nat) :
-    Option Unit × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop :=
-  fun x w' => x.1 = some () ∧ csl_memory x.2 ≈ region i (a + 1) ∧ x.2.2 = (ctx, c + 1) ∧
+    Option PUnit.{v+1} × SSig → World.{0,v} (writerE (CSLObs (Nat × Nat))) → Prop :=
+  fun x w' => x.1 = some ⟨⟩ ∧ csl_memory x.2 ≈ region i (a + 1) ∧ x.2.2 = (ctx, c + 1) ∧
     w' = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.emit (stamp (i, a + 1) c)) ⟨⟩
 
 /-- The standalone worker reads, writes, and emits in order. -/
@@ -94,7 +96,7 @@ theorem work_run (i a : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     instr_flow_erased (work i) (memory, (ctx, c)) ~
       (emit_list [CSLObs.heap (upd memory.1 i (a + 1), memory.2), .emit (stamp (i, a + 1) c)]
         (pure (some (), ((upd memory.1 i (a + 1), memory.2), (ctx, c + 1))))
-        : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+        : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   intro HV
   refine sbisim_trans (instr_flow_read i a _ _ HV) ?_
   refine sbisim_trans (instr_flow_write i (a + 1) _ _ (by simp [csl_memory, HV])) ?_
@@ -125,8 +127,8 @@ theorem work_af (i a : Nat) (ctx : Ctx) (c : Nat) (w : World (writerE (CSLObs (N
 
 /-- A standalone write preserves context and counter and records its post-memory. -/
 def Qwrite (i : Nat) (ctx : Ctx) (c : Nat) :
-    Option Unit × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop :=
-  fun x w' => x.1 = some () ∧ csl_memory x.2 ≈ region i 1 ∧ x.2.2 = (ctx, c) ∧
+    Option PUnit.{v+1} × SSig → World.{0,v} (writerE (CSLObs (Nat × Nat))) → Prop :=
+  fun x w' => x.1 = some ⟨⟩ ∧ csl_memory x.2 ≈ region i 1 ∧ x.2.2 = (ctx, c) ∧
     w' = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.heap (csl_memory x.2)) ⟨⟩
 
 /-- An owned cell of `own` is present. -/
@@ -211,8 +213,8 @@ theorem write_ax_done_framed (i j a b : Nat) (ctx : Ctx) (c : Nat) (s' : SSig)
     (write_ax_ret_framed i j a b ctx c s' w Hw HR)
 
 /-- A passive heap frame preserves an indexed user emission exactly. -/
-theorem frame_emit_world {A X : Type} (fr : ManagedHeap) (emission : Indexed A)
-    (w' : World (writerE (CSLObs A))) :
+theorem frame_emit_world {A : Type} {X : Type v} (fr : ManagedHeap) (emission : Indexed A)
+    (w' : World.{0,v} (writerE (CSLObs A))) :
     simW (frameER fr) (frameRV (X := X) fr)
       (.obs (E := writerE (CSLObs A)) (CSLObs.emit emission) ⟨⟩) w' →
     w' = .obs (E := writerE (CSLObs A)) (CSLObs.emit emission) ⟨⟩ := fun HW =>
@@ -220,25 +222,25 @@ theorem frame_emit_world {A X : Type} (fr : ManagedHeap) (emission : Indexed A)
     (.obs _ _) HW (.obs _ _ _ _ (frameER_emit fr emission) HEq.rfl)
 
 /-- Unpacking a framed postcondition. -/
-theorem frame_post_work (i j a b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option Unit)
-    (w' : World (writerE (CSLObs (Nat × Nat)))) :
+theorem frame_post_work (i j a b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option PUnit.{v+1})
+    (w' : World.{0,v} (writerE (CSLObs (Nat × Nat)))) :
     frame_post (region j b) (Qwork i a ctx c) (r, s'') w' →
-    r = some () ∧ csl_memory s'' ≈ region i (a + 1) ⊎ region j b ∧ s''.2 = (ctx, c + 1) ∧
+    r = some ⟨⟩ ∧ csl_memory s'' ≈ region i (a + 1) ⊎ region j b ∧ s''.2 = (ctx, c + 1) ∧
       w' = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.emit (stamp (i, a + 1) c)) ⟨⟩ := by
   rintro ⟨⟨x, m, aux⟩, source, ⟨rfl, -, HA, HE⟩, HW, Hr, Hm, Haux, rfl⟩
   exact ⟨Hr, peq_trans _ _ _ HE (pop_resp _ _ _ _ Hm (peq_refl _)), HA.trans Haux,
     frame_emit_world _ _ _ HW⟩
 
 /-- Unpack a framed write into memory, auxiliary state, and world facts. -/
-theorem frame_post_write (i j b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option Unit)
-    (w' : World (writerE (CSLObs (Nat × Nat)))) :
+theorem frame_post_write (i j b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option PUnit.{v+1})
+    (w' : World.{0,v} (writerE (CSLObs (Nat × Nat)))) :
     frame_post (region j b) (Qwrite i ctx c) (r, s'') w' →
-    r = some () ∧ csl_memory s'' ≈ region i 1 ⊎ region j b ∧ s''.2 = (ctx, c) ∧
+    r = some ⟨⟩ ∧ csl_memory s'' ≈ region i 1 ⊎ region j b ∧ s''.2 = (ctx, c) ∧
       w' = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.heap (csl_memory s'')) ⟨⟩ := by
   rintro ⟨⟨x, m, aux⟩, source, ⟨rfl, ⟨HD, Hwf⟩, HA, HE⟩, HW, Hr, Hm, Haux, rfl⟩
   refine ⟨Hr, peq_trans _ _ _ HE (pop_resp _ _ _ _ Hm (peq_refl _)), HA.trans Haux, ?_⟩
   rw [managed_heap_ext _ _ HE]
-  exact simW_not_done_right_unique (frameER (region j b)) (frameRV (X := Option Unit) (region j b))
+  exact simW_not_done_right_unique (frameER (region j b)) (frameRV (X := Option PUnit.{v+1}) (region j b))
     (frameER_right_unique _) _ _ _ (.obs _ _) HW (.obs _ _ _ _ ⟨HD, Hwf, peq_refl _⟩ HEq.rfl)
 
 /-! ## Logged round-robin views of the standalone facts
@@ -249,13 +251,13 @@ selections occupy `.inr` and remain separate. -/
 abbrev rr_obs : Type := CSLObs (Nat × Nat) ⊕ Nat
 
 def QworkW (i a : Nat) (ctx : Ctx) (c : Nat) :
-    Option Unit × SSig → World (writerE rr_obs) → Prop :=
-  fun x w' => x.1 = some () ∧ csl_memory x.2 ≈ region i (a + 1) ∧ x.2.2 = (ctx, c + 1) ∧
+    Option PUnit.{v+1} × SSig → World.{0,v} (writerE rr_obs) → Prop :=
+  fun x w' => x.1 = some ⟨⟩ ∧ csl_memory x.2 ≈ region i (a + 1) ∧ x.2.2 = (ctx, c + 1) ∧
     w' = .obs (E := writerE rr_obs) (.inl (CSLObs.emit (stamp (i, a + 1) c))) ⟨⟩
 
 def QwriteW (i : Nat) (ctx : Ctx) (c : Nat) :
-    Option Unit × SSig → World (writerE rr_obs) → Prop :=
-  fun x w' => x.1 = some () ∧ csl_memory x.2 ≈ region i 1 ∧ x.2.2 = (ctx, c) ∧
+    Option PUnit.{v+1} × SSig → World.{0,v} (writerE rr_obs) → Prop :=
+  fun x w' => x.1 = some ⟨⟩ ∧ csl_memory x.2 ≈ region i 1 ∧ x.2.2 = (ctx, c) ∧
     w' = .obs (E := writerE rr_obs) (.inl (CSLObs.heap (csl_memory x.2))) ⟨⟩
 
 /-- Relabelling preserves the worker's two-observation prefix exactly. -/
@@ -265,7 +267,7 @@ theorem work_run_W (i a : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
       (emit_list [.inl (CSLObs.heap (upd memory.1 i (a + 1), memory.2)),
           .inl (.emit (stamp (i, a + 1) c))]
         (pure (some (), ((upd memory.1 i (a + 1), memory.2), (ctx, c + 1))))
-        : ctreeW rr_obs Bn (Option Unit × SSig)) := by
+        : ctreeW.{0,0} rr_obs Bn (Option Unit × SSig)) := by
   intro HV
   have H := translate_sbisim relabel_log (work_run i a memory ctx c HV)
   rw [translate_emit_list, translate_ret] at H
@@ -285,7 +287,7 @@ private theorem write_run_W (a v : Nat) (s : SSig) : (csl_memory s).1 a ≠ none
     translate relabel_log (instr_flow_erased (.write a v) s) ~
       (log (.inl (CSLObs.heap (upd (csl_memory s).1 a v, (csl_memory s).2)) : rr_obs)
         >>= fun _ => (pure (some (), ((upd (csl_memory s).1 a v, (csl_memory s).2), s.2)) :
-          ctreeW rr_obs Bn (Option Unit × SSig))) := by
+          ctreeW.{0,0} rr_obs Bn (Option Unit × SSig))) := by
   intro Hv
   have H := translate_sbisim relabel_log (instr_flow_write_single a v s Hv)
   rw [translate_log_bind, translate_ret] at H
@@ -338,35 +340,115 @@ theorem write_ax_ret_framed_W (i j a b : Nat) (ctx : Ctx) (c : Nat) (s' : SSig)
       ⟨rfl, Hwrite⟩, .obs _ _ _ _ (frameERW_heap (A := Nat × Nat) _ _ _ Hwrite) HEq.rfl,
       rfl, upd_region i a 1, rfl, rfl⟩)
 
-theorem frame_emit_world_W {A X : Type} (fr : ManagedHeap) (emission : Indexed A)
-    (w' : World (writerE (CSLObs A ⊕ Nat))) :
+theorem frame_emit_world_W {A : Type} {X : Type v} (fr : ManagedHeap) (emission : Indexed A)
+    (w' : World.{0,v} (writerE (CSLObs A ⊕ Nat))) :
     simW (frameERW fr) (frameRV (X := X) fr)
       (.obs (E := writerE (CSLObs A ⊕ Nat)) (.inl (CSLObs.emit emission)) ⟨⟩) w' →
     w' = .obs (E := writerE (CSLObs A ⊕ Nat)) (.inl (CSLObs.emit emission)) ⟨⟩ := fun HW =>
   simW_not_done_right_unique (frameERW fr) (frameRV fr) (frameERW_right_unique fr) _ _ _
     (.obs _ _) HW (.obs _ _ _ _ (frameERW_emit fr emission) HEq.rfl)
 
-theorem frame_post_work_W (i j a b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option Unit)
-    (w' : World (writerE rr_obs)) :
+theorem frame_post_work_W (i j a b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option PUnit.{v+1})
+    (w' : World.{0,v} (writerE rr_obs)) :
     frame_postW (region j b) (QworkW i a ctx c) (r, s'') w' →
-    r = some () ∧ csl_memory s'' ≈ region i (a + 1) ⊎ region j b ∧ s''.2 = (ctx, c + 1) ∧
+    r = some ⟨⟩ ∧ csl_memory s'' ≈ region i (a + 1) ⊎ region j b ∧ s''.2 = (ctx, c + 1) ∧
       w' = .obs (E := writerE rr_obs) (.inl (CSLObs.emit (stamp (i, a + 1) c))) ⟨⟩ := by
   rintro ⟨⟨x, m, aux⟩, source, ⟨rfl, -, HA, HE⟩, HW, Hr, Hm, Haux, rfl⟩
   exact ⟨Hr, peq_trans _ _ _ HE (pop_resp _ _ _ _ Hm (peq_refl _)), HA.trans Haux,
     frame_emit_world_W _ _ _ HW⟩
 
-theorem frame_post_write_W (i j b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option Unit)
-    (w' : World (writerE rr_obs)) :
+theorem frame_post_write_W (i j b : Nat) (ctx : Ctx) (c : Nat) (s'' : SSig) (r : Option PUnit.{v+1})
+    (w' : World.{0,v} (writerE rr_obs)) :
     frame_postW (region j b) (QwriteW i ctx c) (r, s'') w' →
-    r = some () ∧ csl_memory s'' ≈ region i 1 ⊎ region j b ∧ s''.2 = (ctx, c) ∧
+    r = some ⟨⟩ ∧ csl_memory s'' ≈ region i 1 ⊎ region j b ∧ s''.2 = (ctx, c) ∧
       w' = .obs (E := writerE rr_obs) (.inl (CSLObs.heap (csl_memory s''))) ⟨⟩ := by
   rintro ⟨⟨x, m, aux⟩, source, ⟨rfl, ⟨HD, Hwf⟩, HA, HE⟩, HW, Hr, Hm, Haux, rfl⟩
   refine ⟨Hr, peq_trans _ _ _ HE (pop_resp _ _ _ _ Hm (peq_refl _)), HA.trans Haux, ?_⟩
   rw [managed_heap_ext _ _ HE]
   exact simW_not_done_right_unique (frameERW (region j b))
-    (frameRV (X := Option Unit) (region j b)) (frameERW_right_unique _) _ _ _ (.obs _ _) HW
+    (frameRV (X := Option PUnit.{v+1}) (region j b)) (frameERW_right_unique _) _ _ _ (.obs _ _) HW
     (.obs _ _ _ _ (frameERW_heap (A := Nat × Nat) (region j b) (m, aux)
       (frame_state (region j b) (m, aux)) (frame_rel_state _ _ ⟨HD, Hwf⟩)) HEq.rfl)
+
+/-- In a scheduled continuation only the standalone answer crosses the universe boundary.
+The observations and their answers stay small. -/
+private theorem af_lift_two_logs {W X : Type} {t : ctreeW.{0,0} W Bn X} {o₁ o₂ : W} {x : X}
+    {P : ULift.{1} X → World.{0,1} (writerE W) → Prop} {w : World.{0,1} (writerE W)}
+    (h : t ~ emit_list (B := Bn) [o₁, o₂] (pure x)) (hw : NotDone w)
+    (hp : P (.up x) (.obs o₂ ⟨⟩)) : entails (AF (.ret P)) (CTree.lift t) w := by
+  refine (proper_entails_meq _ (lift_sbisim h)).2 ?_
+  rw [lift_emit_list]
+  exact af_log hw (af_log (.obs _ _) (.matchA (ret_ret (.obs _ _) hp)))
+
+private theorem ax_lift_log {W X : Type} {t : ctreeW.{0,0} W Bn X} {o : W} {x : X}
+    {P : ULift.{1} X → World.{0,1} (writerE W) → Prop} {w : World.{0,1} (writerE W)}
+    (h : t ~ (log (B := Bn) o >>= fun _ => pure x)) (hw : NotDone w)
+    (hp : P (.up x) (.obs o ⟨⟩)) : entails (AX (.ret P)) (CTree.lift t) w := by
+  refine (proper_entails_meq _ (lift_sbisim h)).2 ?_
+  rw [log_vis, lift_vis]
+  exact ax_log hw (ret_ret (.obs _ _) hp)
+
+theorem work_af_ret_lift (i a : Nat) (ctx : Ctx) (c : Nat)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (hw : NotDone w) :
+    entails (AF (.ret fun (p : ULift.{1} (Option Unit × SSig)) w' =>
+      Qwork i a ctx c (some ⟨⟩, p.down.2) w' ∧
+      p.down.1 = some ())) (CTree.lift.{0,0,1} (instr_flow_erased (work i) (own i a ctx c))) w :=
+  af_lift_two_logs (work_run i a _ ctx c (hsingle_eq i a)) hw
+    ⟨⟨rfl, upd_region i a (a + 1), rfl, rfl⟩, rfl⟩
+
+theorem work_af_framed_ret_lift (i j a b : Nat) (ctx : Ctx) (c : Nat) (s : SSig)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (hw : NotDone w)
+    (hr : frame_rel (region j b) (own i a ctx c) s) :
+    entails (AF (.ret fun (p : ULift.{1} (Option Unit × SSig)) w' =>
+      frame_post (region j b) (Qwork i a ctx c) (some ⟨⟩, p.down.2) w' ∧ p.down.1 = some ()))
+      (CTree.lift (instr_flow_erased (work i) s)) w := by
+  obtain ⟨memory, aux⟩ := s
+  obtain rfl : aux = (ctx, c) := hr.2.1
+  have hv := frame_rel_read _ _ _ i a hr (hsingle_eq i a)
+  have hwrite := frame_rel_write _ _ _ i (a + 1) hr (own_present i a ctx c)
+  refine af_lift_two_logs (work_run i a memory ctx c hv) hw ⟨?_, rfl⟩
+  exact ⟨(some ⟨⟩, ((upd (region i a).1 i (a + 1), (region i a).2), (ctx, c + 1))), _,
+    ⟨rfl, frame_rel_aux _ _ _ (ctx, c + 1) hwrite⟩,
+    .obs _ _ _ _ (frameER_emit _ _) HEq.rfl, rfl, upd_region i a (a + 1), rfl, rfl⟩
+
+theorem work_af_framed_ret_W_lift (i j a b : Nat) (ctx : Ctx) (c : Nat) (s : SSig)
+    (w : World.{0,1} (writerE rr_obs)) (hw : NotDone w)
+    (hr : frame_rel (region j b) (own i a ctx c) s) :
+    entails (AF (.ret fun (p : ULift.{1} (Option Unit × SSig)) w' =>
+      frame_postW (region j b) (QworkW i a ctx c) (some ⟨⟩, p.down.2) w' ∧ p.down.1 = some ()))
+      (CTree.lift (translate relabel_log (instr_flow_erased (work i) s))) w := by
+  obtain ⟨memory, aux⟩ := s
+  obtain rfl : aux = (ctx, c) := hr.2.1
+  have hv := frame_rel_read _ _ _ i a hr (hsingle_eq i a)
+  have hwrite := frame_rel_write _ _ _ i (a + 1) hr (own_present i a ctx c)
+  refine af_lift_two_logs (work_run_W i a memory ctx c hv) hw ⟨?_, rfl⟩
+  exact ⟨(some ⟨⟩, ((upd (region i a).1 i (a + 1), (region i a).2), (ctx, c + 1))), _,
+    ⟨rfl, frame_rel_aux _ _ _ (ctx, c + 1) hwrite⟩,
+    .obs _ _ _ _ (frameERW_emit _ _) HEq.rfl, rfl, upd_region i a (a + 1), rfl, rfl⟩
+
+theorem write_ax_ret_framed_lift (i j a b : Nat) (ctx : Ctx) (c : Nat) (s : SSig)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (hw : NotDone w)
+    (hr : frame_rel (region j b) (own i a ctx c) s) :
+    entails (AX (.ret fun (p : ULift.{1} (Option Unit × SSig)) w' =>
+      frame_post (region j b) (Qwrite i ctx c) (some ⟨⟩, p.down.2) w' ∧ p.down.1 = some ()))
+      (CTree.lift (instr_flow_erased (.write i 1) s)) w := by
+  have hv := frame_rel_read _ _ _ i a hr (hsingle_eq i a)
+  have hwrite := frame_rel_write _ _ _ i 1 hr (own_present i a ctx c)
+  refine ax_lift_log (instr_flow_write_single i 1 s (by rw [hv]; nofun)) hw ⟨?_, rfl⟩
+  exact ⟨(some ⟨⟩, ((upd (region i a).1 i 1, (region i a).2), (ctx, c))), _, ⟨rfl, hwrite⟩,
+    .obs _ _ _ _ (frameER_heap _ _ _ hwrite) HEq.rfl, rfl, upd_region i a 1, rfl, rfl⟩
+
+theorem write_ax_ret_framed_W_lift (i j a b : Nat) (ctx : Ctx) (c : Nat) (s : SSig)
+    (w : World.{0,1} (writerE rr_obs)) (hw : NotDone w)
+    (hr : frame_rel (region j b) (own i a ctx c) s) :
+    entails (AX (.ret fun (p : ULift.{1} (Option Unit × SSig)) w' =>
+      frame_postW (region j b) (QwriteW i ctx c) (some ⟨⟩, p.down.2) w' ∧ p.down.1 = some ()))
+      (CTree.lift (translate relabel_log (instr_flow_erased (.write i 1) s))) w := by
+  have hv := frame_rel_read _ _ _ i a hr (hsingle_eq i a)
+  have hwrite := frame_rel_write _ _ _ i 1 hr (own_present i a ctx c)
+  refine ax_lift_log (write_run_W i 1 s (by rw [hv]; nofun)) hw ⟨?_, rfl⟩
+  exact ⟨(some ⟨⟩, ((upd (region i a).1 i 1, (region i a).2), (ctx, c))), _, ⟨rfl, hwrite⟩,
+    .obs _ _ _ _ (frameERW_heap _ _ _ hwrite) HEq.rfl, rfl, upd_region i a 1, rfl, rfl⟩
 
 /-- The shared state frames each own state. -/
 theorem frame_rel_shared_2 (a b : Nat) (ctx : Ctx) (c : Nat) :

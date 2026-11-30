@@ -17,15 +17,10 @@ namespace CoCSL
 open CTree Coinduction Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Notation
 open ITree (Effect)
 
-/-- Raw runner observations. -/
-local notation "OW" => World (writerE (CSLObs (Nat × Nat)))
-/-- Raw runner trees. -/
-local notation "OT" => ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)
-
 /-- Every tree conditionally simulates itself up to `owned_result_rel`. -/
-private theorem csim_owned_refl (t : OT) : csim event_eq owned_result_rel t t := by
+private theorem csim_owned_refl (t : AsepTree) : csim event_eq owned_result_rel t t := by
   refine gfp_prop (b := csimF event_eq owned_result_rel) (P := fun R => ∀ t, R t t)
-    (tower (fun T hT t => Rel.inf_apply.2 fun R hR => hT R hR t) ?_) t
+    (tower (fun T hT t => Rel.sInf_apply.2 fun R hR => hT R hR t) ?_) t
   intro R _ IH t
   have hL : ∀ l u, trans l t u → simL event_eq owned_result_rel l l := by
     intro l u ht
@@ -41,10 +36,10 @@ private theorem csim_owned_refl (t : OT) : csim event_eq owned_result_rel t t :=
 /-- Canonical execution transports arbitrary formulas between related worlds; native return
 predicates retain the full `owned_result_rel` contract. -/
 theorem owned_ticl_transport (c : OwnedCfg) {b : Bool}
-    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit × SSig) b) (w w' : OW)
+    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) b) (w w' : AsepWorld)
     (_ : erasable c) (HW : simW event_eq owned_result_rel w w')
     (Hp : entails p (owned_interp c) w) :
-    entails (framer (PUnit × SSig) b event_eq owned_result_rel p)
+    entails (framer (PUnit.{2} × SSig) b event_eq owned_result_rel p)
       (interp_schedule_nd sh c.pool.size c.pool.threads c.pool.focus (joined_state c)) w' := by
   refine ticl_csim b event_eq owned_result_rel p ?_ _ _ w w' (csim_owned_refl _) HW Hp
   cases b
@@ -62,7 +57,7 @@ theorem owned_reach_before (c d e : OwnedCfg) (H : Star owned_next c d) :
   | tail _ hbd ih => exact fun H => ih (.tail H hbd)
 
 theorem erased_visible_world (a : OwnedAction) (post : ManagedHeap)
-    (l : Label (writerE (CSLObs (Nat × Nat)))) (t u : OT) (w : OW)
+    (l : Label.{0,1} (writerE (CSLObs (Nat × Nat)))) (t u : AsepTree) (w : AsepWorld)
     (HL : erase_action_label a post = some l) (Hw : NotDone w) (HT : trans l t u) :
     ∃ w', ktrans t w u w' ∧ NotDone w' := by
   rcases erase_label_shape a post l HL with ⟨rfl, -⟩ | ⟨o, rfl⟩
@@ -71,7 +66,7 @@ theorem erased_visible_world (a : OwnedAction) (post : ManagedHeap)
 
 /-- Inversion keeps exact configurations; only the computed residual uses ordinary
 bisimulation. In particular this does not use `owned_equ`. -/
-theorem erased_terminal_world (t u : OT) (r : PUnit × SSig) (w : OW) (Hw : NotDone w)
+theorem erased_terminal_world (t u : AsepTree) (r : PUnit.{2} × SSig) (w : AsepWorld) (Hw : NotDone w)
     (HT : trans (.val r) t u) :
     ∃ w', ktrans t w u w' ∧ DoneWith (fun r' _ => r' = r) w' := by
   cases Hw with
@@ -117,7 +112,7 @@ theorem haf_done_frontier (Q : hprop) (c : OwnedCfg) (H : hAF owned_next (hDone 
         exact ⟨e, Star.head ⟨a, Hs, HL⟩ Hp, Hf⟩
       · exact ⟨c, .refl, .inr ⟨a, d, l, Hs, HL⟩⟩) c H
 
-theorem haf_done_can_raw (Q : hprop) (c : OwnedCfg) (w : OW) (He : erasable c) (Hw : NotDone w)
+theorem haf_done_can_raw (Q : hprop) (c : OwnedCfg) (w : AsepWorld) (He : erasable c) (Hw : NotDone w)
     (HA : hAF owned_next (hDone Q) c) : can_step (owned_interp c) w := by
   obtain ⟨d, Hp, Ht | ⟨a, d', l, Hs, HL⟩⟩ := haf_done_frontier Q c HA
   · obtain ⟨T, HT, -⟩ := owned_interp_terminal_trans c d He Hp Ht
@@ -129,21 +124,21 @@ theorem haf_done_can_raw (Q : hprop) (c : OwnedCfg) (w : OW) (He : erasable c) (
 
 /-- A silent prefix to a terminal configuration makes the canonical runner a return. -/
 private theorem owned_interp_ret (c d : OwnedCfg) (He : erasable c) (Hp : Star silent_next c d)
-    (Ht : terminal d) : owned_interp c ~ (pure (PUnit.unit, joined_state d) : OT) :=
+    (Ht : terminal d) : owned_interp c ~ (pure (PUnit.unit, joined_state d) : AsepTree) :=
   sbisim_trans (owned_interp_silent c d He Hp)
     (owned_interp_terminal d (erasable_reach c d He (silent_owned_reach c d Hp)) Ht)
 
-theorem owned_haf_ret_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) (He : erasable c)
+theorem owned_haf_ret_ticl (Q : PUnit.{2} × SSig → Prop) (c : OwnedCfg) (w : AsepWorld) (He : erasable c)
     (Hw : NotDone w) (_ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HA : hAF owned_next (hDone fun d => Q (PUnit.unit, joined_state d)) c) :
-    entails (AF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+    entails (AF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
       (owned_interp c) w := by
   have Hacc := (haf_done_acc _ c HA).transGen
-  have H : ∀ d, Acc (Relation.TransGen fun y x => owned_next x y) d → ∀ (t : OT) z,
+  have H : ∀ d, Acc (Relation.TransGen fun y x => owned_next x y) d → ∀ (t : AsepTree) z,
       t ~ owned_interp d → erasable d → NotDone z →
       hAF owned_next (hDone fun d => Q (PUnit.unit, joined_state d)) d →
-      Auc (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
-        (entails (.ret fun r _ => Q r : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig)))
+      Auc (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
+        (entails (.ret fun r _ => Q r : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig)))
         t z := by
     intro d hacc
     induction hacc with
@@ -168,28 +163,28 @@ theorem owned_haf_ret_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) 
       · exfalso
         obtain ⟨g, Hpg, Htg, -, -⟩ := owned_ktrans_terminal d z U z' He0 HU Hz'
         have HR : entails (.ret fun _ _ => True :
-            TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig)) (owned_interp d) z :=
+            TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig)) (owned_interp d) z :=
           (proper_entails_meq (meq := sbisim Eq) _ (owned_interp_ret d g He0 Hpg Htg)).2
             (ret_ret (R := fun _ _ => True) Hz trivial)
         obtain ⟨r, -, -, -, Hret⟩ := HR
         cases Hret V zv HWV <;> cases Hzv
   exact H c Hacc _ w (sbisim_refl _) He Hw HA
 
-theorem owned_haf_done_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) (He : erasable c)
+theorem owned_haf_done_ticl (Q : PUnit.{2} × SSig → Prop) (c : OwnedCfg) (w : AsepWorld) (He : erasable c)
     (Hw : NotDone w) (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HA : hAF owned_next (hDone fun d => Q (PUnit.unit, joined_state d)) c) :
-    Auc (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    Auc (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (fun _ wd => DoneWith (fun r _ => Q r) wd) (owned_interp c) w :=
   af_ret_done _ (owned_haf_ret_ticl Q c w He Hw HQ HA)
 
-theorem owned_hef_ret_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) (He : erasable c)
+theorem owned_hef_ret_ticl (Q : PUnit.{2} × SSig → Prop) (c : OwnedCfg) (w : AsepWorld) (He : erasable c)
     (Hw : NotDone w) (_ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HE : hEF owned_next (hDone fun d => Q (PUnit.unit, joined_state d)) c) :
-    entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+    entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
       (owned_interp c) w := by
   refine hEU_ind owned_next hTrue (hDone fun d => Q (PUnit.unit, joined_state d))
-    (fun d => ∀ start, erasable start → Star silent_next start d → ∀ (w : OW), NotDone w →
-      entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+    (fun d => ∀ start, erasable start → Star silent_next start d → ∀ (w : AsepWorld), NotDone w →
+      entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
         (owned_interp start) w) ?_ ?_ c HE c He .refl w Hw
   · intro d ⟨Ht, HQ⟩ start He0 Hp z Hz
     exact .matchE ((proper_entails_meq (meq := sbisim Eq) _
@@ -200,15 +195,15 @@ theorem owned_hef_ret_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) 
     · obtain ⟨T, HT, HB⟩ := owned_interp_visible start d a d' l He0 Hp Hs HL
       obtain ⟨z', HW, Hz'⟩ := erased_visible_world a _ l _ _ _ HL Hz HT
       refine .stepE T z' ⟨trivial, Hz⟩ HW ((proper_entails_meq (meq := sbisim Eq)
-        (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+        (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
         HB).2 ?_)
       exact IH d' (erasable_step _ a _ (erasable_reach start d He0 (silent_owned_reach _ _ Hp)) Hs)
         .refl z' Hz'
 
-theorem owned_hef_done_ticl (Q : PUnit × SSig → Prop) (c : OwnedCfg) (w : OW) (He : erasable c)
+theorem owned_hef_done_ticl (Q : PUnit.{2} × SSig → Prop) (c : OwnedCfg) (w : AsepWorld) (He : erasable c)
     (Hw : NotDone w) (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HE : hEF owned_next (hDone fun d => Q (PUnit.unit, joined_state d)) c) :
-    Euc (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    Euc (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (fun _ wd => DoneWith (fun r _ => Q r) wd) (owned_interp c) w :=
   ef_ret_done _ (owned_hef_ret_ticl Q c w He Hw HQ HE)
 
@@ -240,15 +235,15 @@ theorem hag_visible_frontier (I : hprop) (rank : OwnedCfg → Nat)
       · exact ⟨c, a, d, l, .refl, Hs, HL⟩
   exact fun c HG => H (rank c + 1) c (Nat.lt_succ_self _) HG
 
-theorem owned_hag_ticl (I : hprop) (rank : OwnedCfg → Nat) (c : OwnedCfg) (w : OW)
+theorem owned_hag_ticl (I : hprop) (rank : OwnedCfg → Nat) (c : OwnedCfg) (w : AsepWorld)
     (He : erasable c) (Hw : NotDone w) (_ : hproper I)
     (Hrank : ∀ d a d', I d → owned_step d a d' →
       erase_action_label a (joined_heap d') = none → rank d' < rank d)
     (HG : hAG owned_next I c) :
-    entails (AG (⊤ : TiclL (writerE (CSLObs (Nat × Nat))))) (owned_interp c) w := by
-  let Z : OT → OW → Prop := fun t z =>
+    entails (AG (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))) (owned_interp c) w := by
+  let Z : AsepTree → AsepWorld → Prop := fun t z =>
     NotDone z ∧ ∃ d, erasable d ∧ hAG owned_next I d ∧ t ~ owned_interp d
-  have HZ : ∀ t z, Z t z → agcF (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat))))) Z t z := by
+  have HZ : ∀ t z, Z t z → agcF (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))) Z t z := by
     rintro t z ⟨Hz, d, He0, HG0, HB⟩
     refine ⟨⟨trivial, Hz⟩, ?_, fun T z' HT => ?_⟩
     · obtain ⟨f, a, f', l, Hp, Hs, HL⟩ := hag_visible_frontier I rank Hrank d HG0
@@ -305,16 +300,16 @@ theorem owned_run_visible_frontier (e : Execution OwnedCfg OwnedAction Unit)
       rw [show n + (m - n) = m by omega] at Hp
       exact ⟨m, l, Hm.1, HL, Hp⟩
 
-theorem owned_heg_ticl (c : OwnedCfg) (w : OW) (e : Execution OwnedCfg OwnedAction Unit)
+theorem owned_heg_ticl (c : OwnedCfg) (w : AsepWorld) (e : Execution OwnedCfg OwnedAction Unit)
     (He : erasable c) (Hw : NotDone w) (H0 : e.states 0 = c) (Hrun : owned_run e)
     (Hinf : infinitely fun n =>
       erase_action_label (e.selected n) (joined_heap (e.states (n + 1))) ≠ none) :
-    entails (EG (⊤ : TiclL (writerE (CSLObs (Nat × Nat))))) (owned_interp c) w := by
+    entails (EG (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))) (owned_interp c) w := by
   subst H0
   have Herasable : ∀ n, erasable (e.states n) := fun n =>
     erasable_reach _ _ He (Nat.zero_add n ▸ owned_run_interval e Hrun 0 n)
-  let Z : OT → OW → Prop := fun t z => NotDone z ∧ ∃ n, t ~ owned_interp (e.states n)
-  have HZ : ∀ t z, Z t z → egcF (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat))))) Z t z := by
+  let Z : AsepTree → AsepWorld → Prop := fun t z => NotDone z ∧ ∃ n, t ~ owned_interp (e.states n)
+  have HZ : ∀ t z, Z t z → egcF (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))) Z t z := by
     rintro t z ⟨Hz, n, HB⟩
     refine ⟨⟨trivial, Hz⟩, ?_⟩
     obtain ⟨m, l, -, HL, Hp⟩ := owned_run_visible_frontier e Hrun Hinf n
@@ -330,48 +325,48 @@ section ForkTiclBridges
 variable (child : CProg Unit) (k : Unit → CProg Unit) (h h' : ManagedHeap) (ctx : Ctx)
   (base : Nat)
 
-theorem fork_ticl {b : Bool} (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit × SSig) b)
-    (w : OW) :
+theorem fork_ticl {b : Bool} (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) b)
+    (w : AsepWorld) :
     entails p (owned_interp (init_owned child (k ()) h h' ctx base)) w ↔
       entails p (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) w :=
   proper_entails_meq (meq := sbisim Eq) p (owned_fork_runner child k h h' ctx base)
 
-theorem fork_haf_ret_ticl (Q : PUnit × SSig → Prop)
+theorem fork_haf_ret_ticl (Q : PUnit.{2} × SSig → Prop)
     (Hadm : admissible child (k ()) h h' ctx base)
     (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HA : hAF owned_next (hDone fun d => Q (PUnit.unit, joined_state d))
       (init_owned child (k ()) h h' ctx base)) :
-    entails (AF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+    entails (AF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   (fork_ticl child k h h' ctx base (b := true) _ .pure).1
     (owned_haf_ret_ticl Q _ .pure (admissible_erasable _ _ _ _ _ _ Hadm) .pure HQ HA)
 
-theorem fork_haf_done_ticl (Q : PUnit × SSig → Prop)
+theorem fork_haf_done_ticl (Q : PUnit.{2} × SSig → Prop)
     (Hadm : admissible child (k ()) h h' ctx base)
     (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HA : hAF owned_next (hDone fun d => Q (PUnit.unit, joined_state d))
       (init_owned child (k ()) h h' ctx base)) :
-    Auc (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    Auc (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (fun _ wd => DoneWith (fun r _ => Q r) wd)
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   af_ret_done _ (fork_haf_ret_ticl child k h h' ctx base Q Hadm HQ HA)
 
-theorem fork_hef_ret_ticl (Q : PUnit × SSig → Prop)
+theorem fork_hef_ret_ticl (Q : PUnit.{2} × SSig → Prop)
     (Hadm : admissible child (k ()) h h' ctx base)
     (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HE : hEF owned_next (hDone fun d => Q (PUnit.unit, joined_state d))
       (init_owned child (k ()) h h' ctx base)) :
-    entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+    entails (EF (.ret fun r _ => Q r) : TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   (fork_ticl child k h h' ctx base (b := true) _ .pure).1
     (owned_hef_ret_ticl Q _ .pure (admissible_erasable _ _ _ _ _ _ Hadm) .pure HQ HE)
 
-theorem fork_hef_done_ticl (Q : PUnit × SSig → Prop)
+theorem fork_hef_done_ticl (Q : PUnit.{2} × SSig → Prop)
     (Hadm : admissible child (k ()) h h' ctx base)
     (HQ : ∀ r r', owned_result_rel r r' → (Q r ↔ Q r'))
     (HE : hEF owned_next (hDone fun d => Q (PUnit.unit, joined_state d))
       (init_owned child (k ()) h h' ctx base)) :
-    Euc (entails (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    Euc (entails (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (fun _ wd => DoneWith (fun r _ => Q r) wd)
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   ef_ret_done _ (fork_hef_ret_ticl child k h h' ctx base Q Hadm HQ HE)
@@ -381,7 +376,7 @@ theorem fork_hag_ticl (I : hprop) (rank : OwnedCfg → Nat)
     (Hrank : ∀ d a d', I d → owned_step d a d' →
       erase_action_label a (joined_heap d') = none → rank d' < rank d)
     (HG : hAG owned_next I (init_owned child (k ()) h h' ctx base)) :
-    entails (AG (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    entails (AG (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   (fork_ticl child k h h' ctx base (b := false) _ .pure).1
     (owned_hag_ticl I rank _ .pure (admissible_erasable _ _ _ _ _ _ Hadm) .pure HI Hrank HG)
@@ -391,7 +386,7 @@ theorem fork_heg_ticl (e : Execution OwnedCfg OwnedAction Unit)
     (H0 : e.states 0 = init_owned child (k ()) h h' ctx base) (Hrun : owned_run e)
     (Hinf : infinitely fun n =>
       erase_action_label (e.selected n) (joined_heap (e.states (n + 1))) ≠ none) :
-    entails (EG (⊤ : TiclL (writerE (CSLObs (Nat × Nat)))))
+    entails (EG (⊤ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))))
       (run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base))) .pure :=
   (fork_ticl child k h h' ctx base (b := false) _ .pure).1
     (owned_heg_ticl _ .pure e (admissible_erasable _ _ _ _ _ _ Hadm) .pure H0 Hrun Hinf)

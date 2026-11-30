@@ -53,7 +53,7 @@ def is_true (v : Nat) : Bool := v != 0
 
 /-- Expressions evaluate left to right. A successful variable read yields once before returning
 the value it captured; a missing variable is stuck. -/
-def denote_exp : CExp → CTree CEff Bn Nat
+def denote_exp : CExp → CTree.{0,0} CEff Bn Nat
   | .var name =>
     source_get >>= fun ctx =>
       match Ctx.lookup name ctx with
@@ -66,7 +66,7 @@ def denote_exp : CExp → CTree CEff Bn Nat
 
 /-- Program flow: `none` is a halted thread (a forked child after its body), `some x` a normal
 result. -/
-def denote_flow : {A : Type} → CProg A → CTree CEff Bn (Option A)
+def denote_flow : {A : Type} → CProg A → CTree.{0,0} CEff Bn (Option A)
   | _, .read a => heap_read a >>= fun x => pure (some x)
   | _, .write a v => heap_write a v >>= fun _ => pure (some ())
   | _, .emit q v =>
@@ -82,12 +82,12 @@ def denote_flow : {A : Type} → CProg A → CTree CEff Bn (Option A)
       | none => pure none
       | some x => denote_flow (next x)
   | _, .untilNone body =>
-    CTree.iter (fun (_ : Unit) =>
+    CTree.iter () (fun (_ : Unit) =>
       denote_flow body >>= fun flow =>
         match flow with
         | none => pure (.inr none)
         | some none => pure (.inr (some ()))
-        | some (some _) => pure (.inl ())) ()
+        | some (some _) => pure (.inl ()))
   | _, .alloc size => heap_alloc size >>= fun a => pure (some a)
   | _, .free base => heap_free base >>= fun _ => pure (some ())
   | _, .cas a expected desired =>
@@ -106,19 +106,19 @@ def denote_flow : {A : Type} → CProg A → CTree CEff Bn (Option A)
     denote_exp test >>= fun value =>
       if is_true value then denote_flow yes else denote_flow no
   | _, .while test body =>
-    CTree.iter (fun (_ : Unit) =>
+    CTree.iter () (fun (_ : Unit) =>
       denote_exp test >>= fun value =>
         if is_true value then
           denote_flow body >>= fun flow =>
             match flow with
             | some _ => pure (.inl ())
             | none => pure (.inr none)
-        else pure (.inr (some ()))) ()
+        else pure (.inr (some ())))
 
 /-- One guarded `while` iteration: a false test exits with `some ()`, a completed body
 continues, and a halted body propagates `none`. -/
 def cwhile_iteration (test : CExp) (body : CProg Unit) (_ : Unit) :
-    CTree CEff Bn (Unit ⊕ Option Unit) :=
+    CTree.{0,0} CEff Bn (Unit ⊕ Option Unit) :=
   denote_exp test >>= fun value =>
     if is_true value then
       denote_flow body >>= fun flow =>
@@ -128,7 +128,7 @@ def cwhile_iteration (test : CExp) (body : CProg Unit) (_ : Unit) :
     else pure (.inr (some ()))
 
 theorem denote_flow_cwhile (test : CExp) (body : CProg Unit) :
-    denote_flow (.while test body) = CTree.iter (cwhile_iteration test body) () := by
+    denote_flow (.while test body) = CTree.iter () (cwhile_iteration test body) := by
   rw [denote_flow]; rfl
 
 /-- A source thread: the flow followed by thread termination. -/
@@ -138,7 +138,7 @@ def denote (p : CProg Unit) : Thread sE Bn :=
 /-! ## Branch freedom -/
 
 private theorem bf_vis_bind {X Y : Type} (e : CEff.I) (k : CEff.O e → X)
-    (K : X → CTree CEff Bn Y) (hK : ∀ x, BranchFree (K x)) :
+    (K : X → CTree.{0,0} CEff Bn Y) (hK : ∀ x, BranchFree (K x)) :
     BranchFree (CTree.vis (B := Bn) e (fun x => pure (k x)) >>= K) :=
   branchfree_bind _ _ (bf_vis _ _ fun _ => bf_ret _) hK
 
@@ -210,18 +210,18 @@ applied. -/
 
 @[grind =] theorem source_raw_read_head (a : Nat) (K : Option Nat → Thread sE Bn) :
     (denote_flow (.read a) >>= K) = .vis (.inr (.inr (.inl (.read a)))) fun v => K (some v) := by
-  simp [denote_flow, heap_read, CTree.trigger', CTree.vis']; rfl
+  rfl
 
 @[grind =] theorem source_raw_write_head (a v : Nat) (K : Option Unit → Thread sE Bn) :
     (denote_flow (.write a v) >>= K) =
       .vis (.inr (.inr (.inl (.write a v)))) fun _ => K (some ()) := by
-  simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; rfl
+  rfl
 
 /-- Immediate CAS on literal operands; general operands first evaluate with `source_raw_cas`. -/
 @[grind =] theorem source_raw_cas_head (a old desired : Nat) (K : Option Bool → Thread sE Bn) :
     (denote_flow (.cas (.lit a) (.lit old) (.lit desired)) >>= K) =
       .vis (.inr (.inr (.inl (.cas a old desired)))) fun b => K (some b) := by
-  simp [denote_flow, denote_exp, heap_cas, CTree.trigger', CTree.vis']; rfl
+  rfl
 
 /-- Operands evaluate once, in address/expected/desired order, before the atomic heap
 operation; expression yields remain inside the thread. -/
@@ -245,12 +245,12 @@ theorem source_raw_cas (a expected desired : CExp) (K : Option Bool → Thread s
 @[grind =] theorem source_raw_alloc_head (size : Nat) (K : Option Nat → Thread sE Bn) :
     (denote_flow (.alloc size) >>= K) =
       .vis (.inr (.inr (.inl (.alloc size)))) fun base => K (some base) := by
-  simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; rfl
+  rfl
 
 @[grind =] theorem source_raw_free_head (base : Nat) (K : Option Unit → Thread sE Bn) :
     (denote_flow (.free base) >>= K) =
       .vis (.inr (.inr (.inl (.free base)))) fun _ => K (some ()) := by
-  simp [denote_flow, heap_free, CTree.trigger', CTree.vis']; rfl
+  rfl
 
 @[grind =] theorem source_raw_fork_head (child : CProg Unit) (K : Option Unit → Thread sE Bn) :
     (denote_flow (.fork child) >>= K) =
@@ -290,11 +290,12 @@ theorem source_raw_ret {A : Type} (x : A) (K : Option A → Thread sE Bn) :
   simp [denote_flow]
 
 theorem source_raw_until {A : Type} (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) :
-    (denote_flow (.untilNone body) >>= K) = (denote_flow body >>= until_tail body K) := by
+    (denote_flow (.untilNone body) >>= K).observe = (denote_flow body >>= until_tail body K).observe := by
   rw (occs := .pos [1]) [denote_flow]
-  rw [unfold_iter, bind_assoc, bind_assoc]
-  congr 1; funext flow
-  rcases flow with _ | _ | _ <;> simp [until_tail, denote_flow]
+  rw [observe_bind, observe_iter, ← observe_bind, bind_assoc, bind_assoc]
+  congr 2
+  funext flow
+  rcases flow with _ | _ | _ <;> rfl
 
 /-- Expression and control statements as raw CPS equations. -/
 theorem source_raw_eval (e : CExp) (K : Option Nat → Thread sE Bn) :
@@ -317,7 +318,7 @@ theorem source_raw_if {A : Type} (test : CExp) (yes no : CProg A) (K : Option A 
 
 theorem source_raw_while (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) :
     (denote_flow (.while test body) >>= K) =
-      (CTree.iter (cwhile_iteration test body) () >>= K) := by
+      (CTree.iter () (cwhile_iteration test body) >>= K) := by
   rw [denote_flow_cwhile]
 
 -- Not ported: nothing. Rocq `Module CoCSLSyntax` (+ `Export`) is flattened into `CoCSL`.

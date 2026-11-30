@@ -42,17 +42,19 @@ theorem yielding_step : owned_step yielding (act .parent .yield) cfg := by
   show focus_step yielding 1
     #v[denote (.write 1 4), denote (.bind .yield fun _ => .write 2 6)] #v[.child, .parent] 1
     (act .parent .yield) cfg
-  refine .inr (.inl ⟨fun _ => denote (.write 2 6), ⟨0, ?_⟩, rfl, rfl⟩)
-  simp only [denote, source_raw_bind, source_raw_yield_head]; rfl
+  refine .inr (.inl ⟨fun _ => denote (.write 2 6), ⟨0, _, .nil _, ?_⟩, rfl, rfl⟩)
+  change (denote (.bind .yield fun _ => .write 2 6)).observe = _
+  rw [denote, source_raw_bind, source_raw_yield_head]
+  rfl
 
 theorem initial_ok : asep_state_ok initial :=
   ⟨active_erasable_step _ _ _
     (admissible_active_erasable _ _ _ _ _ _ yielding_admitted) yielding_step,
     .pure, fun _ => .pure⟩
 
-def guard : AsepPred := entails (Ticl.now fun _ => True : TiclL (writerE (CSLObs (Nat × Nat))))
+def guard : AsepPred := entails (Ticl.now fun _ => True : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))
 
-def post (i v : Nat) : PUnit × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def post (i v : Nat) : AsepRet :=
   fun r _ => csl_memory r.2 ≈ region i v ∧ r.2.2 = ([], 0)
 
 def target (i v : Nat) : AsepPred :=
@@ -143,7 +145,7 @@ theorem local_target_false (i : Side) :
       ((an_csl_nd_select 0 (region n a) [] 0 _ .pure (.now fun _ => True) _).1 H).2 0
     obtain ⟨-, ⟨u, w, HT⟩, HP⟩ := focused_write n a v
     have Hw := ticl_not_done _ (HP u w HT)
-    cases HN u w HT <;> cases Hw
+    cases HN u w HT; cases Hw
   cases i
   · exact K 1 3 4 ((proper_entails_meq _ (local_run .child)).1 H)
   · exact K 2 5 6 ((proper_entails_meq _ (local_run .parent)).1 H)

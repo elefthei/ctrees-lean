@@ -90,7 +90,7 @@ theorem write_snapshots_after {A : Type} (ws : List (Nat × Nat)) (memory : Mana
 /-- Native source return has no observation or state effect. -/
 theorem instr_flow_ret {A : Type} (value : A) (s : SSig) :
     instr_flow_erased (.ret value) s =
-      (pure (some value, s) : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (pure (some value, s) : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   simp only [instr_flow_erased, denote_flow]
   exact interp_state_thread_ret sh _ s
 
@@ -98,13 +98,14 @@ theorem instr_flow_ret {A : Type} (value : A) (s : SSig) :
 
 /-- A user-event head runs its handler, then the standalone erased continuation. -/
 theorem instr_flow_head {A : Type} (p : CProg A) (e : sE.I)
-    (k : sE.O e → CTree CEff Bn (Option A)) (s : SSig) :
-    denote_flow p = .vis (.inr (.inr e)) k →
+    (k : sE.O e → CTree.{0,0} CEff Bn (Option A)) (s : SSig) :
+    (denote_flow p).observe = .vis (.inr (.inr e)) k →
     instr_flow_erased p s ~
       (sh e s >>= fun r => interp_state sh (interp_thread (k r.1)) r.2) := by
   intro Hp
-  simp only [instr_flow_erased, Hp]
-  exact interp_state_thread_user sh e k s
+  apply sbisim_equ_l _ (interp_state_thread_user sh e k s)
+  exact interp_state_equ sh (interp_equ handle_yield (interp_equ handle_thread
+    (equ_of_observe_eq Hp))) s
 
 /-- Read an owned cell and continue with its value in the standalone erased run. -/
 theorem instr_flow_read {A : Type} (a v : Nat) (k : Nat → CProg A) (s : SSig) :
@@ -112,7 +113,7 @@ theorem instr_flow_read {A : Type} (a v : Nat) (k : Nat → CProg A) (s : SSig) 
     instr_flow_erased (.bind (.read a) k) s ~ instr_flow_erased (k v) s := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.read a)) (fun v => denote_flow (k v)) s
-    (by simp [denote_flow, heap_read, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_read, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_rd_some _ a h al aux v Hv, pure_bind']
@@ -127,13 +128,13 @@ theorem instr_flow_write {A : Type} (a v : Nat) (k : Unit → CProg A) (s : SSig
         instr_flow_erased (k ()) ((upd (csl_memory s).1 a v, (csl_memory s).2), s.2)) := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.write a v)) (fun _ => denote_flow (k ())) s
-    (by simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [csl_memory] at Hv ⊢
   obtain ⟨old, Hh⟩ := Option.ne_none_iff_exists'.1 Hv
   simp only [sh, h_sum]
   rw [heap_handlerW_wr_some _ a h al aux v old Hh]
-  simp only [bind_assoc, pure_bind']
+  simp only [CTree.bind_assoc, pure_bind']
   exact sbisim_refl _
 
 /-- A standalone write logs its post-memory, then returns `some ()`. -/
@@ -142,16 +143,16 @@ theorem instr_flow_write_single (a v : Nat) (s : SSig) :
     instr_flow_erased (.write a v) s ~
       (log (CSLObs.heap (upd (csl_memory s).1 a v, (csl_memory s).2) : CSLObs (Nat × Nat))
         >>= fun _ => (pure (some (), ((upd (csl_memory s).1 a v, (csl_memory s).2), s.2)) :
-          ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
+          ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.write a v)) (fun _ => pure (some ())) s
-    (by simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; rfl)) ?_
+    rfl) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [csl_memory] at Hv ⊢
   obtain ⟨old, Hh⟩ := Option.ne_none_iff_exists'.1 Hv
   simp only [sh, h_sum]
   rw [heap_handlerW_wr_some _ a h al aux v old Hh]
-  simp only [bind_assoc, pure_bind', interp_state_thread_ret]
+  simp only [CTree.bind_assoc, pure_bind', interp_state_thread_ret]
   exact sbisim_refl _
 
 /-! Each primitive exposes its checked outcome before the source continuation. -/
@@ -159,10 +160,10 @@ theorem instr_flow_write_single (a v : Nat) (s : SSig) :
 theorem instr_flow_read_missing {A : Type} (a : Nat) (k : Nat → CProg A) (s : SSig) :
     (csl_memory s).1 a = none →
     instr_flow_erased (.bind (.read a) k) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.read a)) (fun v => denote_flow (k v)) s
-    (by simp [denote_flow, heap_read, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_read, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_rd_none _ a h al aux Hv, stuck_bind]
@@ -171,10 +172,10 @@ theorem instr_flow_read_missing {A : Type} (a : Nat) (k : Nat → CProg A) (s : 
 theorem instr_flow_write_missing {A : Type} (a v : Nat) (k : Unit → CProg A) (s : SSig) :
     (csl_memory s).1 a = none →
     instr_flow_erased (.bind (.write a v) k) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.write a v)) (fun _ => denote_flow (k ())) s
-    (by simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_write, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_wr_none _ a h al aux v Hv, stuck_bind]
@@ -187,7 +188,7 @@ theorem instr_flow_write_list (ws : List (Nat × Nat)) (h allocs : Heap) (aux : 
     instr_flow_erased (write_list ws) ((h, allocs), aux) ~
       emit_list (write_snapshots ws (h, allocs))
         (pure (some (), ((apply_writes ws h, allocs), aux)) :
-          ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+          ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   induction ws generalizing h with
   | nil => intro _; rw [write_list, instr_flow_ret]; exact sbisim_refl _
   | cons p rest ih =>
@@ -209,7 +210,7 @@ theorem instr_flow_write_list_fault (ws pre : List (Nat × Nat)) (a v : Nat)
     apply_writes pre h a = none →
     instr_flow_erased (write_list ws) ((h, allocs), aux) ~
       emit_list (write_snapshots pre (h, allocs))
-        (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+        (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   rintro rfl
   induction pre generalizing h with
   | nil => intro _ Hmissing; exact instr_flow_write_missing a v _ _ Hmissing
@@ -234,14 +235,14 @@ theorem instr_flow_cas_value {A : Type} (a expected desired current : Nat) (k : 
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.cas a expected desired))
     (fun b => denote_flow (k b)) s
-    (by simp [denote_flow, denote_exp, heap_cas, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, denote_exp, heap_cas, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [csl_memory] at Hv ⊢
   simp only [sh, h_sum]
   by_cases HC : current = expected
   · subst HC
     rw [heap_handlerW_cas_success _ a current desired h al aux Hv]
-    simp only [↓reduceIte, bind_assoc, pure_bind']
+    simp only [↓reduceIte, CTree.bind_assoc, pure_bind']
     exact sbisim_refl _
   · rw [heap_handlerW_cas_failure _ a expected desired current h al aux Hv HC]
     simp only [HC, ↓reduceIte, pure_bind']
@@ -251,11 +252,11 @@ theorem instr_flow_cas_missing {A : Type} (a expected desired : Nat) (k : Bool �
     (s : SSig) :
     (csl_memory s).1 a = none →
     instr_flow_erased (.bind (.cas (.lit a) (.lit expected) (.lit desired)) k) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   intro Hv
   refine sbisim_trans (instr_flow_head _ (.inl (.cas a expected desired))
     (fun b => denote_flow (k b)) s
-    (by simp [denote_flow, denote_exp, heap_cas, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, denote_exp, heap_cas, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_cas_missing _ a expected desired h al aux Hv, stuck_bind]
@@ -271,21 +272,21 @@ theorem instr_flow_free {A : Type} (base : Nat) (k : Unit → CProg A) (s : SSig
         instr_flow_erased (k ()) (memory', s.2) := by
   intro HF
   refine sbisim_trans (instr_flow_head _ (.inl (.free base)) (fun _ => denote_flow (k ())) s
-    (by simp [denote_flow, heap_free, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_free, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨memory, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_free _ base memory memory' aux HF]
   cases base with
   | zero => simp only [pure_bind']; exact sbisim_refl _
-  | succ _ => simp only [bind_assoc, pure_bind']; exact sbisim_refl _
+  | succ _ => simp only [CTree.bind_assoc, pure_bind']; exact sbisim_refl _
 
 theorem instr_flow_free_invalid {A : Type} (base : Nat) (k : Unit → CProg A) (s : SSig) :
     managed_free (csl_memory s) base = none →
     instr_flow_erased (.bind (.free base) k) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   intro HF
   refine sbisim_trans (instr_flow_head _ (.inl (.free base)) (fun _ => denote_flow (k ())) s
-    (by simp [denote_flow, heap_free, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_free, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨memory, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_free_invalid _ base memory aux HF, stuck_bind]
@@ -299,19 +300,19 @@ theorem instr_flow_alloc_first {A : Type} (size base : Nat) (k : Nat → CProg A
         fun _ => instr_flow_erased (k base) (managed_alloc (csl_memory s) base size, s.2)) := by
   intro Pos Base Free First
   refine sbisim_trans (instr_flow_head _ (.inl (.alloc size)) (fun a => denote_flow (k a)) s
-    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   refine sbisim_trans (sbisim_clo_bind_eq (heap_handlerW_alloc_first _ h al size base aux
     Pos Base Free First) fun _ => sbisim_refl _) ?_
-  simp only [bind_assoc, pure_bind']
+  simp only [CTree.bind_assoc, pure_bind']
   exact sbisim_refl _
 
 theorem instr_flow_alloc_zero {A : Type} (k : Nat → CProg A) (s : SSig) :
     instr_flow_erased (.bind (.alloc 0) k) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   refine sbisim_trans (instr_flow_head _ (.inl (.alloc 0)) (fun a => denote_flow (k a)) s
-    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
   rw [heap_handlerW_alloc_zero _ h al aux, stuck_bind]
@@ -320,13 +321,14 @@ theorem instr_flow_alloc_zero {A : Type} (k : Nat → CProg A) (s : SSig) :
 theorem instr_flow_alloc_no_space {A : Type} (size : Nat) (k : Nat → CProg A) (s : SSig) :
     0 < size → (∀ j, 0 < j → ¬ block_free (csl_memory s).1 j size) →
     instr_flow_erased (.bind (.alloc size) k) s ~
-      (CTree.spin : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
+      (CTree.spin : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) := by
   intro Pos Full
   refine sbisim_trans (instr_flow_head _ (.inl (.alloc size)) (fun a => denote_flow (k a)) s
-    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; rfl)) ?_
+    (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
-  rw [heap_handlerW_alloc_no_space _ h al size aux Pos Full, bind_spin]
+  apply sbisim_equ_l (bind_equ_l (heap_handlerW_alloc_no_space _ h al size aux Pos Full))
+  rw [bind_spin]
   exact sbisim_refl _
 
 theorem instr_flow_emit {A : Type} (tag value : Nat) (k : Unit → CProg A) (s : SSig) :
@@ -336,7 +338,7 @@ theorem instr_flow_emit {A : Type} (tag value : Nat) (k : Unit → CProg A) (s :
   refine sbisim_trans (instr_flow_head _ (.inr (.inr (tag, value))) (fun _ => denote_flow (k ())) s
     (by simp [denote_flow, CTree.trigger])) ?_
   obtain ⟨memory, ctx, c⟩ := s
-  simp only [sh, h_sum, csl_emit_handler_log, bind_assoc, pure_bind']
+  simp only [sh, h_sum, csl_emit_handler_log, CTree.bind_assoc, pure_bind']
   exact sbisim_refl _
 
 /-! ## Pool-level prefix equations -/
@@ -347,8 +349,8 @@ theorem run_rr_prefix {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
     (p : CProg A) (K : Option A → Thread sE Bn) (m : Nat) (σ : SSig) :
     yield_fork_free p →
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow p >>= K)) (some i) m σ ~
-      (translate relabel_log (instr_flow_erased p σ) >>= fun r =>
-        interp_schedule_rr sh (n + 1) (ts.set i (K r.1)) (some i) m r.2) := fun Hp =>
+      (CTree.lift (translate relabel_log (instr_flow_erased p σ)) >>= fun r =>
+        interp_schedule_rr sh (n + 1) (ts.set i (K r.down.1)) (some i) m r.down.2) := fun Hp =>
   interp_schedule_rr_prefix_bind sh n ts i _ K m σ (denote_flow_sequential p Hp)
 
 /-- The relabelled standalone run is the standalone run under the policy handler, with its events
@@ -367,8 +369,8 @@ theorem run_nd_prefix {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
     (p : CProg A) (K : Option A → Thread sE Bn) (σ : SSig) :
     yield_fork_free p →
     interp_schedule_nd sh (n + 1) (ts.set i (denote_flow p >>= K)) (some i) σ ~
-      (instr_flow_erased p σ >>= fun r =>
-        interp_schedule_nd sh (n + 1) (ts.set i (K r.1)) (some i) r.2) := fun Hp =>
+      (CTree.lift (instr_flow_erased p σ) >>= fun r =>
+        interp_schedule_nd sh (n + 1) (ts.set i (K r.down.1)) (some i) r.down.2) := fun Hp =>
   interp_schedule_nd_prefix_bind sh n ts i _ K σ (denote_flow_sequential p Hp)
 
 /-- The fair policy is untouched until the focused source prefix completes. -/
@@ -377,8 +379,8 @@ theorem run_fair_prefix {A : Type} (sch : Scheduler) (n : Nat) (ts : Pool sE Bn 
     (sigma : SSig) :
     yield_fork_free p →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow p >>= K)) (some i) st sigma ~
-      (translate relabel_log (instr_flow_erased p sigma) >>= fun r =>
-        interp_schedule_fair sch sh (n + 1) (ts.set i (K r.1)) (some i) st r.2) := fun Hp =>
+      (CTree.lift (translate relabel_log (instr_flow_erased p sigma)) >>= fun r =>
+        interp_schedule_fair sch sh (n + 1) (ts.set i (K r.down.1)) (some i) st r.down.2) := fun Hp =>
   interp_schedule_fair_prefix_bind sch sh n ts i _ K st sigma (denote_flow_sequential p Hp)
 
 /-- Any standalone finite sequential return prefix lifts to the instrumented scheduler, retaining
@@ -388,7 +390,7 @@ theorem interp_fair_sequential {A : Type} (sch : Scheduler) (n : Nat) (ts : Pool
     (sigma : SSig) (logs : List (CSLObs (Nat × Nat))) (sigma' : SSig) (result : Option A) :
     yield_fork_free p →
     instr_flow_erased p sigma ~
-      emit_list logs (pure (result, sigma') : ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig)) →
+      emit_list logs (pure (result, sigma') : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig)) →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow p >>= K)) (some i) st sigma ~
       emit_list (logs.map .inl)
         (interp_schedule_fair sch sh (n + 1) (ts.set i (K result)) (some i) st sigma') := by
@@ -396,8 +398,8 @@ theorem interp_fair_sequential {A : Type} (sch : Scheduler) (n : Nat) (ts : Pool
   refine sbisim_trans (run_fair_prefix sch n ts i p K st sigma Hp) ?_
   have Hlabels := translate_sbisim relabel_log Hprefix
   rw [translate_emit_list, translate_ret] at Hlabels
-  refine sbisim_trans (sbisim_clo_bind_eq Hlabels fun _ => sbisim_refl _) ?_
-  rw [emit_list_ret_bind]
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim Hlabels) fun _ => sbisim_refl _) ?_
+  rw [lift_emit_list, emit_list_bind]
   exact sbisim_refl _
 
 theorem interp_nd_write_list (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -411,9 +413,9 @@ theorem interp_nd_write_list (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
           ((apply_writes ws h, allocs), aux)) := by
   intro Hall
   refine sbisim_trans (run_nd_prefix n ts i _ K _ (write_list_yield_fork_free ws)) ?_
-  refine sbisim_trans (sbisim_clo_bind_eq (instr_flow_write_list ws h allocs aux Hall)
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (instr_flow_write_list ws h allocs aux Hall))
     fun _ => sbisim_refl _) ?_
-  rw [emit_list_ret_bind]
+  rw [lift_emit_list, emit_list_bind]
   exact sbisim_refl _
 
 theorem interp_rr_write_list (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -447,7 +449,7 @@ theorem run_nd_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (s : SSig
   rw [run_nd_unfold]
   refine sbisim_trans (interp_schedule_nd_fork sh 0 _ 0
     (fun child : Bool => if child then denote p else denote (next ())) s
-    (by show (denote (.bind (.fork p) next)).unfold = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork p) next)).observe = _; rw [denote_fork_bind]; simp)) ?_
   exact sbisim_refl _
 
 -- Not ported: the `flow_head` Ltac (each head equation is proved by `simp` on the denotation).

@@ -191,7 +191,7 @@ def countdown : Nat → CTree void1 Bn (Nat ⊕ Bool)
 
 theorem countdown_indexed (b : Bool) (p : TiclAt void1 Bool b)
     (Hexit : ∀ w, NotDone w → entails p (pure true : CTree void1 Bn Bool) w) (n : Nat) :
-    entails (.cu .A (.now fun _ => True) p) (CTree.iter countdown n) .pure := by
+    entails (.cu .A (.now fun _ => True) p) (CTree.iter n countdown) .pure := by
   refine u_iter_nat (q := .A) (fun (_ : Nat) w => NotDone w) (fun n _ => n) .pure ?_
   intro s w hw
   cases s with
@@ -199,16 +199,16 @@ theorem countdown_indexed (b : Bool) (p : TiclAt void1 Bool b)
   | succ s => exact au_step.1 (.inr ⟨⟨trivial, hw⟩, .matchA (ret_ret hw ⟨hw, Nat.lt_succ_self s⟩)⟩)
 
 example (n : Nat) : entails (.cu .A (.now fun _ => True) (.ret fun x _ => x = true) :
-    TiclR void1 Bool) (CTree.iter countdown n) .pure :=
+    TiclR void1 Bool) (CTree.iter n countdown) .pure :=
   countdown_indexed true (.ret fun x _ => x = true) (fun _ hw => ret_ret hw rfl) n
 
 example (n : Nat) : entails (.cu .A (.now fun _ => True) (.now fun _ => True) : TiclL void1)
-    (CTree.iter countdown n) .pure :=
+    (CTree.iter n countdown) .pure :=
   countdown_indexed false (.now fun _ => True) (fun _ hw => ⟨trivial, hw⟩) n
 
 section StateIndex
-variable {E B : Effect.{u}} {S W X Y : Type u} (h : (e : E.I) → StateT S (ctreeW W B) (E.O e))
-  (s : S) (b : Bool) (t : CTree E B Y) (k : Y → CTree E B X) (w : World (writerE W))
+variable {E B : Effect.{u}} {S W X Y : Type u} (h : (e : E.I) → StateT S (ctreeW.{u,0} W B) (E.O e))
+  (s : S) (b : Bool) (t : CTree.{u,0} E B Y) (k : Y → CTree.{u,0} E B X) (w : World (writerE W))
   (phi : TiclL (writerE W)) (psi : TiclAt (writerE W) (X × S) b)
   (R : Y → S → World (writerE W) → Prop)
 
@@ -237,7 +237,7 @@ theorem state_countdown_indexed (b : Bool) (p : TiclAt (writerE Nat) (Bool × Na
     (Hexit : entails p (pure (true, 0) : ctreeW Nat Bn (Bool × Nat))
       (.obs (E := writerE Nat) (0 : Nat) ⟨⟩))
     (q : Ticlq) :
-    entails (.cu q (.now fun _ => True) p) (instr_stateE (CTree.iter state_countdown 2) 2)
+    entails (.cu q (.now fun _ => True) p) (instr_stateE (CTree.iter 2 state_countdown) 2)
       .pure := by
   refine u_state_iter h_stateW
     (fun i s (w : World (writerE Nat)) =>
@@ -257,12 +257,12 @@ theorem state_countdown_indexed (b : Bool) (p : TiclAt (writerE Nat) (Bool × Na
 
 theorem state_countdown_suffix (q : Ticlq) :
     entails (.cu q (.now fun _ => True) (.ret fun result _ => result = (true, 0)) :
-      TiclR (writerE Nat) (Bool × Nat)) (instr_stateE (CTree.iter state_countdown 2) 2) .pure :=
+      TiclR (writerE Nat) (Bool × Nat)) (instr_stateE (CTree.iter 2 state_countdown) 2) .pure :=
   state_countdown_indexed true _ (ret_ret (.obs _ _) rfl) q
 
 theorem state_countdown_prefix (q : Ticlq) :
     entails (.cu q (.now fun _ => True) (visWₜ fun s => 0 = s) : TiclL (writerE Nat))
-      (instr_stateE (CTree.iter state_countdown 2) 2) .pure :=
+      (instr_stateE (CTree.iter 2 state_countdown) 2) .pure :=
   state_countdown_indexed false _ ((ticl_vis _).2 (.obs _ _ rfl)) q
 
 section Derivations
@@ -414,7 +414,7 @@ error: Application type mismatch: The argument
 has type
   M E B X
 but is expected to have type
-  ?m.1 E ?m.3 (X → PEmpty)
+  ?m.1 E ?m.3 (X → PEmpty.{u + 1})
 in the application
   entailsR wrong t
 -/

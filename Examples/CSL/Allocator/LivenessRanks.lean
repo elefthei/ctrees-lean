@@ -267,7 +267,8 @@ theorem every_reachable_source_slot_yields (capacity : Nat) (ctx : Ctx) (c : Nat
     refine reachable_inv (pool_step 2 sh slot_of_actor) _
       (fun p => ∀ j : Fin 3, BranchFree p.1[j]) ?_ ?_ (ts, sigma) hreach
     · rintro ⟨ts0, sigma0⟩ ⟨hE, -⟩ j
-      exact branchfree_equ_impl _ _ (hE j).symm (source_pool0_branchfree j)
+      rw [hE j]
+      exact source_pool0_branchfree j
     · rintro who ⟨ts1, sigma1⟩ logs ⟨ts2, sigma2⟩ h hstep
       exact pool_step_branchfree 2 sh slot_of_actor who ts1 sigma1 logs ts2 sigma2 hstep h
   refine ⟨hbf i, ?_⟩
@@ -288,8 +289,8 @@ theorem valid_execution_realizes_source (capacity : Nat) (ctx : Ctx) (c : Nat)
     (e : Execution AState Actor (List (CSLObs (Nat × Nat)))) :
     allocator_valid capacity c e →
     realizes (prepend_chunk
-      ((new_page_logs 1 capacity managed_empty).map fun o => .obs (E := writerE _) o ⟨⟩)
-      (fun j => turn_labels (e.emitted j))) 0
+      ((new_page_logs 1 capacity managed_empty).map fun o => Label.obs.{0,1} (E := writerE _) o ⟨⟩)
+      (fun j => turn_labels.{0,1} (e.emitted j))) 0
       (run_nd (allocator_program capacity) (managed_empty, (ctx, c))) := by
   intro hv
   refine realizes_sbisim (sbisim_symm (run_nd_allocator_bisim capacity ctx c)) ?_
@@ -304,18 +305,18 @@ theorem run_turns_realizes_source (capacity : Nat) (ctx : Ctx) (c : Nat) (script
     run_turns (turn 1) (fun xs => xs) script (initial_state capacity c) = some (last, logs) →
     ∃ labels residual,
       Option.map (fun result =>
-          (new_page_logs 1 capacity managed_empty).map (fun o => .obs (E := writerE _) o ⟨⟩) ++
+          (new_page_logs 1 capacity managed_empty).map (fun o => Label.obs.{0,1} (E := writerE _) o ⟨⟩) ++
             result.2)
-        (run_turns (turn 1) turn_labels script (initial_state capacity c)) = some labels ∧
+        (run_turns (turn 1) turn_labels.{0,1} script (initial_state capacity c)) = some labels ∧
       label_logs labels = new_page_logs 1 capacity managed_empty ++ logs ∧
       label_taus labels = script.length ∧
       FiniteSteps (run_nd (allocator_program capacity) (managed_empty, (ctx, c))) labels residual ∧
       residual ~ (model_nd 2 actor_of_slot (turn 1) last
-        : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   intro hrun
   obtain ⟨labels, model, hlabels, hlogs, htaus, hsteps, emodel⟩ :=
-    model_run_turns_labels (X := PUnit × SSig) (B := Bn) 2 actor_of_slot (turn 1) slot_of_actor
-      actor_of_slot_of_actor script (initial_state capacity c) last logs hrun
+    model_run_turns_labels (X := PUnit.{2} × SSig) (B := Bn) 2 actor_of_slot (turn 1)
+      slot_of_actor actor_of_slot_of_actor script (initial_state capacity c) last logs hrun
   obtain ⟨residual, hsource, eres⟩ := finite_steps_sbisim
     (finite_steps_app (finite_steps_emit_list (new_page_logs 1 capacity managed_empty) _) hsteps)
     _ (sbisim_symm (run_nd_allocator_bisim capacity ctx c))
@@ -370,19 +371,13 @@ theorem remote_first_event_type (base : Nat) (client : Bool) (pc : remote_pc) :
   cases pc <;> rfl
 
 theorem remote_residual_first_event (base : Nat) (client : Bool) (pc : remote_pc) :
-    ∃ k, remote_residual base client pc =
+    ∃ k, (remote_residual base client pc).observe =
       .vis (.inr (.inr (.inl (remote_first_event base client pc)))) k := by
-  cases pc <;> apply Exists.intro
-  · simp only [remote_residual, denote, remote_client, source_raw_until, client_round,
-      source_raw_bind, source_raw_read_head]
-    rfl
-  · simp only [remote_residual, remote_free, source_raw_until, remote_attempt,
-      source_raw_bind, source_raw_read_head]
-    rfl
-  · simp only [remote_residual, remote_link_tail, source_raw_bind, source_raw_write_head]
-    rfl
-  · simp only [remote_residual, remote_cas_tail, source_raw_bind, source_raw_cas_head]
-    rfl
+  cases pc <;>
+    simp only [remote_residual, denote, remote_client, remote_free, source_raw_until,
+      client_round, remote_attempt, remote_link_tail, remote_cas_tail, source_raw_bind,
+      source_raw_read_head, source_raw_write_head, source_raw_cas_head, observe_vis,
+      remote_first_event] <;> exact ⟨_, rfl⟩
 
 theorem remote_poll_not_pending (base : Nat) (client : Bool) (pc : remote_pc) :
     pc ≠ RPoll →
@@ -391,8 +386,9 @@ theorem remote_poll_not_pending (base : Nat) (client : Bool) (pc : remote_pc) :
   have he := guard_equ_sbisim _ _ he
   obtain ⟨kp, ep⟩ := remote_residual_first_event base client RPoll
   obtain ⟨kq, eq⟩ := remote_residual_first_event base client pc
-  rw [ep, eq] at he
-  have hev := sbisim_vis_invT (0 : Nat) he
+  have Hvis : CTree.vis _ kp ~ CTree.vis _ kq :=
+    sbisim_equ_l (equ_of_observe_eq ep.symm) (sbisim_equ_r (equ_of_observe_eq eq.symm) he)
+  have hev := sbisim_vis_invT (0 : Nat) Hvis
   cases pc with
   | RPoll => exact hpc rfl
   | RRead =>

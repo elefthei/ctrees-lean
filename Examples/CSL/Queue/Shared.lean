@@ -119,14 +119,14 @@ theorem shared_ranked (hdr nl k : Nat) :
   | 1 => exact shared_worker_turn 1 hdr nl k g s hinv
 
 theorem shared_pool_agaf_nd (hdr nl k : Nat) (g : Nat × Nat) (s : SSig)
-    (w0 : World (writerE (CSLObs (Nat × Nat)))) (P : CSLObs (Nat × Nat) → Prop) :
+    (w0 : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (P : CSLObs (Nat × Nat) → Prop) :
     RankedTurns sh (csl_pool #v[worker 2 hdr, worker 1 hdr]) (SharedInv hdr nl k) (fun g => g)
       lexnat P →
     SharedInv hdr nl k g s → NotDone w0 →
     entails (AG (AF (visWₜ P))) (run_nd_pool #v[worker 2 hdr, worker 1 hdr] none s) w0 :=
   fun hr hinv hw0 =>
     ag_csl_nd_invariance _ (SharedInv hdr nl k) _ (ranked_turns_closed sh _ _ _ _ _ hr)
-      (fun o t w hw hφ => by have := af_log (s := o) (k := t) hw hφ; rwa [log_vis] at this)
+      (fun _ _ _ hw hφ => (af_vis PUnit.unit).1 (.inr ⟨hw, fun _ => hφ⟩))
       (fun g0 s0 focus w hinv0 hw =>
         aul_csl_nd_eventually _ _ (fun g => g) lexnat P lexnat_wf hr g0 s0 focus w hinv0 hw)
       g s none w0 hinv hw0
@@ -135,7 +135,7 @@ theorem shared_pool_agaf_nd (hdr nl k : Nat) (g : Nat × Nat) (s : SSig)
 every slot is helpful; slot `0` is picked arbitrarily. -/
 theorem shared_pool_agaf_fair (sch : Scheduler) [FairScheduler sch] (hdr nl k : Nat)
     (g : Nat × Nat) (s : SSig) (focus : Option (Fin 2)) (st : sch.sched_state)
-    (w0 : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) (P : CSLObs (Nat × Nat) → Prop) :
+    (w0 : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) (P : CSLObs (Nat × Nat) → Prop) :
     RankedTurns sh (csl_pool #v[worker 2 hdr, worker 1 hdr]) (SharedInv hdr nl k) (fun g => g)
       lexnat P →
     SharedInv hdr nl k g s → NotDone w0 →
@@ -150,7 +150,7 @@ theorem shared_pool_agaf_fair (sch : Scheduler) [FairScheduler sch] (hdr nl k : 
 
 /-- Round robin is the logged fair-policy specialisation. -/
 theorem shared_pool_agaf_rr (hdr nl k : Nat) (g : Nat × Nat) (s : SSig) (cursor : Nat)
-    (w0 : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) (P : CSLObs (Nat × Nat) → Prop) :
+    (w0 : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) (P : CSLObs (Nat × Nat) → Prop) :
     RankedTurns sh (csl_pool #v[worker 2 hdr, worker 1 hdr]) (SharedInv hdr nl k) (fun g => g)
       lexnat P →
     SharedInv hdr nl k g s → NotDone w0 →
@@ -362,7 +362,7 @@ theorem allocated_shared_queue_empty_stuck (ctx : Ctx) (c : Nat) :
     run_rr (allocated_shared_queue []) (managed_empty, (ctx, c)) ~
       emit_list ((new_queue_logs 1 [] managed_empty).map .inl)
         (.vis (E := writerE (CSLObs (Nat × Nat) ⊕ Nat)) (.inr 0) fun _ =>
-          (CTree.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig))) := by
+          (CTree.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig))) := by
   refine sbisim_trans (run_rr_allocated_shared_queue _ _ _) (emit_list_sbisim _ ?_)
   refine sbisim_trans (run_rr_two_forks _ _ _) ?_
   refine sbisim_trans (run_rr_pool_select _ 0 _) (sb_vis _ fun _ => ?_)
@@ -373,7 +373,8 @@ theorem allocated_shared_queue_empty_stuck (ctx : Ctx) (c : Nat) :
   unfold run_rr_pool
   rw [hpool, rr_pick_even (n := 0) rfl]
   unfold worker
-  rw [interp_rr_until_none, interp_rr_bind]
+  apply sbisim_equ_l (interp_rr_until_none _ _ _ _ _ _ _)
+  rw [interp_rr_bind]
   unfold rotate_once
   rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_read_value _ _ _ _ 0 _ _ _ _ _ _ (by decide)) ?_
@@ -382,8 +383,8 @@ theorem allocated_shared_queue_empty_stuck (ctx : Ctx) (c : Nat) :
   exact interp_rr_read_missing _ _ _ _ _ _ _ _ _ _ (by decide)
 
 theorem allocated_shared_queue_empty_no_ag (ctx : Ctx) (c : Nat)
-    (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
-    (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
+    (φ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG φ) (run_rr (allocated_shared_queue []) (managed_empty, (ctx, c))) w := by
   rw [proper_entails_meq _ (allocated_shared_queue_empty_stuck ctx c)]
   intro h

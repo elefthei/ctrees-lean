@@ -28,7 +28,7 @@ def initial : AsepState := { cfg := cfg, global := .pure, loc := fun _ => .pure 
 
 /-- Lineage `i` returns with its incremented cell, an empty context, one emission and the emission
 as its last world. -/
-def local_post (i value : Nat) : Unit × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def local_post (i value : Nat) : AsepRet :=
   fun r w => csl_memory r.2 ≈ region i value ∧ csl_context r.2 = [] ∧ csl_counter r.2 = 1 ∧
     w = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.emit (stamp (i, value) 0)) ⟨⟩
 
@@ -36,9 +36,8 @@ def RC := local_post 1 4
 
 def RP := local_post 2 6
 
-def live : ctreeW (CSLObs (Nat × Nat)) Bn (Unit × SSig) →
-    World (writerE (CSLObs (Nat × Nat))) → Prop :=
-  entails (.now fun _ => True : TiclL (writerE (CSLObs (Nat × Nat))))
+def live : AsepPred :=
+  entails (.now fun _ => True : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))
 
 theorem admitted : admissible (proc 1) (proc 2) (region 1 3) (region 2 5) [] 0 :=
   admissible_regions _ _ _ _ _ _ _ _ (by decide)
@@ -50,7 +49,7 @@ theorem admitted : admissible (proc 1) (proc 2) (region 1 3) (region 2 5) [] 0 :
 theorem initial_ok : asep_state_ok initial :=
   ⟨admissible_active_erasable _ _ _ _ _ _ admitted, .pure, fun _ => .pure⟩
 
-theorem focused_proc_af (i a : Nat) (w : World (writerE (CSLObs (Nat × Nat)))) : NotDone w →
+theorem focused_proc_af (i a : Nat) (w : AsepWorld) : NotDone w →
     entails (.cu .A (.now fun _ => True) (.ret (local_post i (a + 1))))
       (interp_schedule_nd sh 1 #v[denote (proc i)] (some 0) (own i a [] 0)) w := by
   intro Hw
@@ -59,15 +58,15 @@ theorem focused_proc_af (i a : Nat) (w : World (writerE (CSLObs (Nat × Nat)))) 
     (some 0) (own i a [] 0)) w
   rw [interp_nd_source_bind]
   refine (proper_entails_meq _ (run_nd_prefix 0 _ 0 _ _ _ (work_yield_fork_free i))).2 ?_
-  refine u_bind_r (q := .A) (work_af_ret i a [] 0 w Hw) ?_
-  rintro ⟨r, s⟩ w' ⟨rfl, Hm, Haux, rfl⟩
+  refine u_bind_r (q := .A) (work_af_ret_lift i a [] 0 w Hw) ?_
+  rintro ⟨⟨r, s⟩⟩ w' ⟨⟨-, Hm, Haux, rfl⟩, rfl⟩
   dsimp only
   rw [interp_nd_source_bind]
   refine (proper_entails_meq _ (interp_nd_source_yield _ _ _ _ _)).2 ?_
   refine (proper_entails_meq _ (interp_schedule_nd_select sh 0 _ s)).2 ?_
   refine (au_brS (B := Bn) (c := ⟨0 + 1⟩) ⟨0⟩).1 (.inr ⟨⟨trivial, .obs _ _⟩, fun j => ?_⟩)
-  refine (fun i => ?_ : ∀ i : Fin 1, entails _ (interp_schedule_nd sh _ _ (some i) s) _) _
-  obtain rfl := fin1_eq i
+  refine (fun j => ?_ : ∀ j : Fin 1, entails _ (interp_schedule_nd sh _ _ (some j) s) _) _
+  obtain rfl := fin1_eq j
   refine (proper_entails_meq _ (interp_schedule_nd_ret sh 0 _ 0 s (by simp [denote_flow]))).2 ?_
   refine (proper_entails_meq _ (interp_schedule_nd_empty sh _ s)).2 ?_
   exact .matchA (ret_ret (.obs _ _) ⟨Hm, congrArg Prod.fst Haux, congrArg Prod.snd Haux, rfl⟩)
@@ -131,7 +130,7 @@ theorem both_ef_ret :
     (asep_at_intro _ _ _ _ Hok Hbase (ticl_au_eu (p := .now fun _ => True) (r := .ret RC) HC)
       (ticl_au_eu (p := .now fun _ => True) (r := .ret RP) HP)))
 
-theorem final_state (r : Unit × SSig) (w : World (writerE (CSLObs (Nat × Nat)))) :
+theorem final_state (r : PUnit.{2} × SSig) (w : AsepWorld) :
     asep_ret base_inv RC RP r w →
     (csl_memory r.2).1 1 = some 4 ∧ (csl_memory r.2).1 2 = some 6 ∧
       csl_context r.2 = [] ∧ csl_counter r.2 = 2 := by
@@ -147,7 +146,7 @@ theorem final_state (r : Unit × SSig) (w : World (writerE (CSLObs (Nat × Nat))
   simp only [csl_counter, joined_state, global_count]
   omega
 
-def final_cells : Unit × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def final_cells : AsepRet :=
   fun r _ => (csl_memory r.2).1 1 = some 4 ∧ (csl_memory r.2).1 2 = some 6 ∧
     csl_context r.2 = [] ∧ csl_counter r.2 = 2
 
@@ -200,23 +199,24 @@ theorem proc_parent_head :
 
 theorem step01 : owned_step cfg (act .parent .read) c1 :=
   .inr (.inr (.inr (.inr ⟨.inl (.read 2), fun (v : Nat) => tW (v + 1), .read, (5 : Nat), cfg,
-    ⟨0, proc_parent_head⟩, rfl, rfl, rfl⟩)))
+    ⟨0, _, .nil _, congrArg CTree.observe proc_parent_head⟩, rfl, rfl, rfl⟩)))
 
 theorem step12 : owned_step c1 (act .parent .write) c2 :=
   .inr (.inr (.inr (.inr ⟨.inl (.write 2 6), fun _ => tE, .write, ⟨⟩,
-    set_heap c1 .parent (upd (region 2 5).1 2 6, (region 2 5).2), ⟨0, rfl⟩, rfl, rfl, rfl⟩)))
+    set_heap c1 .parent (upd (region 2 5).1 2 6, (region 2 5).2),
+    ⟨0, _, .nil _, rfl⟩, rfl, rfl, rfl⟩)))
 
 theorem step23 : owned_step c2 (act .parent (.emit (2, 6) 0)) c3 :=
   .inr (.inr (.inr (.inr ⟨.inr (.inr (2, 6)), fun _ => tY, .emit (2, 6) 0, ⟨⟩,
-    emit_cfg c2 .parent (2, 6), ⟨0, rfl⟩, rfl, rfl, rfl⟩)))
+    emit_cfg c2 .parent (2, 6), ⟨0, _, .nil _, rfl⟩, rfl, rfl, rfl⟩)))
 
 theorem step34 : owned_step c3 (act .parent .yield) c4 :=
-  .inr (.inl ⟨fun _ => pure ⟨⟩, ⟨0, rfl⟩, rfl, rfl⟩)
+  .inr (.inl ⟨fun _ => pure ⟨⟩, ⟨0, _, .nil _, rfl⟩, rfl, rfl⟩)
 
 theorem step45 : owned_step c4 (act .parent .select) c5 := ⟨1, rfl, rfl⟩
 
 theorem step56 : owned_step c5 (act .parent .ret) c6 :=
-  .inr (.inr (.inr (.inl ⟨⟨0, rfl⟩, rfl, by
+  .inr (.inr (.inr (.inl ⟨⟨0, _, .nil _, rfl⟩, rfl, by
     unfold c6; congr 2 <;> exact Vector.ext fun i hi => by
       match i, hi with | 0, _ => simp⟩)))
 
@@ -267,8 +267,7 @@ theorem early_parent_ret :
   exact asep_auc_ret_empty _ live _ _ Hok.1.2.2 rfl (asep_pred_ok_entails _) HP
 
 /-- The completed side needs no live guard: this one is deliberately false. -/
-def finished_guard : ctreeW (CSLObs (Nat × Nat)) Bn (Unit × SSig) →
-    World (writerE (CSLObs (Nat × Nat))) → Prop := fun _ _ => False
+def finished_guard : AsepPred := fun _ _ => False
 
 theorem finished_guard_ok : asep_pred_ok finished_guard :=
   ⟨fun _ _ H => H.elim, fun _ _ => Iff.rfl⟩

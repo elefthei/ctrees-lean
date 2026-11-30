@@ -96,7 +96,7 @@ theorem scoped_fork_no_parent_replay :
       (emit_list [.inl (CSLObs.emit (stamp (0, 9) 0)), .inr 0,
           .inl (CSLObs.emit (stamp (1, 7) 1))]
         (pure (⟨⟩, (managed_empty, (ctx0, 2))))
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   refine sbisim_trans (run_rr_fork_bind _ _ _) ?_
   simp only [state0, emit_list_cons, emit_list_nil]
   rr_focus
@@ -129,7 +129,7 @@ theorem context_resume_preserves_updates :
       (emit_list [.inl (CSLObs.ctx ctx1), .inr 0, .inl (CSLObs.ctx ctx2), .inr 0,
           .inl (CSLObs.ctx ctx3)]
         (pure (⟨⟩, (managed_empty, (ctx3, 0))))
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   intro ctx1 ctx2 ctx3
   rw [run_rr_focus]
   simp only [state0, context_program, emit_list_cons, emit_list_nil]
@@ -178,7 +178,7 @@ theorem captured_before_yield_rr (memory : ManagedHeap) (c : Nat) :
       (emit_list [.inr 0, .inl (CSLObs.ctx ctx1), .inr 0,
           .inl (CSLObs.emit (stamp (9, 0) c))]
         (pure (⟨⟩, (memory, (ctx1, c + 1))))
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   intro ctx0 ctx1
   rr_by run_rr_fork_bind _ _ _
   simp only [emit_list_cons, emit_list_nil]
@@ -211,7 +211,7 @@ rather than an empty observation sequence. -/
 
 theorem missing_variable_stuck :
     run_rr (.bind (.eval (.var "missing")) fun _ => .ret ()) state0 ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, interp_rr_bind, source_raw_eval]
   exact interp_rr_var_missing _ _ _ _ _ _ _ (by decide)
 
@@ -228,7 +228,7 @@ theorem cas_arithmetic_rr :
       (emit_list [.inl (CSLObs.heap (upd (upd hemp 3 7) 3 8, hemp)),
           .inl (CSLObs.emit (stamp (90, 1) 0))]
         (pure (⟨⟩, ((upd (upd hemp 3 7) 3 8, hemp), (([] : Ctx), 1))))
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, cas_arithmetic, interp_rr_bind, interp_rr_cas_exp]
   simp only [source_raw_exp_plus, source_raw_exp_minus, source_raw_exp_mult, source_raw_lit,
     emit_list_cons, emit_list_nil]
@@ -295,7 +295,7 @@ theorem cas_interleaving_rr :
           .inl (CSLObs.heap (upd (upd h0 3 7) 3 8, hemp)),
           .inl (CSLObs.emit (stamp (90, 1) 0))]
         (pure (⟨⟩, ((upd (upd h0 3 7) 3 8, hemp), (ctx4, 1))))
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   dsimp only
   rr_by run_rr_fork_bind _ _ _
   simp only [emit_list_cons, emit_list_nil]
@@ -359,7 +359,7 @@ theorem cas_missing_address_rr :
     run_rr (.bind (.cas (.var "missing") (.var "e") (.var "d"))
         fun ok => .emit 90 (if ok then 1 else 0))
       ((upd hemp 3 99, hemp), (Ctx.add "d" 8 (Ctx.add "e" 7 (Ctx.add "a" 3 [])), 0)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, interp_rr_bind, interp_rr_cas_exp]
   exact interp_rr_var_missing _ _ _ _ _ _ _ (by decide)
 
@@ -368,7 +368,7 @@ theorem cas_missing_expected_rr :
         fun ok => .emit 90 (if ok then 1 else 0))
       ((upd hemp 3 99, hemp), (Ctx.add "d" 8 (Ctx.add "e" 7 (Ctx.add "a" 3 [])), 0)) ~
       (log (.inr 0 : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ => .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, interp_rr_bind, interp_rr_cas_exp, log_vis]
   rr_by interp_rr_var _ _ _ "a" 3 _ _ _ (by decide)
   rr_select
@@ -380,7 +380,7 @@ theorem cas_missing_desired_rr :
         fun ok => .emit 90 (if ok then 1 else 0))
       ((upd hemp 3 99, hemp), (Ctx.add "d" 8 (Ctx.add "e" 7 (Ctx.add "a" 3 [])), 0)) ~
       (log (.inr 0 : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ => log (.inr 0) >>= fun _ => .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, interp_rr_bind, interp_rr_cas_exp]
   simp only [log_vis]
   rr_by interp_rr_var _ _ _ "a" 3 _ _ _ (by decide)
@@ -397,7 +397,7 @@ theorem cas_missing_cell_rr :
       (managed_empty, (Ctx.add "d" 8 (Ctx.add "e" 7 (Ctx.add "a" 3 [])), 0)) ~
       (log (.inr 0 : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ => log (.inr 0) >>= fun _ =>
         log (.inr 0) >>= fun _ => .stuck
-        : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   rw [run_rr_focus, interp_rr_bind, interp_rr_cas_exp]
   simp only [log_vis]
   rr_by interp_rr_var _ _ _ "a" 3 _ _ _ (by decide)
@@ -436,7 +436,7 @@ def yield_fork_body : CProg (Option Unit) :=
 def yield_fork_loop : CProg Unit := .untilNone yield_fork_body
 
 theorem yield_fork_loop_af_return_nd :
-    entails (AF (.ret fun (r : PUnit × SSig) _ => r.2 = (managed_empty, ([], 1)) ∧ r.1 = ⟨⟩))
+    entails (AF (.ret fun (r : PUnit.{2} × SSig) _ => r.2 = (managed_empty, ([], 1)) ∧ r.1 = ⟨⟩))
       (run_nd yield_fork_loop state0) .pure := by
   rw [run_nd_focus]
   refine af_csl_nd_until_none_wf yield_fork_body (fun _ => pure ⟨⟩)
@@ -470,7 +470,7 @@ theorem yield_fork_loop_af_return_nd :
   exact (ticl_au _ _).2 (.matchA (ret_ret (.obs _ _) ⟨rfl, trivial⟩))
 
 theorem yield_fork_loop_af_return_rr :
-    entails (AF (.ret fun (r : PUnit × SSig) _ => r.2 = (managed_empty, ([], 1)) ∧ r.1 = ⟨⟩))
+    entails (AF (.ret fun (r : PUnit.{2} × SSig) _ => r.2 = (managed_empty, ([], 1)) ∧ r.1 = ⟨⟩))
       (run_rr yield_fork_loop state0) .pure := by
   rw [run_rr_focus]
   refine af_csl_rr_until_none_wf yield_fork_body (fun _ => pure ⟨⟩)

@@ -22,16 +22,16 @@ open ITree (Effect)
 /-! ## Generic cutpoint families over configurations -/
 
 section Generic
-variable {W C G : Type} {o : Option Type}
+variable {W G : Type} {C : Type 1} {o : Option (Type 1)}
 
-private theorem quntil_mono_r {q : Ticlq} {P Q Q' : ctreeW W Bn (PUnit × SSig) →
+private theorem quntil_mono_r {q : Ticlq} {P Q Q' : ctreeW.{0,1} W Bn (PUnit.{2} × SSig) →
     World (writerE W) → Prop} (h : ∀ t w, Q t w → Q' t w) :
     ∀ t w, quntil q P Q t w → quntil q P Q' t w := by
   cases q
   · exact auc_mono_r h
   · exact euc_mono_r h
 
-private theorem qnext_mono_r {q : Ticlq} {P Q Q' : ctreeW W Bn (PUnit × SSig) →
+private theorem qnext_mono_r {q : Ticlq} {P Q Q' : ctreeW.{0,1} W Bn (PUnit.{2} × SSig) →
     World (writerE W) → Prop} (h : ∀ t w, Q t w → Q' t w) :
     ∀ t w, qnext q P Q t w → qnext q P Q' t w := by
   cases q
@@ -39,29 +39,28 @@ private theorem qnext_mono_r {q : Ticlq} {P Q Q' : ctreeW W Bn (PUnit × SSig) �
   · exact enc_mono_r h
 
 /-- Until over ranked configurations: `T c` is the focused loop, `U c` its one-iteration
-unfolding (equal trees). -/
-private theorem u_loop_wf (q : Ticlq) (T U : C → ctreeW W Bn (PUnit × SSig))
-    (hshape : T = U) (Inv : G → C → World (writerE W) → Prop) (ltG : G → G → Prop)
+unfolding (bisimilar trees). -/
+private theorem u_loop_wf (q : Ticlq) (T U : C → ctreeW.{0,1} W Bn (PUnit.{2} × SSig))
+    (hshape : ∀ c, T c ~ U c) (Inv : G → C → World (writerE W) → Prop) (ltG : G → G → Prop)
     (φ : TiclL (writerE W)) (ψ : Ticl (writerE W) o) (hwf : WellFounded ltG)
     (hbody : ∀ g c w, Inv g c w →
       quntil q (entails φ)
         (fun t z => entails ψ t z ∨ ∃ g' c', Inv g' c' z ∧ ltG g' g ∧ t ~ T c') (U c) w)
     (g : G) (c : C) (w : World (writerE W)) (hinv : Inv g c w) :
     entails (.cu q φ ψ) (T c) w := by
-  subst hshape
   have hwf' : WellFounded fun (a b : (G × C) × World (writerE W)) => ltG a.1.1 b.1.1 :=
     InvImage.wf _ hwf
   have hbody' := fun (p : G × C) w h => quntil_mono_r (fun t z h => h.imp_right
       fun ⟨g', c', hi, hl, ht⟩ => (⟨(g', c'), hi, hl, ht⟩ :
         ∃ j : G × C, Inv j.1 j.2 z ∧ ltG j.1 p.1 ∧ t ~ T j.2)) _ _ (hbody p.1 p.2 w h)
   cases q
-  · exact au_family_wf (fun p : G × C => T p.2) (fun p => T p.2) (fun p => Inv p.1 p.2) _
-      (fun _ => sbisim_refl _) hwf' hbody' (g, c) w hinv
-  · exact eu_family_wf (fun p : G × C => T p.2) (fun p => T p.2) (fun p => Inv p.1 p.2) _
-      (fun _ => sbisim_refl _) hwf' hbody' (g, c) w hinv
+  · exact au_family_wf (fun p : G × C => T p.2) (fun p => U p.2) (fun p => Inv p.1 p.2) _
+      (fun p => hshape p.2) hwf' hbody' (g, c) w hinv
+  · exact eu_family_wf (fun p : G × C => T p.2) (fun p => U p.2) (fun p => Inv p.1 p.2) _
+      (fun p => hshape p.2) hwf' hbody' (g, c) w hinv
 
 /-- Global invariance over configurations; the leading next forces progress before reentry. -/
-private theorem g_loop (q : Ticlq) (T U : C → ctreeW W Bn (PUnit × SSig)) (hshape : T = U)
+private theorem g_loop (q : Ticlq) (T U : C → ctreeW.{0,1} W Bn (PUnit.{2} × SSig)) (hshape : ∀ c, T c ~ U c)
     (Inv : G → C → World (writerE W) → Prop) (φ : TiclL (writerE W))
     (hbody : ∀ g c w, Inv g c w →
       qnext q (entails φ)
@@ -70,15 +69,14 @@ private theorem g_loop (q : Ticlq) (T U : C → ctreeW W Bn (PUnit × SSig)) (hs
         (U c) w)
     (g : G) (c : C) (w : World (writerE W)) (hinv : Inv g c w) :
     entails (.cg q φ) (T c) w := by
-  subst hshape
   have hbody' := fun (p : G × C) w h => qnext_mono_r (quntil_mono_r fun t z h => h.imp_left
       fun ⟨g', c', hi, ht⟩ => (⟨(g', c'), hi, ht⟩ : ∃ j : G × C, Inv j.1 j.2 z ∧ t ~ T j.2))
     _ _ (hbody p.1 p.2 w h)
   cases q
-  · exact ag_family (fun p : G × C => T p.2) (fun p => T p.2) (fun p => Inv p.1 p.2)
-      (fun _ => sbisim_refl _) hbody' (g, c) w hinv
-  · exact eg_family (fun p : G × C => T p.2) (fun p => T p.2) (fun p => Inv p.1 p.2)
-      (fun _ => sbisim_refl _) hbody' (g, c) w hinv
+  · exact ag_family (fun p : G × C => T p.2) (fun p => U p.2) (fun p => Inv p.1 p.2)
+      (fun p => hshape p.2) hbody' (g, c) w hinv
+  · exact eg_family (fun p : G × C => T p.2) (fun p => U p.2) (fun p => Inv p.1 p.2)
+      (fun p => hshape p.2) hbody' (g, c) w hinv
 
 end Generic
 
@@ -88,9 +86,9 @@ A configuration is Rocq's dependent `{ n : nat & (pool sE Bn (S n) * (Fin.t (S n
 (round robin: `… * (nat * SSig)`); the loop thread is fixed and only the configuration varies. -/
 
 section Runners
-variable {G : Type} {o : Option Type}
+variable {G : Type} {o : Option (Type 1)}
 
-private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop = unf)
+private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
     (ltG : G → G → Prop) (φ : TiclL (writerE (CSLObs (Nat × Nat))))
@@ -109,13 +107,14 @@ private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loo
     (fun c : (n : Nat) × Pool sE Bn (n + 1) × Fin (n + 1) × SSig =>
       interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 loop) (some c.2.2.1) c.2.2.2)
     (fun c => interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2)
-    (by rw [hshape]) (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) ltG φ ψ hwf
+    (fun _ => equ_sbisim (equ_of_observe_eq (interp_nd_focus_set_observe_eq _ _ _ _ hshape)))
+    (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) ltG φ ψ hwf
     (fun g c w h => quntil_mono_r (fun _ _ h => h.imp_right
         fun ⟨g', n', ts', i', σ', hi, hl, ht⟩ => ⟨g', ⟨n', ts', i', σ'⟩, hi, hl, ht⟩) _ _
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2 w h))
     g ⟨n, ts, i, σ⟩ w hinv
 
-private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop = unf)
+private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
     (ltG : G → G → Prop) (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
@@ -138,14 +137,15 @@ private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loo
         c.2.2.2.2)
     (fun c => interp_schedule_rr sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2.1
         c.2.2.2.2)
-    (by rw [hshape]) (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) ltG φ ψ hwf
+    (fun _ => equ_sbisim (equ_of_observe_eq (interp_fair_focus_set_observe_eq rr_scheduler _ _ _ _ _ hshape)))
+    (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) ltG φ ψ hwf
     (fun g c w h => quntil_mono_r (fun _ _ h => h.imp_right
         fun ⟨g', n', ts', i', cursor', σ', hi, hl, ht⟩ =>
           ⟨g', ⟨n', ts', i', cursor', σ'⟩, hi, hl, ht⟩) _ _
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2 w h))
     g ⟨n, ts, i, cursor, σ⟩ w hinv
 
-private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop = unf)
+private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
     (φ : TiclL (writerE (CSLObs (Nat × Nat))))
@@ -165,13 +165,14 @@ private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop =
     (fun c : (n : Nat) × Pool sE Bn (n + 1) × Fin (n + 1) × SSig =>
       interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 loop) (some c.2.2.1) c.2.2.2)
     (fun c => interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2)
-    (by rw [hshape]) (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) φ
+    (fun _ => equ_sbisim (equ_of_observe_eq (interp_nd_focus_set_observe_eq _ _ _ _ hshape)))
+    (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) φ
     (fun g c w h => qnext_mono_r (quntil_mono_r fun _ _ h => h.imp_left
         fun ⟨g', n', ts', i', σ', hi, ht⟩ => ⟨g', ⟨n', ts', i', σ'⟩, hi, ht⟩) _ _
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2 w h))
     g ⟨n, ts, i, σ⟩ w hinv
 
-private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop = unf)
+private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
     (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
@@ -195,7 +196,8 @@ private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop =
         c.2.2.2.2)
     (fun c => interp_schedule_rr sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2.1
         c.2.2.2.2)
-    (by rw [hshape]) (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) φ
+    (fun _ => equ_sbisim (equ_of_observe_eq (interp_fair_focus_set_observe_eq rr_scheduler _ _ _ _ _ hshape)))
+    (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) φ
     (fun g c w h => qnext_mono_r (quntil_mono_r fun _ _ h => h.imp_left
         fun ⟨g', n', ts', i', cursor', σ', hi, ht⟩ => ⟨g', ⟨n', ts', i', cursor', σ'⟩, hi, ht⟩)
       _ _ (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2 w h))
@@ -205,7 +207,7 @@ end Runners
 
 /-! ## Nondeterministic `untilNone` -/
 
-theorem au_csl_nd_until_none_wf {A G : Type} {o : Option Type}
+theorem au_csl_nd_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -229,7 +231,7 @@ theorem au_csl_nd_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .A _ _ (source_raw_until body K) Inv ltG φ ψ
 
-theorem eu_csl_nd_until_none_wf {A G : Type} {o : Option Type}
+theorem eu_csl_nd_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -253,7 +255,7 @@ theorem eu_csl_nd_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .E _ _ (source_raw_until body K) Inv ltG φ ψ
 
-theorem af_csl_nd_until_none_wf {A G : Type} {o : Option Type}
+theorem af_csl_nd_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -277,7 +279,7 @@ theorem af_csl_nd_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .A _ _ (source_raw_until body K) Inv ltG _ ψ
 
-theorem ef_csl_nd_until_none_wf {A G : Type} {o : Option Type}
+theorem ef_csl_nd_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -351,7 +353,7 @@ theorem eg_csl_nd_until_none {A G : Type}
 
 /-! ## Nondeterministic `while` -/
 
-theorem au_csl_nd_while_wf {G : Type} {o : Option Type}
+theorem au_csl_nd_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -381,7 +383,7 @@ theorem au_csl_nd_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .A _ _ (source_raw_while_unfold test body K) Inv ltG φ ψ
 
-theorem eu_csl_nd_while_wf {G : Type} {o : Option Type}
+theorem eu_csl_nd_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -411,7 +413,7 @@ theorem eu_csl_nd_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .E _ _ (source_raw_while_unfold test body K) Inv ltG φ ψ
 
-theorem af_csl_nd_while_wf {G : Type} {o : Option Type}
+theorem af_csl_nd_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -441,7 +443,7 @@ theorem af_csl_nd_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ) w :=
   u_nd_loop_wf .A _ _ (source_raw_while_unfold test body K) Inv ltG _ ψ
 
-theorem ef_csl_nd_while_wf {G : Type} {o : Option Type}
+theorem ef_csl_nd_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
@@ -533,7 +535,7 @@ theorem eg_csl_nd_while {G : Type}
 
 /-! ## Round robin `untilNone` -/
 
-theorem au_csl_rr_until_none_wf {A G : Type} {o : Option Type}
+theorem au_csl_rr_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -557,7 +559,7 @@ theorem au_csl_rr_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .A _ _ (source_raw_until body K) Inv ltG φ ψ
 
-theorem eu_csl_rr_until_none_wf {A G : Type} {o : Option Type}
+theorem eu_csl_rr_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -581,7 +583,7 @@ theorem eu_csl_rr_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .E _ _ (source_raw_until body K) Inv ltG φ ψ
 
-theorem af_csl_rr_until_none_wf {A G : Type} {o : Option Type}
+theorem af_csl_rr_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -605,7 +607,7 @@ theorem af_csl_rr_until_none_wf {A G : Type} {o : Option Type}
             (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .A _ _ (source_raw_until body K) Inv ltG _ ψ
 
-theorem ef_csl_rr_until_none_wf {A G : Type} {o : Option Type}
+theorem ef_csl_rr_until_none_wf {A G : Type} {o : Option (Type 1)}
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -679,7 +681,7 @@ theorem eg_csl_rr_until_none {A G : Type}
 
 /-! ## Round robin `while` -/
 
-theorem au_csl_rr_while_wf {G : Type} {o : Option Type}
+theorem au_csl_rr_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -709,7 +711,7 @@ theorem au_csl_rr_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .A _ _ (source_raw_while_unfold test body K) Inv ltG φ ψ
 
-theorem eu_csl_rr_while_wf {G : Type} {o : Option Type}
+theorem eu_csl_rr_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -739,7 +741,7 @@ theorem eu_csl_rr_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .E _ _ (source_raw_while_unfold test body K) Inv ltG φ ψ
 
-theorem af_csl_rr_while_wf {G : Type} {o : Option Type}
+theorem af_csl_rr_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
@@ -769,7 +771,7 @@ theorem af_csl_rr_while_wf {G : Type} {o : Option Type}
             (ts.set i (denote_flow (.while test body) >>= K)) (some i) cursor σ) w :=
   u_rr_loop_wf .A _ _ (source_raw_while_unfold test body K) Inv ltG _ ψ
 
-theorem ef_csl_rr_while_wf {G : Type} {o : Option Type}
+theorem ef_csl_rr_while_wf {G : Type} {o : Option (Type 1)}
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)

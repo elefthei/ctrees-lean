@@ -39,9 +39,12 @@ def tE (a v tag : Nat) : Thread sE Bn :=
 def tW (a v tag : Nat) : Thread sE Bn :=
   .vis (E := CEff) (.inr (.inr (.inl (.write a v)))) fun _ => tE a v tag
 
-theorem cloop_unfold (a v tag : Nat) : denote (cloop a v tag) = tW a v tag := by
-  simp only [denote, cloop, source_raw_until, body, source_raw_bind, source_raw_write_head,
-    source_raw_emit_head, source_raw_yield_head, source_raw_ret]
+theorem cloop_unfold (a v tag : Nat) :
+    (denote (cloop a v tag)).observe = (tW a v tag).observe := by
+  show (denote_flow (.untilNone _) >>= _).observe = _
+  rw [source_raw_until]
+  simp only [body, source_raw_bind, source_raw_write_head, source_raw_emit_head,
+    source_raw_yield_head, source_raw_ret]
   rfl
 
 inductive phase
@@ -50,7 +53,7 @@ inductive phase
   | PY
 
 def in_phase (a v tag : Nat) : phase → Thread sE Bn → Prop
-  | .PW, t => ∃ n, t = guards n (tW a v tag)
+  | .PW, t => ∃ n, HeadAfter n t (tW a v tag).observe
   | .PE, t => t = tE a v tag
   | .PY, t => t = tY a v tag
 
@@ -85,7 +88,8 @@ theorem phase_thread_in (a v tag : Nat) (ph : phase) (t : Thread sE Bn) :
   cases ph <;> intro H
   · exact H
   · exact H
-  · exact ⟨1, H.trans (congrArg CTree.guard (cloop_unfold a v tag))⟩
+  · subst t
+    exact ⟨1, _, .cons rfl (.nil _), cloop_unfold a v tag⟩
 
 theorem tE_in (a v tag : Nat) : in_phase a v tag .PE (tE a v tag) := rfl
 theorem tY_in (a v tag : Nat) : in_phase a v tag .PY (tY a v tag) := rfl
@@ -109,12 +113,12 @@ theorem phase_step (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
     exact ⟨k y, Hk _, rfl, rfl⟩
   | PE =>
     obtain ⟨k, kind, y, c1, Hk, Hprim, rfl, rfl⟩ :=
-      (focus_step_head_prim c n v g j _ _ 0 _ _ Hph).1 H
+      (focus_step_head_prim c n v g j _ _ 0 _ _ (head_of_eq Hph)).1 H
     simp only [prim_step, emit_prim, Option.some.injEq, Prod.mk.injEq] at Hprim
     obtain ⟨rfl, -, rfl⟩ := Hprim
     exact ⟨k y, Hk _, rfl, rfl⟩
   | PY =>
-    obtain ⟨k, Hk, rfl, rfl⟩ := (focus_step_head_yield c n v g j _ 0 _ _ Hph).1 H
+    obtain ⟨k, Hk, rfl, rfl⟩ := (focus_step_head_yield c n v g j _ 0 _ _ (head_of_eq Hph)).1 H
     exact ⟨k ⟨⟩, Hk _, rfl, rfl⟩
 
 theorem phase_step_intro (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
@@ -131,11 +135,11 @@ theorem phase_step_intro (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1))
       ⟨fun _ => tE a0 v0 tag0, .write, ⟨⟩, _, fun _ => rfl, ?_, rfl, rfl⟩
     simp only [prim_step, heap_prim, Hcell]; rfl
   | PE =>
-    exact (focus_step_head_prim c n v g j _ _ 0 _ _ Hph).2
+    exact (focus_step_head_prim c n v g j _ _ 0 _ _ (head_of_eq Hph)).2
       ⟨fun _ => tY a0 v0 tag0, .emit (tag0, v0) (global_count c), ⟨⟩, _, fun _ => rfl, rfl, rfl,
         rfl⟩
   | PY =>
-    exact (focus_step_head_yield c n v g j _ 0 _ _ Hph).2 ⟨_, fun _ => rfl, rfl, rfl⟩
+    exact (focus_step_head_yield c n v g j _ 0 _ _ (head_of_eq Hph)).2 ⟨_, fun _ => rfl, rfl, rfl⟩
 
 theorem phase_cfg_own (i : Side) (a0 v0 tag0 : Nat) (ph : phase) (c : OwnedCfg) :
     (c.heap i).1 a0 = some v0 → ((phase_cfg i a0 v0 tag0 ph c).heap i).1 a0 = some v0 := by
@@ -157,7 +161,7 @@ theorem phase_cfg_other (i k : Side) (a0 v0 tag0 : Nat) (ph : phase) (c : OwnedC
 
 /-- 3/2/1 before a write/emit/yield head; guards count as a write head. -/
 def head_rank (t : Thread sE Bn) : Nat :=
-  match t.unfold with
+  match t.observe with
   | .vis e _ =>
     match e with
     | .inl _ => 1
@@ -177,9 +181,10 @@ theorem head_rank_phase (a v tag : Nat) (ph : phase) (t : Thread sE Bn) :
     in_phase a v tag ph t → head_rank t = phase_rank ph := by
   cases ph with
   | PW =>
-    rintro ⟨_ | m, rfl⟩
-    · simp [head_rank, tW, phase_rank]
-    · simp [head_rank, phase_rank]
+    rintro ⟨_, z, path, hz⟩
+    cases path with
+    | nil => simp [head_rank, hz, tW, phase_rank]
+    | cons h _ => simp [head_rank, h, phase_rank]
   | PE => rintro rfl; simp [head_rank, tE, phase_rank]
   | PY => rintro rfl; simp [head_rank, tY, phase_rank]
 
@@ -248,8 +253,8 @@ theorem hC_hP_disj : hC # hP := ⟨hsingle_disj _ _ _ _ (by decide), hdisj_hemp 
 theorem Inv_c0 : Inv c0 := by
   refine ⟨init_owned_wf _ _ _ _ _ _ (managed_wf_preallocated _) (managed_wf_preallocated _)
     hC_hP_disj, rfl, rfl, denote pc, denote pp, some 1, rfl, .inr ⟨rfl, ⟨0, ?_⟩, .PW, 0, ?_⟩⟩
-  · exact cloop_unfold 1 1 1
-  · exact cloop_unfold 2 8 0
+  · exact ⟨_, .nil _, cloop_unfold 1 1 1⟩
+  · exact ⟨_, .nil _, cloop_unfold 2 8 0⟩
 
 /-- Every action preserves `Inv`; a focused action lowers the rank. -/
 theorem Inv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
@@ -484,10 +489,10 @@ theorem run_step (n : Nat) :
   dsimp only at Hc Hp Hpool ⊢
   unfold owned_step
   rw [Hpool]
-  have HWc : thC .PW (denote pc) := ⟨0, cloop_unfold 1 1 1⟩
-  have HWp : thP .PW (denote pp) := ⟨0, cloop_unfold 2 8 0⟩
-  have HGc : thC .PW GLc := ⟨1, congrArg CTree.guard (cloop_unfold 1 1 1)⟩
-  have HGp : thP .PW GLp := ⟨1, congrArg CTree.guard (cloop_unfold 2 8 0)⟩
+  have HWc : thC .PW (denote pc) := ⟨0, _, .nil _, cloop_unfold 1 1 1⟩
+  have HWp : thP .PW (denote pp) := ⟨0, _, .nil _, cloop_unfold 2 8 0⟩
+  have HGc : thC .PW GLc := ⟨1, _, .cons rfl (.nil _), cloop_unfold 1 1 1⟩
+  have HGp : thP .PW GLp := ⟨1, _, .cons rfl (.nil _), cloop_unfold 2 8 0⟩
   cases p
   · exact phase_step_intro c 1 #v[denote pc, denote pp] #v[.child, .parent] 1 2 8 0 .PW HWp Hp
   · exact phase_step_intro c 1 #v[denote pc, tE 2 8 0] #v[.child, .parent] 1 2 8 0 .PE
@@ -529,7 +534,7 @@ theorem fair_exec_recurrent (i : Side) :
     cases i <;> cases (run n).1 <;>
       first
         | exact ⟨0, rfl⟩ | exact ⟨1, rfl⟩ | exact ⟨2, rfl⟩
-        | exact ⟨3, rfl⟩ | exact ⟨4, rfl⟩ | exact ⟨5, rfl⟩
+        | exact ⟨3, rfl⟩ | exact ⟨4, rfl⟩
   obtain ⟨k, Hk⟩ := H
   exact ⟨n + k, Nat.le_add_right _ _, (congrArg pos_owner (run_pos_add n k)).trans Hk⟩
 
@@ -563,9 +568,9 @@ def tM : Thread sE Bn :=
 def tWc : Thread sE Bn :=
   .vis (E := CEff) (.inr (.inr (.inl (.write 1 1)))) fun _ => pure ⟨⟩
 
-theorem bparent_unfold : denote bparent = tM := by
-  simp only [denote, bparent, source_raw_until, source_raw_bind, source_raw_emit_head,
-    source_raw_ret]
+theorem bparent_unfold : (denote bparent).observe = tM.observe := by
+  show (denote_flow (.untilNone _) >>= _).observe = _
+  rw [source_raw_until, source_raw_bind, source_raw_emit_head]
   rfl
 
 theorem bchild_unfold : denote bchild = tWc := by
@@ -575,13 +580,13 @@ theorem bchild_unfold : denote bchild = tWc := by
 def BInv (d : OwnedCfg) : Prop :=
   owned_wf d ∧ cell0 d ∧
   ∃ tp, d.pool = mk_pool 2 #v[denote bchild, tp] #v[.child, .parent] (some 1) ∧
-    ∃ m, tp = guards m tM
+    ∃ m, HeadAfter m tp tM.observe
 
 theorem bC_hP_disj : bC # hP := ⟨hsingle_disj _ _ _ _ (by decide), hdisj_hemp _⟩
 
 theorem BInv_b0 : BInv b0 :=
   ⟨init_owned_wf _ _ _ _ _ _ (managed_wf_preallocated _) (managed_wf_preallocated _) bC_hP_disj,
-    rfl, denote bparent, rfl, 0, bparent_unfold⟩
+    rfl, denote bparent, rfl, 0, _, .nil _, bparent_unfold⟩
 
 /-- Only the parent ever acts: one emission, after its guards. -/
 theorem BInv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
@@ -594,7 +599,8 @@ theorem BInv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
     (focus_step_head_prim d 1 #v[denote bchild, tp] #v[.child, .parent] 1 _ _ m _ _ Hm).1 Hs
   simp only [prim_step, emit_prim, Option.some.injEq, Prod.mk.injEq] at Hprim
   obtain ⟨rfl, -, rfl⟩ := Hprim
-  exact ⟨Hwf', Hc, k y, rfl, 1, (Hk _).trans (congrArg CTree.guard bparent_unfold)⟩
+  refine ⟨Hwf', Hc, k y, rfl, 1, _, .cons ?_ (.nil _), bparent_unfold⟩
+  rw [Hk]; rfl
 
 theorem BInv_can (d : OwnedCfg) : BInv d → ∃ d', owned_next d d' ∧ BInv d' := by
   intro HI
@@ -635,13 +641,13 @@ def s1 : OwnedCfg := init_local .child bchild bC ctx0 0 true
 theorem s1_step (a : OwnedAction) (d : OwnedCfg) : owned_step s1 a d → ¬ cell0 d := by
   intro Hs
   obtain ⟨k, kind, y, c1, -, Hprim, rfl, rfl⟩ :=
-    (focus_step_head_prim s1 0 #v[denote bchild] #v[.child] 0 _ _ 0 _ _ bchild_unfold).1 Hs
+    (focus_step_head_prim s1 0 #v[denote bchild] #v[.child] 0 _ _ 0 _ _ (head_of_eq bchild_unfold)).1 Hs
   simp only [prim_step, heap_prim] at Hprim
   obtain ⟨rfl, rfl, rfl⟩ := Hprim
   simp [cell0, set_pool, set_heap, side_upd, upd]
 
 theorem s1_can : ∃ d, owned_next s1 d :=
-  ⟨_, _, (focus_step_head_prim s1 0 #v[denote bchild] #v[.child] 0 _ _ 0 _ _ bchild_unfold).2
+  ⟨_, _, (focus_step_head_prim s1 0 #v[denote bchild] #v[.child] 0 _ _ 0 _ _ (head_of_eq bchild_unfold)).2
     ⟨fun _ => pure ⟨⟩, .write, ⟨⟩, _, fun _ => rfl, rfl, rfl, rfl⟩⟩
 
 theorem boundary_local_no_hag : ¬ hAG owned_next cell0 s1 := by
@@ -675,8 +681,10 @@ theorem boundary_no_release (I : hprop) (rankC rankP : OwnedCfg → Nat) :
 
 def spin : CProg Unit := .untilNone (.ret (some ()))
 
-theorem spin_unfold : denote spin = .guard (denote spin) := by
-  conv => lhs; simp only [denote, spin, source_raw_until, source_raw_ret]
+theorem spin_unfold : denote spin ≅ .guard (denote spin) := by
+  apply equ_of_observe_eq
+  show (denote_flow (.untilNone _) >>= _).observe = _
+  rw [source_raw_until, source_raw_ret]
   rfl
 
 theorem spin_no_action (a : OwnedAction) (d : OwnedCfg) :

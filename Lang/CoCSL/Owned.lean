@@ -110,30 +110,33 @@ def addr_ok (r : ManagedHeap) : {A : Type} → CProg A → Prop
   | _, .while _ body => addr_ok r body
   | _, _ => True
 
-private theorem framable_guards {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop) (n : Nat)
-    (t : CTree E B A) : Framable okE (guards n t) → Framable okE t := by
-  induction n with
-  | zero => exact id
-  | succ n ih =>
-    intro H
-    rw [guards_succ, framable_unfold, unfold_guard] at H
+private theorem framable_guards {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop)
+    {n : Nat} {t z : CTree.{u,0} E B A} (p : GuardPath n t z) :
+    Framable okE t → Framable okE z := by
+  intro H
+  induction p with
+  | nil => exact H
+  | cons hg _ ih =>
+    rw [framable_unfold, hg] at H
     cases H with | guard _ H => exact ih H
 
 private theorem headed_framable (r : ManagedHeap) (t u : Thread sE Bn) :
     Framable (okE_thread (prim_addr_ok r)) t → headed t u →
-      Framable (okE_thread (prim_addr_ok r)) u :=
-  fun Ht ⟨n, Hn⟩ => framable_guards _ n u (Hn ▸ Ht)
+      Framable (okE_thread (prim_addr_ok r)) u := by
+  rintro Ht ⟨_, _, p, hz⟩
+  rw [framable_unfold, ← hz]
+  exact (framable_unfold _ _).1 (framable_guards _ p Ht)
 
 private theorem framable_vis_inv {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop) (e : E.I)
-    (k : E.O e → CTree E B A) : Framable okE (.vis e k) → okE e ∧ ∀ x, Framable okE (k x) := by
+    (k : E.O e → CTree.{u,0} E B A) : Framable okE (.vis e k) → okE e ∧ ∀ x, Framable okE (k x) := by
   intro H
-  rw [framable_unfold, unfold_vis] at H
+  rw [framable_unfold, observe_vis] at H
   cases H with | vis _ _ he hk => exact ⟨he, hk⟩
 
 private theorem framable_step_inv {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop)
-    (t : CTree E B A) : Framable okE (.step t) → Framable okE t := by
+    (t : CTree.{u,0} E B A) : Framable okE (.step t) → Framable okE t := by
   intro H
-  rw [framable_unfold, unfold_step] at H
+  rw [framable_unfold, observe_step] at H
   cases H with | step _ H => exact H
 
 private theorem exp_framable (r : ManagedHeap) (e : CExp) :
@@ -334,9 +337,5 @@ theorem owned_fork_runner (child : CProg Unit) (k : Unit → CProg Unit) (h h' :
     owned_interp (init_owned child (k ()) h h' ctx base) ~
       run_nd (.bind (.fork child) k) (h ⊎ h', (ctx, base)) :=
   sbisim_symm (run_nd_fork_bind child k _)
-
--- Not ported: `framable_equ` (Rocq `≅` is Lean `=`; rewriting suffices), Ltac `fr_trig` (the
--- lemmas `fr_trig`/`fr_heap` of `Lang/CoCSL/Frame.lean`), `okR` (inlined as `prim_addr_ok r`).
--- `confined_pool_ok` and the Rocq `Local Lemma`s are `private`.
 
 end CoCSL
