@@ -1,16 +1,14 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import CTree.Eq.CSSim
+public import CTree.Eq.Trans
+public import Coinductive.Tower
 
 /-!
 # Strong bisimulation
 
 `sb L` is the strong bisimulation functor: a simulation game played in both directions, labels
-related by `L`. `sbisim L` is its greatest fixpoint (← `Eq/SBisim.v`). `CTree` is extensional, so
-the Rocq up-to-`equ` closures and `Proper` instances are omitted, and the `Proper (equ eq ==> …) R`
-hypotheses of the `step_sb_*_gen` rules are dropped (which makes the `Chain`-specialised variants
-`step_sb_*` redundant except for `step_sb_ret`).
+related by `L`. `sbisim L` is its greatest fixed point (← `Eq/SBisim.v`).
 
 Rocq `step` on a goal `sbisim L t u` is `sbisim_unfold.2`; on a hypothesis it is
 `sbisim_unfold.1`. Coinduction is the `coinduction R hR CIH` tactic; `step` unfolds `R t u`.
@@ -23,13 +21,20 @@ open Coinduction
 
 variable {E F C D : Effect.{u}} {X Y X' Y' : Type u}
 
+/-- The forward half of the bisimulation game. -/
+def ss (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+  toFun R t u := ∀ l t', trans l t t' → ∃ l' u', trans l' u u' ∧ R t' u' ∧ L l l'
+  monotone' _ _ h _ _ H l t' ht :=
+    let ⟨l', u', h₁, h₂, h₃⟩ := H l t' ht
+    ⟨l', u', h₁, h _ _ h₂, h₃⟩
+
 /-- The strong bisimulation functor. -/
-def sb (L : Label E → Label F → Prop) : Mon (Rel (CTree E C X) (CTree F D Y)) where
-  body R t u := ss L R t u ∧ ss (flip L) (flip R) u t
-  mono h t u H := ⟨(ss L).mono h t u H.1, (ss (flip L)).mono (fun a b => h b a) u t H.2⟩
+def sb (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+  toFun R t u := ss L R t u ∧ ss (flip L) (flip R) u t
+  monotone' _ _ h t u H := ⟨(ss L).mono h t u H.1, (ss (flip L)).mono (fun a b => h b a) u t H.2⟩
 
 /-- Strong bisimulation. -/
-def sbisim (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) := gfp (sb L)
+def sbisim (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) := OrderHom.gfp (sb L)
 
 /-- Strong bisimulation with equal labels. -/
 scoped infix:50 " ~ " => sbisim Eq
@@ -43,7 +48,7 @@ theorem sbisim_unfold : sbisim L t u ↔ sb L (sbisim L) t u :=
 
 /-- Stuck trees are bisimilar. -/
 theorem isStuck_sb (ht : isStuck t) (hu : isStuck u) : sb L R t u :=
-  ⟨isStuck_ss ht, isStuck_ss hu⟩
+  ⟨fun l v h => (ht l v h).elim, fun l v h => (hu l v h).elim⟩
 
 /-- Up-to-`~` on both sides is valid for chain elements of `sb L`. -/
 theorem sbisim_clos_sb (hR : Chain (sb L) R) :
@@ -51,7 +56,7 @@ theorem sbisim_clos_sb (hR : Chain (sb L) R) :
   refine tower (P := fun R : Rel (CTree E C X) (CTree F D Y) =>
     ∀ t t' u' u, t ~ t' → R t' u' → u' ~ u → R t u) ?_ ?_ R hR
   · intro T hT t t' u' u h₁ h₂ h₃
-    exact Rel.inf_apply.2 fun R hR => hT R hR t t' u' u h₁ (Rel.inf_apply.1 h₂ R hR) h₃
+    exact Rel.sInf_apply.2 fun R hR => hT R hR t t' u' u h₁ (Rel.sInf_apply.1 h₂ R hR) h₃
   · intro R _ ih t t' u' u h₁ h₂ h₃
     refine ⟨fun l t₁ ht₁ => ?_, fun l u₁ hu₁ => ?_⟩
     · obtain ⟨_, t₁', ht₁', hs₁, rfl⟩ := (sbisim_unfold.1 h₁).1 l t₁ ht₁
@@ -62,13 +67,6 @@ theorem sbisim_clos_sb (hR : Chain (sb L) R) :
       obtain ⟨l', t₁', ht₁', hR', hl⟩ := h₂.2 l₁ u₁' hu₁'
       obtain ⟨l₂, t₁, ht₁, hs₁, e₂⟩ := (sbisim_unfold.1 h₁).2 l' t₁' ht₁'
       exact ⟨l₂, t₁, ht₁, ih _ _ _ _ hs₁ hR' hs₂, e₂ ▸ e₁ ▸ hl⟩
-
-theorem sbisim_cssim_subrelation_gen : sbisim L t u → cssim L t u :=
-  gfp_mono (b := sb L) (c := css L) (fun _ _ _ h => ⟨h.1, fun l u' hu =>
-    let ⟨l', t', h', _⟩ := h.2 l u' hu; ⟨l', t', h'⟩⟩) t u
-
-theorem sbisim_ssim_subrelation_gen : sbisim L t u → ssim L t u :=
-  gfp_mono (b := sb L) (c := ss L) (fun _ _ _ h => h.1) t u
 
 /-- `sb` from two simulations. -/
 theorem ss_sb (h₁ : ss L R t u) (h₂ : ss (flip L) (flip R) u t) : sb L R t u := ⟨h₁, h₂⟩
@@ -85,11 +83,10 @@ theorem ss_flip (hL : ∀ l l', L l l' → L l' l) {S : Rel (CTree E C X) (CTree
 
 /-- For symmetric `L`, `sb L` is the symmetrisation of `ss L` (Rocq `sbisim_sym`). -/
 theorem sb_symmetrical (hL : ∀ l l', L l l' → L l' l) :
-    Symmetrical (converse _) (sb L : Mon (Rel (CTree E C X) (CTree E C X))) (ss L) where
+    Symmetrical (converse (CTree E C X)) (sb L) (ss L) where
   invol _ := rfl
   eq S := funext fun t => funext fun u => propext <| by
-    show sb L S t u ↔ cap (ss L S) (converse _ (ss L (converse _ S))) t u
-    rw [Rel.cap_apply]
+    change ss L S t u ∧ ss (flip L) (flip S) u t ↔ ss L S t u ∧ ss L (flip S) u t
     exact ⟨fun h => ⟨h.1, ss_flip hL h.2⟩,
       fun h => ⟨h.1, ss_flip (L := flip L) (fun _ _ h => hL _ _ h) (h.2 : ss L (flip S) u t)⟩⟩
 
@@ -137,91 +134,99 @@ theorem isStuck_sbisim {t u : CTree E C X} (h : sbisim L t u) (hu : isStuck u) :
 
 end Homogeneous
 
-/-! ## Up-to `bind` -/
+section Equ
+variable {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
+  {t t' : CTree E C X} {u u' : CTree F D Y}
 
-theorem updateValRel_flip {L : Label E → Label F → Prop} {R0 : X → Y → Prop} {l : Label F}
-    {l' : Label E} : UpdateValRel (flip L) (flip R0) l l' ↔ UpdateValRel L R0 l' l := by
-  constructor <;> rintro (⟨_, _, h⟩ | ⟨_, _, h₁, h₂, h₃⟩)
-  · exact .val _ _ h
-  · exact .nonval _ _ h₂ h₁ h₃
-  · exact .val _ _ h
-  · exact .nonval _ _ h₂ h₁ h₃
+private def equClosL : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+  toFun S a b := ∃ m, a ≅ m ∧ S m b
+  monotone' _ _ h _ _ := fun ⟨m, he, hs⟩ => ⟨m, he, h _ _ hs⟩
 
-section Bind
-variable {L : Label E → Label F → Prop} {R0 : X → Y → Prop}
+theorem sb_chain_equ_l (hR : Chain (sb L) R) (he : t ≅ t') (hr : R t' u) : R t u := by
+  refine compat_chain equClosL ?_ R hR t u ⟨t', he, hr⟩
+  rintro S a b ⟨m, ham, H⟩
+  constructor
+  · intro l a' ha
+    obtain ⟨m', hm, he'⟩ := trans_equ_l ham ha
+    obtain ⟨l', b', hb, hs, hl⟩ := H.1 _ _ hm
+    exact ⟨l', b', hb, ⟨m', he', hs⟩, hl⟩
+  · intro l b' hb
+    obtain ⟨l', m', hm, hs, hl⟩ := H.2 _ _ hb
+    obtain ⟨a', ha, he'⟩ := trans_equ_r ham hm
+    exact ⟨l', a', ha, ⟨m', he', hs⟩, hl⟩
 
-/-- One step of the `bind` game: the prefixes play one step of `ss RR S`. -/
-theorem ss_bind_step {RR : Label E → Label F → Prop} (hRR : isUpdateValRel L R0 RR)
-    {S : Rel (CTree E C X) (CTree F D Y)} {R : Rel (CTree E C X') (CTree F D Y')}
-    {t : CTree E C X} {t' : CTree F D Y} {k : X → CTree E C X'} {k' : Y → CTree F D Y'}
-    (htt' : ss RR S t t') (hcont : ∀ t₁ t₁', S t₁ t₁' → R (t₁ >>= k) (t₁' >>= k'))
-    (hk : ∀ x x', R0 x x' → ss L R (k x) (k' x')) : ss L R (t >>= k) (t' >>= k') := by
-  intro l u hu
-  rcases trans_bind_inv hu with ⟨hl, t₁, ht₁, rfl⟩ | ⟨x, hx, hk'⟩
-  · obtain ⟨l', t₁', ht₁', hss, hll'⟩ := htt' l t₁ ht₁
-    obtain ⟨hl', hL⟩ :=
-      ((hRR l l' (wfVal_trans ht₁) (wfVal_trans ht₁')).2 hll').nonval_l hl
-    exact ⟨l', t₁' >>= k', trans_bind_l hl' ht₁', hcont _ _ hss, hL⟩
-  · obtain ⟨l', u', hu', -, hll'⟩ := htt' _ _ hx
-    obtain ⟨v₂, rfl, hv⟩ := ((hRR _ _ (wfVal_trans hx) (wfVal_trans hu')).2 hll').val_l
-    cases trans_val_inv hu'
-    obtain ⟨l'', u'', hu'', hss', hll''⟩ := hk x v₂ hv l u hk'
-    exact ⟨l'', u'', trans_bind_r hu' hu'', hss', hll''⟩
+private def equClosR : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+  toFun S a b := ∃ m, b ≅ m ∧ S a m
+  monotone' _ _ h _ _ := fun ⟨m, he, hs⟩ => ⟨m, he, h _ _ hs⟩
 
-/-- Chain elements of `sb L` are closed under `bind` (Rocq `bind_chain_gen`). -/
-theorem sb_chain_bind_gen {RR : Label E → Label F → Prop} (hRR : isUpdateValRel L R0 RR)
-    {R : Rel (CTree E C X') (CTree F D Y')} (hR : Chain (sb L) R) :
-    ∀ (t : CTree E C X) (t' : CTree F D Y) (k : X → CTree E C X') (k' : Y → CTree F D Y'),
-      sbisim RR t t' → (∀ x x', R0 x x' → R (k x) (k' x')) → R (t >>= k) (t' >>= k') := by
-  have hRR' : isUpdateValRel (flip L) (flip R0) (flip RR) := fun l l' h₁ h₂ =>
-    updateValRel_flip.trans (hRR l' l h₂ h₁)
-  refine tower (P := fun R : Rel (CTree E C X') (CTree F D Y') => ∀ t t' k k', sbisim RR t t' →
-    (∀ x x', R0 x x' → R (k x) (k' x')) → R (t >>= k) (t' >>= k')) ?_ ?_ R hR
-  · intro T hT t t' k k' htt' hkk'
-    exact Rel.inf_apply.2 fun R hR =>
-      hT R hR t t' k k' htt' fun x x' hx => Rel.inf_apply.1 (hkk' x x' hx) R hR
-  · intro R hR ih t t' k k' htt' hkk'
-    have hk : ∀ x x', R0 x x' → R (k x) (k' x') := fun x x' h => b_chain hR _ _ (hkk' x x' h)
-    obtain ⟨h₁, h₂⟩ := sbisim_unfold.1 htt'
-    exact ⟨ss_bind_step hRR h₁ (fun a b h => ih a b k k' h hk) fun x x' h => (hkk' x x' h).1,
-      ss_bind_step hRR' h₂ (fun a b h => ih b a k k' h hk) fun x' x h => (hkk' x x' h).2⟩
+theorem sb_chain_equ_r (hR : Chain (sb L) R) (he : u ≅ u') (hr : R t u') : R t u := by
+  refine compat_chain equClosR ?_ R hR t u ⟨u', he, hr⟩
+  rintro S a b ⟨m, hbm, H⟩
+  constructor
+  · intro l a' ha
+    obtain ⟨l', m', hm, hs, hl⟩ := H.1 _ _ ha
+    obtain ⟨b', hb, he'⟩ := trans_equ_r hbm hm
+    exact ⟨l', b', hb, ⟨m', he', hs⟩, hl⟩
+  · intro l b' hb
+    obtain ⟨m', hm, he'⟩ := trans_equ_l hbm hb
+    obtain ⟨l', a', ha, hs, hl⟩ := H.2 _ _ hm
+    exact ⟨l', a', ha, ⟨m', he', hs⟩, hl⟩
 
-theorem sbisim_clo_bind_gen {L0 : Label E → Label F → Prop} (hL0 : isUpdateValRel L R0 L0)
-    {t₁ : CTree E C X} {t₂ : CTree F D Y} {k₁ : X → CTree E C X'} {k₂ : Y → CTree F D Y'}
-    (h₁ : sbisim L0 t₁ t₂) (h₂ : ∀ x y, R0 x y → sbisim L (k₁ x) (k₂ y)) :
-    sbisim L (t₁ >>= k₁) (t₂ >>= k₂) :=
-  sb_chain_bind_gen hL0 (gfp_chain _) _ _ _ _ h₁ h₂
+theorem sbisim_equ_l (he : t ≅ t') (h : sbisim L t' u) : sbisim L t u :=
+  sb_chain_equ_l (gfp_chain _) he h
+theorem sbisim_equ_r (he : u ≅ u') (h : sbisim L t u') : sbisim L t u :=
+  sb_chain_equ_r (gfp_chain _) he h
 
-theorem sbisim_clo_bind {t₁ : CTree E C X} {t₂ : CTree F D Y} {k₁ : X → CTree E C X'}
-    {k₂ : Y → CTree F D Y'} (h₁ : sbisim (UpdateValRel L R0) t₁ t₂)
-    (h₂ : ∀ x y, R0 x y → sbisim L (k₁ x) (k₂ y)) : sbisim L (t₁ >>= k₁) (t₂ >>= k₂) :=
-  sbisim_clo_bind_gen updateValRel_correct h₁ h₂
+theorem equ_sbisim (he : t ≅ t') : t ~ t' := sbisim_equ_l he (sbisim_refl t')
 
-theorem sb_chain_bind {R : Rel (CTree E C X') (CTree F D Y')} (hR : Chain (sb L) R)
-    {t : CTree E C X} {t' : CTree F D Y} {k : X → CTree E C X'} {k' : Y → CTree F D Y'}
-    (h₁ : sbisim (UpdateValRel L R0) t t') (h₂ : ∀ x x', R0 x x' → R (k x) (k' x')) :
-    R (t >>= k) (t' >>= k') :=
-  sb_chain_bind_gen updateValRel_correct hR _ _ _ _ h₁ h₂
+end Equ
 
-end Bind
+/-- One step of the `bind` game with equal labels. -/
+theorem ss_bind_step {S : Rel (CTree E C X) (CTree E D X)}
+    {R : Rel (CTree E C X') (CTree E D Y')} {t : CTree E C X} {u : CTree E D X}
+    {k : X → CTree E C X'} {k' : X → CTree E D Y'} (htu : ss Eq S t u)
+    (hcont : ∀ a b, S a b → R (a >>= k) (b >>= k'))
+    (hk : ∀ x, ss Eq R (k x) (k' x)) : ss Eq R (t >>= k) (u >>= k') := by
+  intro l v hv
+  rcases trans_bind_inv hv with ⟨hl, a, ha, rfl⟩ | ⟨x, hx, hv⟩
+  · obtain ⟨_, b, hb, hab, rfl⟩ := htu l a ha
+    exact ⟨l, b >>= k', trans_bind_l hl hb, hcont a b hab, rfl⟩
+  · obtain ⟨_, b, hb, _, rfl⟩ := htu _ _ hx
+    cases trans_val_inv hb
+    obtain ⟨_, w, hw, hvw, rfl⟩ := hk x l v hv
+    exact ⟨l, w, trans_bind_r hb hw, hvw, rfl⟩
+
+/-- Chain elements are closed under binding bisimilar prefixes to related continuations. -/
+theorem sb_chain_bind_eq {R : Rel (CTree E C Y) (CTree E D Y)} (hR : Chain (sb Eq) R)
+    {t₁ : CTree E C X} {t₂ : CTree E D X} {k₁ : X → CTree E C Y} {k₂ : X → CTree E D Y}
+    (h : t₁ ~ t₂) (hk : ∀ x, R (k₁ x) (k₂ x)) : R (t₁ >>= k₁) (t₂ >>= k₂) := by
+  refine tower (P := fun R : Rel (CTree E C Y) (CTree E D Y) =>
+    ∀ (t : CTree E C X) (u : CTree E D X) (k : X → CTree E C Y) (k' : X → CTree E D Y),
+      t ~ u → (∀ x, R (k x) (k' x)) → R (t >>= k) (u >>= k')) ?_ ?_ R hR t₁ t₂ k₁ k₂ h hk
+  · intro T hT t u k k' h hk
+    exact Rel.sInf_apply.2 fun S hS =>
+      hT S hS t u k k' h fun x => Rel.sInf_apply.1 (hk x) S hS
+  · intro S hS ih t u k k' h hk
+    have hcont a b (hab : a ~ b) := ih a b k k' hab fun x => b_chain hS _ _ (hk x)
+    obtain ⟨hf, hr⟩ := sbisim_unfold.1 h
+    have he : flip (@Eq (Label E)) = Eq := Std.Symm.flip_eq
+    refine ⟨ss_bind_step hf hcont (fun x => (hk x).1), ?_⟩
+    rw [he] at hr ⊢
+    exact ss_bind_step hr (fun a b hab => hcont b a hab) fun x => by
+      simpa only [he] using (hk x).2
 
 theorem sb_clo_bind_eq {R : Rel (CTree E C Y) (CTree E C Y)} (hR : Chain (sb Eq) R)
     {t₁ t₂ : CTree E C X} {k₁ k₂ : X → CTree E C Y} (h₁ : t₁ ~ t₂) (h₂ : ∀ x, R (k₁ x) (k₂ x)) :
     R (t₁ >>= k₁) (t₂ >>= k₂) :=
-  sb_chain_bind_gen (R0 := Eq) updateValRel_eq hR _ _ _ _ h₁ (by rintro x _ rfl; exact h₂ x)
+  sb_chain_bind_eq hR h₁ h₂
 
 theorem sbisim_clo_bind_eq {t₁ : CTree E C X} {t₂ : CTree E D X} {k₁ : X → CTree E C X'}
     {k₂ : X → CTree E D X'} (h₁ : t₁ ~ t₂) (h₂ : ∀ x, k₁ x ~ k₂ x) : t₁ >>= k₁ ~ t₂ >>= k₂ :=
-  sbisim_clo_bind_gen (R0 := Eq) updateValRel_eq h₁ (by rintro x _ rfl; exact h₂ x)
+  sb_chain_bind_eq (R := sbisim Eq) (gfp_chain _) h₁ h₂
 
 theorem sbisim_bind_eq (t : CTree E C X) {k₁ k₂ : X → CTree E C X'} (h : ∀ x, k₁ x ~ k₂ x) :
     t >>= k₁ ~ t >>= k₂ :=
   sbisim_clo_bind_eq (sbisim_refl t) h
-
-theorem sb_chain_bind_eq {R : Rel (CTree E C Y) (CTree E C Y)} (hR : Chain (sb Eq) R)
-    (t : CTree E C X) {k₁ k₂ : X → CTree E C Y} (h : ∀ x, R (k₁ x) (k₂ x)) :
-    R (t >>= k₁) (t >>= k₂) :=
-  sb_clo_bind_eq hR (sbisim_refl t) h
 
 theorem vis_chain_gen {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
     (hR : Chain (sb L) R) (e : E.I) (e' : F.I) (k : E.O e → CTree E C X)
@@ -451,10 +456,15 @@ theorem sb_brS_id (c : C.I) (k k' : C.O c → CTree E C X) (h : ∀ x, k x ~ k' 
     CTree.brS c k ~ .brS c k' :=
   sbisim_brS_id c k k' rfl h
 
-theorem sb_unfold_forever (k : X → CTree E C X) (i : X) :
-    CTree.forever k i ~ k i >>= CTree.forever k := by
-  rw [unfold_forever]
-  exact sbisim_bind_eq _ fun x => sb_guard _
+theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
+    CTree.forever k i ~ k i >>= fun j => .guard (.forever k j) :=
+  equ_sbisim (forever_unfold k i)
+
+theorem sbisim_iter_unfold {I : Type u} {i : I} {s : I → CTree E C (I ⊕ X)} :
+    CTree.iter i s ~ s i >>= CTree.iterK s := equ_sbisim iter_unfold
+
+theorem sbisim_spin_unfold : (CTree.spin : CTree E C X) ~ (CTree.guard .spin : CTree E C X) :=
+  equ_sbisim spin_unfold
 
 end SbProofSystem
 
@@ -464,9 +474,11 @@ section WithParams
 
 theorem sbisim_spinS_gen_nonempty (c c' : C.I) (x : C.O c) (y : C.O c') :
     (CTree.spinS_gen c : CTree E C X) ~ (.spinS_gen c' : CTree E C X) := by
-  coinduction _ _ CIH
-  rw [unfold_spinS_gen c, unfold_spinS_gen c']
-  exact step_sb_brS_gen c c' _ _ rfl (fun _ => ⟨y, CIH⟩) fun _ => ⟨x, CIH⟩
+  coinduction R hR ih
+  apply sb_chain_equ_l (Chain.step hR) (spinS_gen_unfold c)
+  apply sb_chain_equ_r (Chain.step hR) (spinS_gen_unfold c')
+  have hg := sbisim_clos_sb hR _ _ _ _ (sb_guard _) ih (sbisim_symm (sb_guard _))
+  exact step_sb_brS_gen c c' _ _ rfl (fun _ => ⟨y, hg⟩) fun _ => ⟨x, hg⟩
 
 theorem spin_gen_bisim (c c' : C.I) :
     (CTree.spin_gen c : CTree E C X) ~ (.spin_gen c' : CTree E C X) :=
@@ -487,7 +499,7 @@ theorem trans_br2_iff : trans l (CTree.br2 t u) t' ↔ trans l t t' ∨ trans l 
 theorem trans_brS2_iff : trans l (CTree.brS2 t u) t' ↔ l = .tau ∧ (t' = t ∨ t' = u) :=
   ⟨trans_brS2_inv, by rintro ⟨rfl, rfl | rfl⟩; exact trans_brS2_l; exact trans_brS2_r⟩
 
-/-! `br2` is associative, commutative, idempotent, merges into `br3`, and admits stuck units. -/
+/-! `br2` is associative, commutative, idempotent, merges into ternary choice, and admits stuck units. -/
 
 theorem br2_assoc (t u v : CTree E C X) : CTree.br2 (.br2 t u) v ~ .br2 t (.br2 u v) :=
   sbisim_of_trans_iff fun _ _ => by simp only [trans_br2_iff, or_assoc]
@@ -499,10 +511,20 @@ theorem br2_idem (t : CTree E C X) : CTree.br2 t t ~ t :=
   sbisim_of_trans_iff fun _ _ => by simp only [trans_br2_iff, or_self]
 
 theorem br2_merge [B3 -< C] [LawfulSubeffect B3 C] (t u v : CTree E C X) :
-    CTree.br2 (.br2 t u) v ~ .br3 t u v :=
+    CTree.br2 (.br2 t u) v ~ .br' (B₁ := B3) ⟨⟩ (fun n : ULift (Fin 3) =>
+      match n.down.val with | 0 => t | 1 => u | _ => v) :=
   sbisim_of_trans_iff fun _ _ => by
     simp only [trans_br2_iff, or_assoc]
-    exact ⟨fun h => h.elim trans_br3_1 (·.elim trans_br3_2 trans_br3_3), trans_br3_inv⟩
+    constructor
+    · rintro (h | h | h)
+      · exact trans_br' (B₁ := B3) (.up 0) h
+      · exact trans_br' (B₁ := B3) (.up 1) h
+      · exact trans_br' (B₁ := B3) (.up 2) h
+    · intro h
+      obtain ⟨⟨⟨_ | _ | _, _⟩⟩, h⟩ := trans_br'_inv h
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr h)
 
 theorem br2_isStuck (h : isStuck u) (v : CTree E C X) : CTree.br2 u v ~ v :=
   sbisim_of_trans_iff fun _ _ => by
@@ -562,7 +584,7 @@ theorem sbisim_brS_inv {c₁ c₂ : C.I} {k₁ : C.O c₁ → CTree E C X} {k₂
 /-- Head constructors that can never be bisimilar. `vis e k ~ stuck` holds when `e` has no
 answers, so that case requires an inhabitant. -/
 def areBisimIncompat (t u : CTree E C X) : Prop :=
-  match t.unfold, u.unfold with
+  match t.observe, u.observe with
   | .br .., _ | _, .br .. | .guard _, _ | _, .guard _ => False
   | .ret _, .ret _ | .vis .., .vis .. | .step _, .step _ | .stuck, .stuck => False
   | .vis e _, .stuck | .stuck, .vis e _ => Nonempty (E.O e)
@@ -576,22 +598,22 @@ theorem sbisim_trans_r {l : Label E} {t u u' : CTree E C X} (h : t ~ u) (hu : tr
     ∃ t', trans l t t' :=
   let ⟨_, t', ht, _, hl⟩ := (sbisim_unfold.1 h).2 l u' hu; ⟨t', hl ▸ ht⟩
 
-/-- `t` can emit a label of kind `l`, which `u` cannot. -/
-local macro "sb_inv " h:ident : tactic => `(tactic| first
-  | exact (trans_stuck_inv $h).elim
-  | (have := (trans_step_inv $h).2; cases this)
-  | (have := (trans_ret_inv $h).2; cases this)
-  | (obtain ⟨_, -, h''⟩ := trans_vis_inv $h; cases h''))
-
 theorem sbisim_absurd {t u : CTree E C X} (hi : areBisimIncompat t u) (h : t ~ u) : False := by
-  cases t <;> cases u <;> simp [areBisimIncompat] at hi
+  have hl : ∀ l t', Trans_ l t.observe t' → ∃ u', Trans_ l u.observe u' :=
+    fun _ _ ht => sbisim_trans_l h ht
+  have hr : ∀ l u', Trans_ l u.observe u' → ∃ t', Trans_ l t.observe t' :=
+    fun _ _ hu => sbisim_trans_r h hu
+  unfold areBisimIncompat at hi
+  generalize t.observe = a at hi hl hr
+  generalize u.observe = b at hi hl hr
+  cases a <;> cases b <;> simp only at hi
   all_goals first
-    | (obtain ⟨_, h'⟩ := sbisim_trans_l h (trans_ret _); sb_inv h'; done)
-    | (obtain ⟨_, h'⟩ := sbisim_trans_r h (trans_ret _); sb_inv h'; done)
-    | (obtain ⟨_, h'⟩ := sbisim_trans_l h (trans_step _); sb_inv h'; done)
-    | (obtain ⟨_, h'⟩ := sbisim_trans_r h (trans_step _); sb_inv h'; done)
-    | (obtain ⟨x⟩ := hi; obtain ⟨_, h'⟩ := sbisim_trans_l h (trans_vis x _); sb_inv h'; done)
-    | (obtain ⟨x⟩ := hi; obtain ⟨_, h'⟩ := sbisim_trans_r h (trans_vis x _); sb_inv h'; done)
+    | (obtain ⟨_, hm⟩ := hl _ _ .val; cases hm)
+    | (obtain ⟨_, hm⟩ := hr _ _ .val; cases hm)
+    | (obtain ⟨_, hm⟩ := hl _ _ .step; cases hm)
+    | (obtain ⟨_, hm⟩ := hr _ _ .step; cases hm)
+    | (obtain ⟨x⟩ := hi; obtain ⟨_, hm⟩ := hl _ _ (.obs x); cases hm)
+    | (obtain ⟨x⟩ := hi; obtain ⟨_, hm⟩ := hr _ _ (.obs x); cases hm)
 
 theorem sbisim_ret_vis_inv {r : X} {e : E.I} {k : E.O e → CTree E C X}
     (h : (pure r : CTree E C X) ~ .vis e k) : False :=
@@ -607,7 +629,8 @@ theorem sbisim_ret_BrS_inv {r : X} {c : C.I} {k : C.O c → CTree E C X}
 theorem sbisim_vis_BrS_inv {e : E.I} {k₁ : E.O e → CTree E C X} {c : C.I}
     {k₂ : C.O c → CTree E C X} (y : C.O c) (h : CTree.vis e k₁ ~ .brS c k₂) : False := by
   obtain ⟨_, h'⟩ := sbisim_trans_r h (trans_brS k₂ y)
-  sb_inv h'
+  obtain ⟨_, -, hl⟩ := trans_vis_inv h'
+  cases hl
 
 /-- Needs an answer to the event. -/
 theorem sbisim_vis_BrS_inv' {e : E.I} {k₁ : E.O e → CTree E C X} {c : C.I}
@@ -626,93 +649,5 @@ theorem sbisim_ret_Br_inv {r : X} {c : C.I} {k : C.O c → CTree E C X}
   · exact (sbisim_unfold.1 h).2 l u'' (trans_br x hu')
 
 end WithParams
-
-/-! ## Strong simulations -/
-
-section StrongSimulations
-
-theorem sbisim_clos_ss {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
-    (hR : Chain (ss L) R) :
-    ∀ (t t' : CTree E C X) (u' u : CTree F D Y), t ~ t' → R t' u' → u' ~ u → R t u := by
-  refine tower (P := fun R : Rel (CTree E C X) (CTree F D Y) =>
-    ∀ t t' u' u, t ~ t' → R t' u' → u' ~ u → R t u) ?_ ?_ R hR
-  · intro T hT t t' u' u h₁ h₂ h₃
-    exact Rel.inf_apply.2 fun R hR => hT R hR t t' u' u h₁ (Rel.inf_apply.1 h₂ R hR) h₃
-  · intro R _ ih t t' u' u h₁ h₂ h₃ l t₁ ht₁
-    obtain ⟨_, t₁', ht₁', hs₁, rfl⟩ := (sbisim_unfold.1 h₁).1 l t₁ ht₁
-    obtain ⟨l', u₁', hu₁', hR', hl⟩ := h₂ l t₁' ht₁'
-    obtain ⟨_, u₁, hu₁, hs₂, rfl⟩ := (sbisim_unfold.1 h₃).1 l' u₁' hu₁'
-    exact ⟨l', u₁, hu₁, ih _ _ _ _ hs₁ hR' hs₂, hl⟩
-
-/-- Rewriting `~` on both sides of `ssim L` (the Rocq `sbisim_eq_clos_ssim_*` instances). -/
-theorem sbisim_clos_ssim {L : Label E → Label F → Prop} {t t' : CTree E C X}
-    {u' u : CTree F D Y} (h₁ : t ~ t') (h₂ : ssim L t' u') (h₃ : u' ~ u) : ssim L t u :=
-  sbisim_clos_ss (gfp_chain _) t t' u' u h₁ h₂ h₃
-
-theorem split_sb_eq {RR : Rel (CTree E C X) (CTree E C X)} {t t' : CTree E C X}
-    (h₁ : ss Eq RR t t') (h₂ : ss Eq (flip RR) t' t) : sb Eq RR t t' :=
-  ⟨h₁, fun l u hu => let ⟨l', t'', a, b, c⟩ := h₂ l u hu; ⟨l', t'', a, b, c.symm⟩⟩
-
-theorem split_sbisim_eq {t u : CTree E C X} :
-    t ~ u ↔ ss Eq (sbisim Eq) t u ∧ ss Eq (sbisim Eq) u t :=
-  ⟨fun h => ⟨(sbisim_unfold.1 h).1, (sbisim_unfold.1 (sbisim_symm h)).1⟩, fun h =>
-    sbisim_unfold.2 (split_sb_eq h.1 fun l v hv =>
-      let ⟨l', t', a, b, c⟩ := h.2 l v hv; ⟨l', t', a, sbisim_symm b, c⟩)⟩
-
-/-- Two strong simulations do not make a bisimulation: `step (pure ⟨⟩)` and
-`brS2 (pure ⟨⟩) stuck` simulate each other but are not bisimilar. -/
-theorem ssim_sbisim_nequiv :
-    let t₁ : CTree E B2 PUnit := .step (pure ⟨⟩)
-    let t₂ : CTree E B2 PUnit := .brS2 (pure ⟨⟩) .stuck
-    ssim Eq t₁ t₂ ∧ ssim Eq t₂ t₁ ∧ ¬ sbisim Eq t₁ t₂ := by
-  refine ⟨ssim_unfold.2 fun _ _ ht => ?_, ssim_unfold.2 fun _ _ ht => ?_, fun h => ?_⟩
-  · obtain ⟨rfl, rfl⟩ := trans_step_inv ht
-    exact ⟨_, _, trans_brS2_l, ssim_refl (fun _ => rfl) _, rfl⟩
-  · obtain ⟨rfl, rfl | rfl⟩ := trans_brS2_inv ht
-    · exact ⟨_, _, trans_step _, ssim_refl (fun _ => rfl) _, rfl⟩
-    · exact ⟨_, _, trans_step _, stuck_ssim, rfl⟩
-  · obtain ⟨_, _, ht, hs, -⟩ := (sbisim_unfold.1 h).2 _ _ trans_brS2_r
-    obtain ⟨rfl, -⟩ := trans_step_inv ht
-    obtain ⟨_, _, hu, -⟩ := (sbisim_unfold.1 hs).1 _ _ (trans_ret _)
-    exact trans_stuck_inv hu
-
-end StrongSimulations
-
-/-! ## Complete strong simulations -/
-
-section CompleteStrongSimulations
-variable {L : Label E → Label F → Prop} {RR : Rel (CTree E C X) (CTree F D Y)}
-  {t : CTree E C X} {t' : CTree F D Y}
-
-/-- A bisimulation trivially gives a complete simulation. -/
-theorem sb_css (h : sb L RR t t') : css L RR t t' :=
-  ⟨h.1, fun l u hu => let ⟨l', t'', h', _⟩ := h.2 l u hu; ⟨l', t'', h'⟩⟩
-
-theorem sbisim_clos_css {R : Rel (CTree E C X) (CTree F D Y)} (hR : Chain (css L) R) :
-    ∀ (t t' : CTree E C X) (u' u : CTree F D Y), t ~ t' → R t' u' → u' ~ u → R t u := by
-  refine tower (P := fun R : Rel (CTree E C X) (CTree F D Y) =>
-    ∀ t t' u' u, t ~ t' → R t' u' → u' ~ u → R t u) ?_ ?_ R hR
-  · intro T hT t t' u' u h₁ h₂ h₃
-    exact Rel.inf_apply.2 fun R hR => hT R hR t t' u' u h₁ (Rel.inf_apply.1 h₂ R hR) h₃
-  · intro R _ ih t t' u' u h₁ h₂ h₃
-    refine ⟨fun l t₁ ht₁ => ?_, fun l u₁ hu₁ => ?_⟩
-    · obtain ⟨_, t₁', ht₁', hs₁, rfl⟩ := (sbisim_unfold.1 h₁).1 l t₁ ht₁
-      obtain ⟨l', u₁', hu₁', hR', hl⟩ := h₂.1 l t₁' ht₁'
-      obtain ⟨_, u₁, hu₁, hs₂, rfl⟩ := (sbisim_unfold.1 h₃).1 l' u₁' hu₁'
-      exact ⟨l', u₁, hu₁, ih _ _ _ _ hs₁ hR' hs₂, hl⟩
-    · obtain ⟨_, u₁', hu₁', -, -⟩ := (sbisim_unfold.1 h₃).2 l u₁ hu₁
-      obtain ⟨l', t₁', ht₁'⟩ := h₂.2 _ _ hu₁'
-      obtain ⟨l'', t₁, ht₁, -, -⟩ := (sbisim_unfold.1 h₁).2 l' t₁' ht₁'
-      exact ⟨l'', t₁, ht₁⟩
-
-/-- Rewriting `~` on both sides of `cssim L` (the Rocq `sbisim_*clos_cssim_*` instances). -/
-theorem sbisim_clos_cssim {t₀ : CTree E C X} {u₀ : CTree F D Y} (h₁ : t ~ t₀)
-    (h₂ : cssim L t₀ u₀) (h₃ : u₀ ~ t') : cssim L t t' :=
-  sbisim_clos_css (gfp_chain _) t t₀ u₀ t' h₁ h₂ h₃
-
-theorem css_sb (h₁ : css L RR t t') (h₂ : css (flip L) (flip RR) t' t) : sb L RR t t' :=
-  ⟨h₁.1, h₂.1⟩
-
-end CompleteStrongSimulations
 
 end CTree

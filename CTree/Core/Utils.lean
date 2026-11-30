@@ -15,19 +15,19 @@ namespace CTree
 open ITree (Effect)
 
 /-- Monads that can trigger the events of `E`. -/
-class MonadTrigger (E : Effect.{u}) (M : Type u → Type u) where
+class MonadTrigger (E : Effect.{u}) (M : Type u → Type v) where
   mtrigger : (e : E.I) → M (E.O e)
 
 /-- Monads that can branch over the indices of `B`. -/
-class MonadBr (B : Effect.{u}) (M : Type u → Type u) where
+class MonadBr (B : Effect.{u}) (M : Type u → Type v) where
   mbr : (c : B.I) → M (B.O c)
 
 /-- Monads with an observable internal step. -/
-class MonadStep (M : Type u → Type u) where
+class MonadStep (M : Type u → Type v) where
   mstep : M PUnit
 
 /-- Monads with a stuck (deadlocked) computation. -/
-class MonadStuck (M : Type u → Type u) where
+class MonadStuck (M : Type u → Type v) where
   mstuck : {X : Type u} → M X
 
 export MonadTrigger (mtrigger)

@@ -1,5 +1,5 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
--- Vendored verbatim from https://github.com/ISTA-PLV/coinductive @ e9b076be95c23b03577cd3041ce55f20df214a9b
+-- Adapted from https://github.com/ISTA-PLV/coinductive @ e9b076be95c23b03577cd3041ce55f20df214a9b
 module
 
 public import ITree.Definition
@@ -37,7 +37,7 @@ namespace ITree
 /--
 `MonadIter m` indicates that `m` is a monad with a loop/iteration combinator.
 -/
-class MonadIter (m : Type u → Type u) where
+class MonadIter (m : Type u → Type v) where
   /--
   `iter f init` is a loop/iteration combinator.
 
@@ -55,7 +55,7 @@ open MonadIter (iter)
 A `MonadIter` satisfying the unfolding equation: one step of `iter` peels off
 one call to `f`, then either loops (`.inl`) or returns (`.inr`).
 -/
-class LawfulMonadIter (m : Type u → Type u) [Monad m] [MonadIter m] : Prop where
+class LawfulMonadIter (m : Type u → Type v) [Monad m] [MonadIter m] : Prop where
   iter_eq : ∀ {α β : Type u} (f : α → m (α ⊕ β)) (init : α),
     MonadIter.iter f init =
       f init >>= fun
@@ -63,7 +63,7 @@ class LawfulMonadIter (m : Type u → Type u) [Monad m] [MonadIter m] : Prop whe
         | .inr b => return b
 
 variable {E : Effect.{u}} {R : Type u}
-variable {m : Type u → Type u} [Monad m] [MonadIter m]
+variable {m : Type u → Type v} [Monad m] [MonadIter m]
 
 section Instances
 
@@ -79,7 +79,7 @@ instance : LawfulMonadIter (ITree E) where
 
 /-! ### StateT -/
 section State
-variable {σ : Type u} {m : Type u → Type u} [Monad m] [Functor m] [MonadIter m]
+variable {σ : Type u} {m : Type u → Type v} [Monad m] [Functor m] [MonadIter m]
 
 /-- `StateT σ m` is a (lawful) `MonadIter` when `m` is, threading the state through each step. -/
 instance : MonadIter (StateT σ m) where
@@ -93,7 +93,7 @@ omit [Monad m] in
     = iter (fun (a, s) => (fun (ba, s) => ba.map (·, s) (·, s)) <$> (f a).run s) (a, s) := by
   rfl
 
-instance {σ : Type u} {m : Type u → Type u} [Monad m] [LawfulMonad m]
+instance {σ : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
     [MonadIter m] [LawfulMonadIter m] : LawfulMonadIter (StateT σ m) where
   iter_eq f a := by
     grind [LawfulMonadIter.iter_eq, bind_assoc, =_ bind_pure_comp]
