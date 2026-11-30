@@ -186,7 +186,7 @@ end Bounded
 
 /-! Inversion rules based on the label -/
 
-theorem trans__val_inv {x : Y} {T : CTreeF E B X (CTree E B X)} {U : CTree E B X}
+theorem Trans_.val_inv {x : Y} {T : CTreeF E B X (CTree E B X)} {U : CTree E B X}
     (h : Trans_ (.val x) T U) : U = .stuck := by
   generalize hl : (Label.val x : Label.{u,v} E) = l at h
   induction h with
@@ -196,7 +196,7 @@ theorem trans__val_inv {x : Y} {T : CTreeF E B X (CTree E B X)} {U : CTree E B X
   | obs => cases hl
   | val => rfl
 
-theorem trans_val_inv {x : Y} (h : trans (.val x) t u) : u = .stuck := trans__val_inv h
+theorem trans_val_inv {x : Y} (h : trans (.val x) t u) : u = .stuck := Trans_.val_inv h
 
 theorem trans_val_invT {x : Y} (h : trans (.val x) t u) : X = Y := by
   unfold trans at h
