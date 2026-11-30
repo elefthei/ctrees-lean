@@ -32,8 +32,8 @@ def tock : CTree tickE B2 PUnit := CTree.trigger (E := tickE) TickOp.tock
 
 The choices are observable scheduling choices, hence visible (`brS2`). -/
 
-def tocker : CTree tickE B2 PUnit :=
-  CTree.iter (fun _ : PUnit => Sum.inl <$> CTree.brS2 (CTree.brS2 tick tock) tick) ⟨⟩
+def tocker : CTree.{0,0} tickE B2 PUnit.{1} :=
+  .iter (⟨⟩ : PUnit.{1}) fun _ => Sum.inl <$> CTree.brS2 (CTree.brS2 tick tock) tick
 
 /-- Specification: there exists an infinite path that always `tock`s. -/
 theorem eg_tock :
@@ -43,7 +43,7 @@ theorem eg_tock :
   have hφ {Y : Type} (t : CTree tickE B2 Y) :
       entails (visₜ (fun (e : tickE.I) _ => e = TickOp.tock)) t (.obs TickOp.tock ⟨⟩) :=
     ⟨.obs _ _ rfl, .obs _ _⟩
-  have hbr (t u : CTree tickE B2 PUnit) :
+  have hbr (t u : CTree.{0,0} tickE B2 PUnit.{1}) :
       CTree.brS2 t u = .brS (B := B2) ⟨⟩ fun b => if b.down then t else u := rfl
   refine ⟨hφ _, ?_⟩
   simp only [hbr, map_brS]

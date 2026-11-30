@@ -18,6 +18,8 @@ open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
 open Examples.CSL.Frame.Shared (rr_obs)
 open ITree (Effect)
 
+universe v
+
 /-! ## Programs and snapshots -/
 
 def mutation_probe : CProg Unit :=
@@ -58,7 +60,7 @@ def mutation_round_logs (n : Nat) (memory : ManagedHeap) : List (CSLObs (Nat × 
 def mutation_after (n : Nat) (memory : ManagedHeap) : ManagedHeap :=
   Nat.repeat mutation_next n memory
 
-def spin_rr_at (cursor : Nat) (s : SSig) : ctreeW rr_obs Bn (PUnit × SSig) :=
+def spin_rr_at (cursor : Nat) (s : SSig) : ctreeW.{0,1} rr_obs Bn (PUnit.{2} × SSig) :=
   interp_schedule_rr sh 1 #v[denote mutation_spin] (some 0) cursor s
 
 /-! ## Exact standalone snapshots -/
@@ -70,7 +72,7 @@ local macro "log_step" : tactic => `(tactic|
 theorem mutation_probe_spec (ctx : Ctx) :
     instr_flow_erased mutation_probe ((hsingle 1 0, hemp), (ctx, 5)) ~
       (emit_list probe_logs (pure (some (), (probe_freed, (ctx, 6)))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) ∧
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) ∧
     probe_logs.length = 5 ∧
     probe_written.1 1 = some 9 ∧ probe_cas.1 1 = some 11 ∧
     probe_allocated.1 1 = some 11 ∧ probe_allocated.1 2 = some 0 ∧
@@ -116,20 +118,20 @@ theorem same_value_mutations_visible (memory : ManagedHeap) (ctx : Ctx) (c a val
     (instr_flow_erased (.bind (.write a value) fun _ => .ret ()) (memory, (ctx, c)) ~
       (emit_list [.heap (upd memory.1 a value, memory.2)]
         (pure (some (), ((upd memory.1 a value, memory.2), (ctx, c)))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.cas (.lit a) (.lit value) (.lit value)) fun _ => .ret ())
         (memory, (ctx, c)) ~
       (emit_list [.heap (upd memory.1 a value, memory.2)]
         (pure (some (), ((upd memory.1 a value, memory.2), (ctx, c)))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.cas (.lit a) (.lit (value + 1)) (.lit value)) fun _ => .ret ())
         (memory, (ctx, c)) ~
       (pure (some (), (memory, (ctx, c))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.read a) fun _ => .bind (.free 0) fun _ => .ret ())
         (memory, (ctx, c)) ~
       (pure (some (), (memory, (ctx, c))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
   intro H
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine sbisim_trans (instr_flow_write a value _ _ (by simp [csl_memory, H])) ?_
@@ -147,21 +149,21 @@ theorem same_value_mutations_visible (memory : ManagedHeap) (ctx : Ctx) (c a val
 
 theorem fault_prefix_preserved (ctx : Ctx) (c : Nat) :
     (instr_flow_erased (.bind (.read 2) fun _ => .ret ()) ((hsingle 1 0, hemp), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.write 2 1) fun _ => .ret ()) ((hsingle 1 0, hemp), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.cas (.lit 2) (.lit 0) (.lit 1)) fun _ => .ret ())
         ((hsingle 1 0, hemp), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.alloc 0) fun _ => .ret ()) ((hsingle 1 0, hemp), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (∀ base, base ≠ 0 →
       instr_flow_erased (.bind (.free base) fun _ => .ret ()) ((hsingle 1 0, hemp), (ctx, c)) ~
-        (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+        (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.write 1 9) fun _ => .bind (.read 2) fun _ => .ret ())
         ((hsingle 1 0, hemp), (ctx, c)) ~
       (log (CSLObs.heap probe_written) >>= fun _ =>
-        (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)))) := by
+        (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)))) := by
   have Missing : hsingle 1 0 2 = none := hsingle_neq 1 2 0 (by decide)
   refine ⟨instr_flow_read_missing _ _ _ Missing, instr_flow_write_missing _ _ _ _ Missing,
     instr_flow_cas_missing _ _ _ _ _ Missing, instr_flow_alloc_zero _ _,
@@ -180,8 +182,9 @@ theorem mutation_loop_round_nd (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
         (run_nd mutation_loop (mutation_next memory, (ctx, c))) := by
   obtain ⟨h, al⟩ := memory
   intro H
-  rw [run_nd_focus, mutation_loop, interp_nd_source_until_none, mutation_body,
-    interp_nd_source_bind]
+  rw [run_nd_focus, mutation_loop]
+  apply sbisim_equ_l (interp_nd_source_until_none 0 _ 0 mutation_body _ _)
+  rw [mutation_body, interp_nd_source_bind]
   refine sbisim_trans (interp_nd_source_write_present 0 _ 0 1 1 _ h al ctx c H) ?_
   simp only [mutation_logs, mutation_next, mutation_store, emit_list_cons, emit_list_nil, log_vis]
   refine sb_vis _ fun _ => ?_
@@ -204,7 +207,9 @@ theorem mutation_loop_round_rr (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
         (run_rr mutation_loop (mutation_next memory, (ctx, c))) := by
   obtain ⟨h, al⟩ := memory
   intro H
-  rw [run_rr_focus, mutation_loop, interp_rr_until_none, mutation_body, interp_rr_bind]
+  rw [run_rr_focus, mutation_loop]
+  apply sbisim_equ_l (interp_rr_until_none 0 _ 0 mutation_body _ 0 _)
+  rw [mutation_body, interp_rr_bind]
   refine sbisim_trans (interp_rr_write_present 0 _ 0 1 1 _ 0 h al ctx c H) ?_
   simp only [mutation_logs, mutation_next, mutation_store, List.map_cons, List.map_nil,
     emit_list_cons, emit_list_nil, log_vis]
@@ -239,7 +244,7 @@ theorem mutation_loop_batches_nd (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     memory.1 1 ≠ none →
     run_nd mutation_loop (memory, (ctx, c)) ~
       (emit_batches mutation_logs mutation_next memory :
-        ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) :=
+        ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) :=
   emit_batches_bisim mutation_logs mutation_next (fun m => m.1 1 ≠ none)
     (fun m => run_nd mutation_loop (m, (ctx, c))) (fun m _ => mutation_next_present m)
     (fun _ _ => List.cons_ne_nil _ _) (fun m hm => mutation_loop_round_nd m ctx c hm) memory
@@ -248,7 +253,7 @@ theorem mutation_loop_batches_rr (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     memory.1 1 ≠ none →
     run_rr mutation_loop (memory, (ctx, c)) ~
       (emit_batches (fun m => (mutation_logs m).map Sum.inl) mutation_next memory :
-        ctreeW rr_obs Bn (PUnit × SSig)) :=
+        ctreeW.{0,1} rr_obs Bn (PUnit.{2} × SSig)) :=
   emit_batches_bisim (fun m => (mutation_logs m).map Sum.inl) mutation_next
     (fun m => m.1 1 ≠ none) (fun m => run_rr mutation_loop (m, (ctx, c)))
     (fun m _ => mutation_next_present m) (fun _ _ => List.cons_ne_nil _ _)
@@ -279,12 +284,12 @@ theorem mutation_loop_prefix_rr (n : Nat) (ctx : Ctx) (c : Nat) :
 
 /-! ## Recurrent heap observations -/
 
-theorem mutation_batches_agaf {X : Type} (memory : ManagedHeap)
-    (w : World (writerE (CSLObs (Nat × Nat)))) (value : Nat) :
+theorem mutation_batches_agaf {X : Type v} (memory : ManagedHeap)
+    (w : World.{0,v} (writerE (CSLObs (Nat × Nat)))) (value : Nat) :
     (value = 1 ∨ value = 2) → memory.1 1 ≠ none → NotDone w →
     entails (AG (AF (visWₜ (csl_heap fun m => m.1 1 = some value))))
       (emit_batches mutation_logs mutation_next memory :
-        ctreeW (CSLObs (Nat × Nat)) Bn X) w := fun V H Hw =>
+        ctreeW.{0,v} (CSLObs (Nat × Nat)) Bn X) w := fun V H Hw =>
   emit_batches_agaf mutation_logs mutation_next (fun m => m.1 1 ≠ none) (fun _ => 0) _
     (fun m _ => mutation_next_present m) (fun _ _ => List.cons_ne_nil _ _)
     (fun m _ => .inl (by
@@ -329,7 +334,9 @@ theorem mutation_spin_round_rr (cursor : Nat) (s : SSig) :
       .vis (E := writerE rr_obs) (.inr 0) fun _ => spin_rr_at (cursor + 1) s := by
   show interp_schedule_rr sh 1 ((#v[pure ⟨⟩] : Pool sE Bn 1).set (0 : Fin 1)
     (denote_flow mutation_spin >>= fun _ => pure ⟨⟩)) (some 0) cursor s ~ _
-  rw [mutation_spin, interp_rr_until_none, interp_rr_bind]
+  rw [mutation_spin]
+  apply sbisim_equ_l (interp_rr_until_none 0 _ 0 _ _ cursor s)
+  rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_yield 0 _ 0 _ cursor s) ?_
   dsimp only
   refine sbisim_trans (interp_schedule_rr_select sh 0 _ cursor s) ?_
@@ -345,17 +352,14 @@ theorem mutation_spin_round_rr (cursor : Nat) (s : SSig) :
 
 theorem mutation_spin_round_nd (s : SSig) :
     run_nd mutation_spin s ~ .step (run_nd mutation_spin s) := by
-  conv => lhs; rw [run_nd_focus, mutation_spin, interp_nd_source_until_none,
-    interp_nd_source_bind]
+  conv => lhs; rw [run_nd_focus, mutation_spin]
+  apply sbisim_equ_l (interp_nd_source_until_none 0 _ 0 _ _ s)
+  rw [interp_nd_source_bind]
   refine sbisim_trans (interp_nd_source_yield 0 _ 0 _ s) ?_
   dsimp only
-  refine sbisim_trans (interp_schedule_nd_select sh 0 _ s) ?_
-  simp only [CTree.brSn, CTree.brS', CTree.br']
-  refine sb_br_l _ ((ITree.Subeffect.map (E₁ := Bn) (E₂ := Bn) ⟨1⟩).2 ⟨0⟩) _ _ fun x => ?_
-  refine sb_step ?_
-  generalize (ITree.Subeffect.map (E₁ := Bn) (E₂ := Bn) ⟨1⟩).2 x = y
-  obtain ⟨y⟩ := y
-  obtain rfl : y = 0 := fin1_eq y
+  apply sbisim_equ_l (interp_schedule_nd_select_zero_exact sh _ s)
+  apply sb_step
+  refine sbisim_trans (guards_sbisim 3 _) ?_
   rw [interp_nd_source_ret]
   dsimp only
   refine sbisim_trans (interp_schedule_nd_guard sh 0 _ 0
@@ -365,11 +369,11 @@ theorem mutation_spin_round_nd (s : SSig) :
   exact sbisim_refl _
 
 section SilentSteps
-variable {J X : Type} (root : J → ctreeW (CSLObs (Nat × Nat)) Bn X) (next : J → J)
+variable {J : Type} {X : Type v} (root : J → ctreeW.{0,v} (CSLObs (Nat × Nat)) Bn X) (next : J → J)
   (Hstep : ∀ i, root i ~ .step (root (next i)))
 include Hstep
 
-theorem step_only_ag (i : J) (w : World (writerE (CSLObs (Nat × Nat)))) :
+theorem step_only_ag (i : J) (w : World.{0,v} (writerE (CSLObs (Nat × Nat)))) :
     NotDone w → entails (AG ⊤) (root i) w :=
   ag_step_family root next Hstep i w
 
@@ -403,24 +407,24 @@ theorem mutation_spin_no_heap_rr (ctx : Ctx) (c : Nat) :
 theorem empty_log_pool_selection (ctx : Ctx) (c : Nat) :
     run_nd mutation_spin ((hsingle 1 0, hemp), (ctx, c)) ~
       .step (run_nd mutation_spin ((hsingle 1 0, hemp), (ctx, c))) ∧
-    turn_labels ([] : List (CSLObs (Nat × Nat))) = [.tau] ∧
+    turn_labels.{0,1} ([] : List (CSLObs (Nat × Nat))) = [.tau] ∧
     entails (AG ⊤) (run_nd mutation_spin ((hsingle 1 0, hemp), (ctx, c))) .pure :=
   ⟨mutation_spin_round_nd _, rfl, (mutation_spin_no_heap_nd ctx c).1⟩
 
 theorem mutation_observation_replaced (ctx : Ctx) (c : Nat) :
-    (∀ t : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
+    (∀ t : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
       ¬ entails (visWₜ (csl_heap fun _ => True)) t .pure) ∧
-    (∀ t : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
+    (∀ t : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
       entails (visWₜ (csl_heap fun m => m.1 1 = some 9)) t
         (.obs (E := writerE (CSLObs (Nat × Nat))) (.heap probe_written) ⟨⟩)) ∧
-    (∀ t : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
+    (∀ t : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig),
       ¬ entails (visWₜ (csl_heap fun _ => True)) t
         (.obs (E := writerE (CSLObs (Nat × Nat))) (.emit (stamp (7, 9) c)) ⟨⟩)) ∧
     instr_flow_erased (.bind (.write 1 9) fun _ => .bind (.emit 7 9) fun _ => .ret ())
         ((hsingle 1 0, hemp), (ctx, c)) ~
       (emit_list [.heap probe_written, .emit (stamp (7, 9) c)]
         (pure (some (), (probe_written, (ctx, c + 1)))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   refine ⟨fun _ H => (nomatch H.1), fun _ => ⟨.obs _ _ (by simp [csl_heap, probe_written]),
     .obs _ _⟩, fun _ H => ?_, ?_⟩
   · cases H.1 with | obs _ _ h => exact h

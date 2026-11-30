@@ -16,10 +16,10 @@ namespace Examples.CSL.Frame.Separation.FiniteTiclRegression
 open CTree Tisl Tisl.Heap Tisl.CSL Tisl.Yield Tisl.Pcm Tisl.Notation CoCSL
 open Examples.CSL.Frame.Separation.FiniteRegression
 
-def final_cells (r : PUnit × SSig) : Prop :=
+def final_cells (r : PUnit.{2} × SSig) : Prop :=
   (csl_memory r.2).1 1 = some 1 ∧ (csl_memory r.2).1 2 = some 8
 
-theorem final_cells_proper (r r' : PUnit × SSig) :
+theorem final_cells_proper (r r' : PUnit.{2} × SSig) :
     owned_result_rel r r' → (final_cells r ↔ final_cells r') := by
   obtain ⟨x, s⟩ := r; obtain ⟨x', s'⟩ := r'
   rintro ⟨-, -, HD, -⟩
@@ -78,15 +78,15 @@ theorem terminal_zero_owned_actions : terminal s9 ∧ ¬ hcan_step owned_next s9
   ⟨rfl, fun ⟨_, _, Hs⟩ => Hs⟩
 
 theorem terminal_raw_value_transition :
-    ∃ T, ktrans (owned_interp s9) .pure T (.done (PUnit.unit, joined_state s9)) ∧
-      T ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+    ∃ T, ktrans (owned_interp s9) .pure T (.done ((⟨⟩ : PUnit.{2}), joined_state s9)) ∧
+      T ~ (.stuck : AsepTree) := by
   obtain ⟨T, Ht, Hs⟩ :=
     owned_interp_terminal_trans s9 s9 finite_terminal_erasable .refl rfl
   exact ⟨T, .done _ Ht, Hs⟩
 
 theorem terminal_not_raw_done :
     ¬ DoneWith (E := writerE (CSLObs (Nat × Nat)))
-      (fun (r : PUnit × SSig) _ => final_cells r) .pure :=
+      (fun (r : PUnit.{2} × SSig) _ => final_cells r) .pure :=
   nofun
 
 theorem terminal_raw_af_done :

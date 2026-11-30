@@ -16,6 +16,7 @@ managed-state relation (← `Lang/CoCSL/Frame.v`).
 
 @[expose] public section
 namespace CoCSL
+universe u
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm
 open ITree (Effect)
 
@@ -209,38 +210,40 @@ theorem instr_flow_csl_frame {A : Type} {b : Bool} (fr : ManagedHeap) (source : 
 
 theorem run_nd_pool_csl_frame {n : Nat} {b : Bool} (fr : ManagedHeap)
     (ps : Vector (CProg Unit) n) (focus : Option (Fin n)) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) b) (w w' : World _) :
     (∀ i : Fin n, alloc_free ps[i]) → frame_rel fr s s' →
-    simW (frameER fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameER fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p (run_nd_pool ps focus s) w →
-    entails (framer (PUnit × SSig) b (frameER fr) (frameRV fr) p) (run_nd_pool ps focus s') w' :=
-  fun HF HR HW H => ticl_csl_frame fr _ s s' (run_nd_pool_framable ps focus HF) HR p w w' HW H
+    entails (framer (PUnit.{2} × SSig) b (frameER fr) (frameRV fr) p) (run_nd_pool ps focus s') w' :=
+  fun HF HR HW H => ticl_interp_frameL sh no_alloc_sE frameER sh_frame_handler fr _ s s' p w w'
+    (frameER_right_unique fr) (run_nd_pool_framable ps focus HF) HR HW H
 
 theorem run_rr_pool_csl_frame {n : Nat} {b : Bool} (fr : ManagedHeap)
     (ps : Vector (CProg Unit) n) (focus : Option (Fin n)) (cursor : Nat) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit.{2} × SSig) b) (w w' : World _) :
     (∀ i : Fin n, alloc_free ps[i]) → frame_rel fr s s' →
-    simW (frameERW fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameERW fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p (run_rr_pool ps focus cursor s) w →
-    entails (framer (PUnit × SSig) b (frameERW fr) (frameRV fr) p)
+    entails (framer (PUnit.{2} × SSig) b (frameERW fr) (frameRV fr) p)
       (run_rr_pool ps focus cursor s') w' :=
   fun HF HR HW H =>
     ticl_csl_frameW fr _ s s' (run_rr_pool_framable ps focus cursor HF) HR p w w' HW H
 
 theorem run_nd_csl_frame {b : Bool} (fr : ManagedHeap) (source : CProg Unit) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) b) (w w' : World _) :
     alloc_free source → frame_rel fr s s' →
-    simW (frameER fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameER fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p (run_nd source s) w →
-    entails (framer (PUnit × SSig) b (frameER fr) (frameRV fr) p) (run_nd source s') w' :=
-  fun HF HR HW H => ticl_csl_frame fr _ s s' (run_nd_framable source HF) HR p w w' HW H
+    entails (framer (PUnit.{2} × SSig) b (frameER fr) (frameRV fr) p) (run_nd source s') w' :=
+  fun HF HR HW H => ticl_interp_frameL sh no_alloc_sE frameER sh_frame_handler fr _ s s' p w w'
+    (frameER_right_unique fr) (run_nd_framable source HF) HR HW H
 
 theorem run_rr_csl_frame {b : Bool} (fr : ManagedHeap) (source : CProg Unit) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit.{2} × SSig) b) (w w' : World _) :
     alloc_free source → frame_rel fr s s' →
-    simW (frameERW fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameERW fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p (run_rr source s) w →
-    entails (framer (PUnit × SSig) b (frameERW fr) (frameRV fr) p) (run_rr source s') w' :=
+    entails (framer (PUnit.{2} × SSig) b (frameERW fr) (frameRV fr) p) (run_rr source s') w' :=
   fun HF HR HW H => ticl_csl_frameW fr _ s s' (run_rr_framable source HF) HR p w w' HW H
 
 /-- A scheduled allocation may frame only when both heaps select the same first-fit block and the
@@ -248,7 +251,7 @@ full allocated memories remain frame-related. -/
 theorem ticl_csl_nd_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
     (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (size base : Nat)
     (K : Option Nat → Thread sE Bn) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) b) (w w' : World _) :
     frame_rel fr s s' → 0 < size → 0 < base →
     block_free (csl_memory s).1 base size →
     block_free (csl_memory s').1 base size →
@@ -258,10 +261,10 @@ theorem ticl_csl_nd_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
       (managed_alloc (csl_memory s') base size, s'.2) →
     Framable no_alloc_sE
       (project_scheduled (schedule (n + 1) (ts.set i (K (some base))) (some i))) →
-    simW (frameER fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameER fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p
       (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K)) (some i) s) w →
-    entails (framer (PUnit × SSig) b (frameER fr) (frameRV fr) p)
+    entails (framer (PUnit.{2} × SSig) b (frameER fr) (frameRV fr) p)
       (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K)) (some i) s')
       w' := by
   intro _ Hsize Hbase Hfree Hfree' Hfirst Hfirst' Hpost HF HW H
@@ -271,12 +274,13 @@ theorem ticl_csl_nd_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
     Hsize Hbase Hfree Hfirst)).1 H
   refine (proper_entails_meq _ (interp_nd_source_alloc_first n ts i size base K h' allocs' ctx' c'
     Hsize Hbase Hfree' Hfirst')).2 ?_
-  exact ticl_csl_frame_log fr _ _ _ _ _ p w w' HF Hpost (frameER_heap fr _ _ Hpost) HW H
+  exact ticl_interp_frame_logL sh no_alloc_sE frameER sh_frame_handler fr _ _ _ _ _ p w w'
+    (frameER_right_unique fr) HF Hpost (frameER_heap fr _ _ Hpost) HW H
 
 theorem ticl_csl_rr_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
     (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (size base : Nat)
     (K : Option Nat → Thread sE Bn) (cursor : Nat) (s s' : SSig)
-    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit × SSig) b) (w w' : World _) :
+    (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (PUnit.{2} × SSig) b) (w w' : World _) :
     frame_rel fr s s' → 0 < size → 0 < base →
     block_free (csl_memory s).1 base size →
     block_free (csl_memory s').1 base size →
@@ -286,10 +290,10 @@ theorem ticl_csl_rr_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
       (managed_alloc (csl_memory s') base size, s'.2) →
     Framable (okE_policy no_alloc_sE)
       (schedule_policy rr_scheduler (n + 1) (ts.set i (K (some base))) (some i) cursor) →
-    simW (frameERW fr) (frameRV (X := PUnit) fr) w w' →
+    simW (frameERW fr) (frameRV (X := PUnit.{2}) fr) w w' →
     entails p (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K))
       (some i) cursor s) w →
-    entails (framer (PUnit × SSig) b (frameERW fr) (frameRV fr) p)
+    entails (framer (PUnit.{2} × SSig) b (frameERW fr) (frameRV fr) p)
       (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K)) (some i)
         cursor s') w' := by
   intro _ Hsize Hbase Hfree Hfree' Hfirst Hfirst' Hpost HF HW H
@@ -302,7 +306,7 @@ theorem ticl_csl_rr_alloc_frame_at {b : Bool} (fr : ManagedHeap) (n : Nat)
   exact ticl_csl_frameW_log fr _ _ _ _ _ p w w' HF Hpost (frameERW_heap fr _ _ Hpost) HW H
 
 /-- Client-facing unfolding of a framed postcondition on the memory component. -/
-theorem frame_post_iff {X : Type} (fr : ManagedHeap)
+theorem frame_post_iff {X : Type u} (fr : ManagedHeap)
     (P : X × SSig → World (writerE (CSLObs (Nat × Nat))) → Prop) (M : ManagedHeap)
     (aux : Ctx × Nat) (x : X) (w' : World (writerE (CSLObs (Nat × Nat)))) :
     frame_post fr P (x, (M, aux)) w' ↔
@@ -315,7 +319,7 @@ theorem frame_post_iff {X : Type} (fr : ManagedHeap)
     exact ⟨(x, (m, aux)), w, ⟨rfl, ⟨HD, HW⟩, rfl, HE⟩, Hworld, HP⟩
 
 /-- Logged postconditions preserve both framed memory and predecessor worlds. -/
-theorem frame_postW_iff {X : Type} (fr : ManagedHeap)
+theorem frame_postW_iff {X : Type u} (fr : ManagedHeap)
     (P : X × SSig → World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop) (M : ManagedHeap)
     (aux : Ctx × Nat) (x : X) (w' : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     frame_postW fr P (x, (M, aux)) w' ↔

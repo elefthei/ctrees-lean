@@ -49,10 +49,10 @@ def allocated_shared_queue_split (values : List Nat) : CProg Unit :=
 /-! ## Source equivalence
 
 Finite source unfolding and monad laws remove the captured-pair return; no iteration or
-scheduler is unfolded. Rocq `≅` is `=`. -/
+scheduler is unfolded. -/
 
 private theorem rotate_once_split_cps_equ {X : Type} (tag hdr : Nat)
-    (K : Option Unit → CTree CEff Bn X) :
+    (K : Option Unit → CTree.{0,0} CEff Bn X) :
     (denote_flow (rotate_once_split tag hdr) >>= K) =
       (denote_flow (rotate_once tag hdr) >>= K) := by
   simp only [rotate_once_split, read_queue_head, rotate_captured, rotate_once, denote_flow,
@@ -185,14 +185,14 @@ private theorem shared_queue_alloc_free (hdr : Nat) : alloc_free (shared_queue h
 /-- Passive framing preserves indexed user emissions through `.inl`, while heap snapshots gain
 the passive frame and `.inr` selections stay equal. -/
 private theorem shared_pop_after_stable (fr : ManagedHeap) (nl k : Nat) :
-    prefix_stable (frameERW fr) (frameRV (X := PUnit) fr)
+    prefix_stable (frameERW fr) (frameRV (X := PUnit.{2}) fr)
       (AG (AF (visWₜ (fair_obs (shared_pop_after nl k))))) := by
   simp only [prefix_stable_cg, prefix_stable_cu, prefix_stable_now]
   refine ⟨fun _ _ _ _ _ => trivial, fun w w' hw hW hP => ?_⟩
   cases hP with
   | obs e v hP =>
     rcases e with ((_ | _ | e) | _) <;> simp only [fair_obs, shared_pop_after, csl_indexed] at hP
-    have hS : simW (frameERW fr) (frameRV (X := PUnit) fr) (.obs (.inl (.emit e)) v)
+    have hS : simW (frameERW fr) (frameRV (X := PUnit.{2}) fr) (.obs (.inl (.emit e)) v)
         (.obs (.inl (.emit e)) v) := .obs _ _ _ _ (frameERW_emit fr e) .rfl
     rw [simW_not_done_right_unique _ _ (frameERW_right_unique fr) _ _ _ hw hW hS]
     exact .obs _ _ hP

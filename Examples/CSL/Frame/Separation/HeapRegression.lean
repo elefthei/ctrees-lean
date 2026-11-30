@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import Lang.CoCSL.Asep
+public import Examples.CSL.Frame.Separation.Shared
 public import Logic.Sep.Asep
 
 /-!
@@ -33,7 +33,7 @@ theorem ostep_yield (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vecto
     v[j] = .vis (E := CEff) (.inl ⟨⟩) k → v.set j (k ⟨⟩) = v' →
     owned_step c (act g[j] .yield) (set_pool c (mk_pool (n + 1) v' g none)) := by
   rintro H Hh rfl
-  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inl ⟨k, ⟨0, Hh⟩, rfl, rfl⟩))
+  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inl ⟨k, ⟨0, head_of_eq Hh⟩, rfl, rfl⟩))
 
 theorem ostep_fork (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (k : Bool → Thread sE Bn) (v' : Pool sE Bn (n + 1)) :
@@ -43,7 +43,8 @@ theorem ostep_fork (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
       (set_pool c (mk_pool (n + 2) (Vector.cons (k true) v') (Vector.cons g[j] g)
         (some j.succ))) := by
   rintro H Hh rfl
-  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inr (.inl ⟨k, ⟨0, Hh⟩, rfl, rfl⟩)))
+  exact (owned_step_focus _ _ _ _ _ _ _ H).2
+    (.inr (.inr (.inl ⟨k, ⟨0, head_of_eq Hh⟩, rfl, rfl⟩)))
 
 theorem ostep_ret (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (v' : Pool sE Bn n) (g' : Vector Side n) :
@@ -51,7 +52,8 @@ theorem ostep_ret (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector 
     v[j] = pure ⟨⟩ → vector_remove v j = v' → vector_remove g j = g' →
     owned_step c (act g[j] .ret) (set_pool c (mk_pool n v' g' none)) := by
   rintro H Hh rfl rfl
-  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inr (.inr (.inl ⟨⟨0, Hh⟩, rfl, rfl⟩))))
+  exact (owned_step_focus _ _ _ _ _ _ _ H).2
+    (.inr (.inr (.inr (.inl ⟨⟨0, head_of_eq Hh⟩, rfl, rfl⟩))))
 
 theorem ostep_prim (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (e : sE.I) (k : sE.O e → Thread sE Bn) (kind : OwnedKind) (y : sE.O e)
@@ -62,7 +64,7 @@ theorem ostep_prim (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
     owned_step c (act g[j] kind) (set_pool c1 (mk_pool (n + 1) v' g (some j))) := by
   rintro H Hh Hp rfl
   exact (owned_step_focus _ _ _ _ _ _ _ H).2
-    (.inr (.inr (.inr (.inr ⟨e, k, kind, y, c1, ⟨0, Hh⟩, Hp, rfl, rfl⟩))))
+    (.inr (.inr (.inr (.inr ⟨e, k, kind, y, c1, ⟨0, head_of_eq Hh⟩, Hp, rfl, rfl⟩))))
 
 theorem reach_step (c : OwnedCfg) (a : OwnedAction) (c' d : OwnedCfg) :
     owned_step c a c' → reach c' d → reach c d :=
@@ -186,7 +188,7 @@ theorem nested_fork_insert (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   rw [owned_step_focus _ 0 #v[denote nchild] #v[.child] 0 _ _ rfl,
     focus_step_head_fork n_fork 0 #v[denote nchild] #v[.child] 0 _ 0 _ _
-      (denote_fork_bind _ _)] at H
+      (head_of_eq (denote_fork_bind _ _))] at H
   obtain ⟨k, Hk, rfl, rfl⟩ := H
   refine ⟨rfl, ⟨k, Hk, rfl⟩, rfl, ?_⟩
   unfold n_fork; owned_equ_proj
@@ -230,7 +232,7 @@ theorem nested_remove (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   rw [owned_step_focus _ 1 #v[pure ⟨⟩, denote (.write 1 2)] #v[.child, .child] 0 _ _ rfl,
     focus_step_head_ret n_remove 1 #v[pure ⟨⟩, denote (.write 1 2)] #v[.child, .child] 0 0 _ _
-      rfl] at H
+      ⟨_, .nil _, rfl⟩] at H
   obtain ⟨rfl, rfl⟩ := H
   refine ⟨rfl, by vremove, ?_⟩
   unfold n_remove n_sched n_fork; vremove; owned_equ_proj
@@ -330,7 +332,7 @@ theorem cas_success_step (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   rw [owned_step_focus _ 1 #v[denote pcas_ok, pure ⟨⟩] #v[.child, .parent] 0 _ _ rfl,
     focus_step_head_prim (bfocus pcas_ok) 1 #v[denote pcas_ok, pure ⟨⟩] #v[.child, .parent] 0
-      _ _ 0 _ _ (denote_cas_bind_head 1 0 5 _)] at H
+      _ _ 0 _ _ (head_of_eq (denote_cas_bind_head 1 0 5 _))] at H
   obtain ⟨k, kind, y, c1, Hk, Hp, rfl, rfl⟩ := H
   change prim_step .child (bfocus pcas_ok) (.inl (.cas 1 0 5)) = some (kind, y, c1) at Hp
   rw [cas_success_response] at Hp
@@ -354,7 +356,7 @@ theorem cas_failure_step (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   rw [owned_step_focus _ 1 #v[denote pcas_fail, pure ⟨⟩] #v[.child, .parent] 0 _ _ rfl,
     focus_step_head_prim (bfocus pcas_fail) 1 #v[denote pcas_fail, pure ⟨⟩] #v[.child, .parent] 0
-      _ _ 0 _ _ (denote_cas_bind_head 1 3 5 _)] at H
+      _ _ 0 _ _ (head_of_eq (denote_cas_bind_head 1 3 5 _))] at H
   obtain ⟨k, kind, y, c1, Hk, Hp, rfl, rfl⟩ := H
   change prim_step .child (bfocus pcas_fail) (.inl (.cas 1 3 5)) = some (kind, y, c1) at Hp
   rw [cas_failure_response] at Hp
@@ -373,7 +375,7 @@ def freed : ManagedHeap := (hfree_block 1 1 (hsingle 1 0), hfree 1 (hsingle 1 1)
 
 theorem freed_empty : (∀ x, freed.1 x = none) ∧ (∀ b, freed.2 b = none) := by
   constructor <;> intro x <;> simp only [freed, hfree_block, hfree, hsingle] <;>
-    by_cases h : 1 = x <;> simp [h] <;> omega
+    by_cases h : 1 = x <;> simp [h]; omega
 
 theorem free_response (p : CProg Unit) :
     prim_step .child (bfocus p) (.inl (.free 1)) =
@@ -393,7 +395,7 @@ theorem free_step (next : Unit → CProg Unit) (a : OwnedAction) (c' : OwnedCfg)
   rw [owned_step_focus _ 1 #v[denote (.bind (.free 1) next), pure ⟨⟩] #v[.child, .parent] 0 _ _
       rfl,
     focus_step_head_prim _ 1 #v[denote (.bind (.free 1) next), pure ⟨⟩] #v[.child, .parent] 0
-      _ _ 0 _ _ (denote_free_bind_head 1 next)] at H
+      _ _ 0 _ _ (head_of_eq (denote_free_bind_head 1 next))] at H
   obtain ⟨k, kind, y, c1, Hk, Hp, rfl, rfl⟩ := H
   change prim_step .child (bfocus (.bind (.free 1) next)) (.inl (.free 1)) =
     some (kind, y, c1) at Hp
@@ -419,7 +421,7 @@ theorem free_read_faults (a : OwnedAction) (c' : OwnedCfg) :
     isStuck (owned_interp c') := by
   intro H
   obtain ⟨-, ⟨t, rfl, rfl⟩, -⟩ := free_step _ _ _ H
-  have Hh := denote_read_bind 1 fun _ => .ret ()
+  have Hh := head_of_eq (denote_read_bind 1 fun _ => .ret ())
   have Hrun : isStuck (interp_schedule_nd sh 2 #v[denote (.bind (.read 1) fun _ => .ret ()),
       pure ⟨⟩] (some 0) ((hunion freed.1 bP.1, hunion freed.2 bP.2), ([], 0))) := by
     rw [show denote (.bind (.read 1) fun _ => .ret ()) = _ from
@@ -445,7 +447,7 @@ theorem free_twice_faults (a : OwnedAction) (c' : OwnedCfg) :
     isStuck (owned_interp c') := by
   intro H
   obtain ⟨-, ⟨t, rfl, rfl⟩, -⟩ := free_step _ _ _ H
-  have Hh := denote_free_head 1
+  have Hh := head_of_eq (denote_free_head 1)
   have Hrun : isStuck (interp_schedule_nd sh 2 #v[denote (.free 1), pure ⟨⟩] (some 0)
       ((hunion freed.1 bP.1, hunion freed.2 bP.2), ([], 0))) := by
     rw [interp_schedule_nd_equ sh 2 _
@@ -476,7 +478,7 @@ theorem free_zero_noop :
     rfl⟩, fun a c' H => ?_⟩
   rw [owned_step_focus _ 1 #v[denote pfree0, pure ⟨⟩] #v[.child, .parent] 0 _ _ rfl,
     focus_step_head_prim _ 1 #v[denote pfree0, pure ⟨⟩] #v[.child, .parent] 0 _ _ 0 _ _
-      (denote_free_head 0)] at H
+      (head_of_eq (denote_free_head 0))] at H
   obtain ⟨k, kind, y, c1, -, Hp, rfl, rfl⟩ := H
   change some (OwnedKind.free 0, ⟨⟩, set_heap (bfocus pfree0) .child bC) = some (kind, y, c1)
     at Hp
@@ -496,7 +498,7 @@ theorem read_foreign_not_confined : ¬ confined bC (project .child (b0 pread_for
     Star.single ⟨_, ostep_select _ 0 #v[denote pread_foreign] #v[.child] 0
       (by unfold b0 init_owned init_owned_threads; proj_pool)⟩
   exact Hc _ Hr (denote pread_foreign) .child (.inl (.read 2)) (fun _ => denote (.ret ())) rfl
-    ⟨0, denote_read_bind 2 _⟩ rfl
+    ⟨0, head_of_eq (denote_read_bind 2 _)⟩ rfl
 
 theorem read_foreign_not_admissible : ¬ admissible pread_foreign .yield bC bP [] 0 :=
   fun ⟨_, _, _, _, _, Hc, _⟩ => read_foreign_not_confined Hc

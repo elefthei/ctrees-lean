@@ -167,7 +167,8 @@ theorem helpful_remote1 (capacity : Nat) (s : AState) (L R D : List Nat) :
   generalize L.length = a; generalize R.length = b; generalize D.length = c
   cases s.remote0_state <;> cases s.remote1_state <;>
     simp only [is_poll] <;> by_cases h0 : m0 = 0 <;> by_cases h1 : m1 = 0 <;>
-    simp [h0, h1] <;> (repeat' split) <;> (try simp) <;> omega
+    simp [h0, h1] <;> (repeat' split) <;> (try simp)
+  omega
 
 /-! ### The three progress shapes -/
 
@@ -225,7 +226,7 @@ theorem progress_idle (kind kb : Nat) (who : Actor) (event : List (CSLObs (Nat �
   have hphi : phi kind s' L R D = phi kind s L R D := by
     simp only [phi, nH, em0, em1, held_length]
     cases who <;> obtain ⟨e1, e2, e3⟩ := hwho <;> simp only [e1, e2] <;>
-      (try obtain ⟨e3, -⟩ := e3) <;> simp only [e3]
+      obtain ⟨e3, -⟩ := e3 <;> simp only [e3]
   have hodist : s'.owner_state = s.owner_state → odist s' L R D = odist s L R D := by
     intro eop
     unfold odist from1 en3 en4; rw [eop, emh0, emh1]
@@ -642,7 +643,7 @@ theorem allocator_agaf_fair (sch : Scheduler) [FairScheduler sch] (capacity : Na
     (c kind kb : Nat) (st : sch.sched_state) :
     0 < capacity → kind ∈ [tag_alloc, tag_retire, tag_reclaim] →
     entails (AG (AF (visWₜ (fair_obs (fresh_kind kind kb)))))
-      (run_fair sch (allocator_program capacity) st (managed_empty, (ctx, c))) .pure := by
+      (run_fair sch (allocator_program capacity) st (managed_empty, (ctx, c))) World.pure.{0,1} := by
   intro hcap hkind
   rw [proper_entails_meq _ (run_fair_allocator_initialized sch capacity st ctx c)]
   refine agaf_emit_list _ _ _ _ .pure ?_
@@ -719,7 +720,7 @@ theorem aba_actual_source_no_loss : ∃ last labels residual,
     label_logs labels = new_page_logs 1 2 managed_empty ++ aba_logs ∧ label_taus labels = 23 ∧
     FiniteSteps (run_nd (allocator_program 2) (managed_empty, (([] : Ctx), 0))) labels residual ∧
     residual ~ (model_nd 2 actor_of_slot (turn 1) last :
-      ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   obtain ⟨last, hrun, hinv, hhead, hchain, -, -⟩ := aba_run_no_loss
   obtain ⟨labels, residual, -, hlogs, htaus, hsteps, htail⟩ :=
     run_turns_realizes_source 2 [] 0 aba_script last aba_logs hrun

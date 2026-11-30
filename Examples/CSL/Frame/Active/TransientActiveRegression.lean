@@ -77,19 +77,19 @@ def phase_action : phase → OwnedAction
   | .P4 => act .child (.emit (1, 1) 2)
   | .P5 | .P6 => act .child .ret
 
-def emission (p : Nat × Nat) (n : Nat) : World (writerE (CSLObs (Nat × Nat))) :=
+def emission (p : Nat × Nat) (n : Nat) : AsepWorld :=
   .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.emit (stamp p n)) ⟨⟩
 
-def local_child : phase → World (writerE (CSLObs (Nat × Nat)))
+def local_child : phase → AsepWorld
   | .P5 | .P6 => emission (1, 1) 0
   | _ => .pure
 
-def local_parent : phase → World (writerE (CSLObs (Nat × Nat)))
+def local_parent : phase → AsepWorld
   | .P0 => .pure
   | .P1 => emission (2, 1) 0
   | _ => emission (2, 0) 1
 
-def global_world : phase → World (writerE (CSLObs (Nat × Nat)))
+def global_world : phase → AsepWorld
   | .P0 => .pure
   | .P1 => emission (2, 1) 0
   | .P5 | .P6 => emission (1, 1) 2
@@ -115,16 +115,16 @@ theorem finite_step (ph : phase) (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   cases ph
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 a c' rfl).1
+      (focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 a c' ⟨_, .nil _, rfl⟩).1
         ((owned_step_focus c0 1 #v[tc, tp0] #v[.child, .parent] 1 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 a c' rfl).1
+      (focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, rfl⟩).1
         ((owned_step_focus c1 1 #v[tc, tp1] #v[.child, .parent] 1 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
-  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c2 1 #v[tc, pure ⟨⟩] _ 1 0 a c' rfl).1
+  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c2 1 #v[tc, pure ⟨⟩] _ 1 0 a c' ⟨_, .nil _, rfl⟩).1
       ((owned_step_focus c2 1 #v[tc, pure ⟨⟩] #v[.child, .parent] 1 a c' rfl).1 H)
     refine ⟨nofun, rfl, ?_⟩
     rw [vector_remove_pair, vector_remove_pair]; exact owned_equ_Equivalence.refl _
@@ -132,11 +132,11 @@ theorem finite_step (ph : phase) (a : OwnedAction) (c' : OwnedCfg) :
     obtain rfl := fin1_eq j
     exact ⟨nofun, rfl, owned_equ_Equivalence.refl _⟩
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 a c' rfl).1
+      (focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, rfl⟩).1
         ((owned_step_focus c4 0 #v[tc] #v[.child] 0 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
-  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c5 0 #v[pure ⟨⟩] _ 0 0 a c' rfl).1
+  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c5 0 #v[pure ⟨⟩] _ 0 0 a c' ⟨_, .nil _, rfl⟩).1
       ((owned_step_focus c5 0 #v[pure ⟨⟩] #v[.child] 0 a c' rfl).1 H)
     refine ⟨nofun, rfl, ?_⟩
     rw [vector_remove_single, vector_remove_single]; exact owned_equ_Equivalence.refl _
@@ -147,20 +147,20 @@ theorem finite_step_exists (ph : phase) : ph ≠ .P6 →
   intro Hlast
   cases ph
   · exact (owned_step_focus c0 1 #v[tc, tp0] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 _ _ rfl).2
+      ((focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 _ _ ⟨_, .nil _, rfl⟩).2
         ⟨fun _ => tp1, _, _, emit_cfg c0 .parent (2, 1), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c1 1 #v[tc, tp1] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 _ _ rfl).2
+      ((focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, rfl⟩).2
         ⟨fun _ => pure ⟨⟩, _, _, emit_cfg c1 .parent (2, 0), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c2 1 #v[tc, pure ⟨⟩] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_ret c2 1 _ _ 1 0 _ _ rfl).2
+      ((focus_step_head_ret c2 1 _ _ 1 0 _ _ ⟨_, .nil _, rfl⟩).2
         ⟨rfl, by rw [vector_remove_pair, vector_remove_pair]; rfl⟩)
   · exact (owned_step_sel c3 0 #v[tc] #v[.child] _ _ rfl).2 ⟨0, rfl, rfl⟩
   · exact (owned_step_focus c4 0 #v[tc] #v[.child] 0 _ _ rfl).2
-      ((focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 _ _ rfl).2
+      ((focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, rfl⟩).2
         ⟨fun _ => pure ⟨⟩, _, _, emit_cfg c4 .child (1, 1), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c5 0 #v[pure ⟨⟩] #v[.child] 0 _ _ rfl).2
-      ((focus_step_head_ret c5 0 _ _ 0 0 _ _ rfl).2
+      ((focus_step_head_ret c5 0 _ _ 0 0 _ _ ⟨_, .nil _, rfl⟩).2
         ⟨rfl, by rw [vector_remove_single, vector_remove_single]; rfl⟩)
   · exact absurd rfl Hlast
 
@@ -231,14 +231,12 @@ theorem phase_inv_closed : asep_closed phase_inv := by
   subst Eu
   exact ⟨next ph, owned_equ_Equivalence.refl _, rfl, rfl, rfl⟩
 
-def seen (payload : Nat × Nat) (w : World (writerE (CSLObs (Nat × Nat)))) : Prop :=
+def seen (payload : Nat × Nat) (w : AsepWorld) : Prop :=
   match w with
   | .obs (CSLObs.emit e) _ => e.value = payload
   | _ => False
 
-def endpoint (payload : Nat × Nat) :
-    ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) → World (writerE (CSLObs (Nat × Nat))) →
-      Prop :=
+def endpoint (payload : Nat × Nat) : AsepPred :=
   entails (.now (seen payload) : TiclL (writerE (CSLObs (Nat × Nat))))
 
 theorem phase_inv_inv (s : AsepState) : phase_inv s → ∃ ph,
@@ -252,9 +250,9 @@ theorem phase_inv_inv (s : AsepState) : phase_inv s → ∃ ph,
   rintro ⟨ph, E, EC, EP, EW⟩
   refine ⟨ph, E, EC, EP, EW, ?_, ?_⟩
   · simp only [endpoint, ticl_now, EC]
-    cases ph <;> simp [local_child, seen, emission, stamp] <;> exact .obs _ _
+    cases ph <;> simp [local_child, seen, emission, stamp]
   · simp only [endpoint, ticl_now, EP]
-    cases ph <;> simp [local_parent, seen, emission, stamp] <;> exact .obs _ _
+    cases ph <;> simp [local_parent, seen, emission, stamp]
 
 theorem parent_progress_remembered (s : AsepState) :
     phase_inv s →

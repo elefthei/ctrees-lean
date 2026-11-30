@@ -3,7 +3,6 @@ module
 
 public import Logic.Sep.OwnedInterp
 public import Logic.Setoid
-public import Lang.CoCSL.Sequential
 
 /-!
 # Modalities over a bare transition relation on owned configurations
@@ -21,28 +20,28 @@ open ITree (Effect)
 
 /-! ## A Kripke model of a bare transition relation -/
 
-abbrev StateModel (S : Type) (_E _B : Effect.{0}) (_X : Type) : Type := S
+abbrev StateModel (S : Type u) (_E _B : Effect.{0}) (_X : Type) : Type u := S
 
 /-- No observations: every world is `pure`. -/
 def NoObs : Effect.{0} := ⟨PEmpty, fun e => e.elim⟩
 
 @[instance_reducible]
-def rel_kripke {S : Type} (R : S → S → Prop) : Kripke (StateModel S) NoObs Bn where
+def rel_kripke {S : Type u} (R : S → S → Prop) : Kripke (StateModel S) NoObs Bn where
   ktrans s w s' w' := w = .pure ∧ w' = .pure ∧ R s s'
   ktrans_not_done h := h.1 ▸ .pure
 
-theorem rel_ktrans {S : Type} (R : S → S → Prop) {X : Type} {s s' : S} {w w' : World NoObs} :
+theorem rel_ktrans {S : Type u} (R : S → S → Prop) {X : Type} {s s' : S} {w w' : World.{0,0} NoObs} :
     @ktrans _ _ _ (rel_kripke R) X s w s' w' ↔ w = .pure ∧ w' = .pure ∧ R s s' := Iff.rfl
 
 /-- Leibniz equality is a model equality for any relation. -/
-instance rel_kripke_setoid {S : Type} (R : S → S → Prop) (X : Type) :
+instance rel_kripke_setoid {S : Type u} (R : S → S → Prop) (X : Type) :
     @KripkeSetoid (StateModel S) NoObs Bn (rel_kripke R) X Eq :=
   @KripkeSetoid.mk _ _ _ (rel_kripke R) _ _ ⟨Eq.refl, Eq.symm, Eq.trans⟩
     fun h tr => ⟨_, h ▸ tr, rfl⟩
 
 abbrev hprop := OwnedCfg → Prop
 
-def hlift (P : hprop) : StateModel OwnedCfg NoObs Bn Unit → World NoObs → Prop :=
+def hlift (P : hprop) : StateModel OwnedCfg NoObs Bn Unit → World.{0,0} NoObs → Prop :=
   fun c _ => P c
 
 def hAN (R : OwnedCfg → OwnedCfg → Prop) (P Q : hprop) : hprop :=
@@ -54,9 +53,9 @@ def hAU (R : OwnedCfg → OwnedCfg → Prop) (P Q : hprop) : hprop :=
 def hEU (R : OwnedCfg → OwnedCfg → Prop) (P Q : hprop) : hprop :=
   fun c => @Euc _ _ _ (rel_kripke R) Unit (hlift P) (hlift Q) c .pure
 def hAG (R : OwnedCfg → OwnedCfg → Prop) (P : hprop) : hprop :=
-  fun c => gfp (@agcF _ _ _ (rel_kripke R) Unit (hlift P)) c .pure
+  fun c => @agc _ _ _ (rel_kripke R) Unit (hlift P) c .pure
 def hEG (R : OwnedCfg → OwnedCfg → Prop) (P : hprop) : hprop :=
-  fun c => gfp (@egcF _ _ _ (rel_kripke R) Unit (hlift P)) c .pure
+  fun c => @egc _ _ _ (rel_kripke R) Unit (hlift P) c .pure
 
 def hTrue : hprop := fun _ => True
 def hAX (R : OwnedCfg → OwnedCfg → Prop) (Q : hprop) : hprop := hAN R hTrue Q
@@ -116,14 +115,14 @@ theorem can_step_rel (R : OwnedCfg → OwnedCfg → Prop) (c : OwnedCfg) :
   ⟨fun ⟨c', _, _, _, TR⟩ => ⟨c', TR⟩, fun ⟨c', TR⟩ => ⟨c', .pure, rfl, rfl, TR⟩⟩
 
 private theorem anc_rel_iff (R : OwnedCfg → OwnedCfg → Prop)
-    (p q : StateModel OwnedCfg NoObs Bn Unit → World NoObs → Prop) (c : OwnedCfg) :
+    (p q : StateModel OwnedCfg NoObs Bn Unit → World.{0,0} NoObs → Prop) (c : OwnedCfg) :
     @anc _ _ _ (rel_kripke R) Unit p q c .pure ↔
       p c .pure ∧ hcan_step R c ∧ ∀ c', R c c' → q c' .pure :=
   ⟨fun ⟨Hp, Hs, H⟩ => ⟨Hp, (can_step_rel R c).1 Hs, fun c' TR => H c' .pure ⟨rfl, rfl, TR⟩⟩,
    fun ⟨Hp, Hs, H⟩ => ⟨Hp, (can_step_rel R c).2 Hs, fun c' _ ⟨_, hw, TR⟩ => hw ▸ H c' TR⟩⟩
 
 private theorem enc_rel_iff (R : OwnedCfg → OwnedCfg → Prop)
-    (p q : StateModel OwnedCfg NoObs Bn Unit → World NoObs → Prop) (c : OwnedCfg) :
+    (p q : StateModel OwnedCfg NoObs Bn Unit → World.{0,0} NoObs → Prop) (c : OwnedCfg) :
     @enc _ _ _ (rel_kripke R) Unit p q c .pure ↔ p c .pure ∧ ∃ c', R c c' ∧ q c' .pure :=
   ⟨fun ⟨Hp, c', _, ⟨_, hw, TR⟩, HQ⟩ => ⟨Hp, c', TR, hw ▸ HQ⟩,
    fun ⟨Hp, c', TR, HQ⟩ => ⟨Hp, c', .pure, ⟨rfl, rfl, TR⟩, HQ⟩⟩

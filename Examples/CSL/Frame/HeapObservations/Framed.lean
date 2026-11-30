@@ -20,6 +20,8 @@ open Examples.CSL.Queue.Representation Examples.CSL.Queue.Operations Examples.CS
 open Examples.CSL.Queue.Trace Examples.CSL.Queue.Program Examples.CSL.Queue.Shared
 open ITree (Effect)
 
+universe v
+
 /-! ## A passively framed mutation loop -/
 
 /-- The passive frame: cell `2` holding `7`. -/
@@ -33,11 +35,11 @@ theorem mutation_framed_initial :
   decide
 
 /-- The batch model keeps the frame cell while recurrently showing either requested value. -/
-theorem mutation_framed_batches_agaf {X : Type} (memory : ManagedHeap)
-    (w : World (writerE (CSLObs (Nat × Nat)))) (value : Nat) :
+theorem mutation_framed_batches_agaf {X : Type v} (memory : ManagedHeap)
+    (w : World.{0,v} (writerE (CSLObs (Nat × Nat)))) (value : Nat) :
     (value = 1 ∨ value = 2) → memory.1 1 ≠ none → memory.1 2 = some 7 → NotDone w →
     entails (AG (AF (visWₜ (csl_heap fun m => m.1 1 = some value ∧ m.1 2 = some 7))))
-      (emit_batches mutation_logs mutation_next memory : ctreeW (CSLObs (Nat × Nat)) Bn X) w := by
+      (emit_batches mutation_logs mutation_next memory : ctreeW.{0,v} (CSLObs (Nat × Nat)) Bn X) w := by
   intro V H1 H2 Hw
   refine emit_batches_agaf mutation_logs mutation_next
     (fun m => m.1 1 ≠ none ∧ m.1 2 = some 7) (fun _ => 0)
@@ -76,7 +78,8 @@ theorem mutation_loop_framed_rr (value : Nat) (ctx : Ctx) (c : Nat) : (value = 1
 
 /-- A framed write records its post-memory before returning; the framed postcondition unpacks to
 the joined region. -/
-theorem mutation_return_framed (ctx : Ctx) (c : Nat) (w : World (writerE (CSLObs (Nat × Nat)))) :
+theorem mutation_return_framed (ctx : Ctx) (c : Nat)
+    (w : World.{0,0} (writerE (CSLObs (Nat × Nat)))) :
     NotDone w →
     entails (AX (.ret (frame_post mutation_frame (Qwrite 1 ctx c))))
       (instr_flow_erased (.write 1 1) (frame_state mutation_frame (own 1 0 ctx c))) w ∧
@@ -90,7 +93,7 @@ theorem mutation_return_framed (ctx : Ctx) (c : Nat) (w : World (writerE (CSLObs
 /-! ## Heap-prefix stability -/
 
 /-- The latest heap snapshot has no cell `2`. -/
-def heap_cell2_absent : World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def heap_cell2_absent : World.{0,0} (writerE (CSLObs (Nat × Nat))) → Prop :=
   fun w => ∃ memory, w = .obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.heap memory) ⟨⟩ ∧
     memory.1 2 = none
 
@@ -146,13 +149,13 @@ theorem finish_heap_predecessor_framed (ctx : Ctx) (c : Nat) :
 /-! ## A two-log iterator -/
 
 /-- One iteration logs `true`, then `false`, and continues. -/
-def two_log_body (_ : Unit) : CTree (stateE Bool) Bn (Unit ⊕ Unit) :=
+def two_log_body (_ : Unit) : CTree.{0,0} (stateE Bool) Bn (Unit ⊕ Unit) :=
   CTree.put true >>= fun _ => CTree.put false >>= fun _ => pure (.inl ())
 
 theorem two_log_body_run (σ : Bool) :
     interp_state (h_stateW (B := Bn)) (two_log_body ()) σ ~
       (emit_list [true, false] (pure (.inl (), false)) :
-        ctreeW Bool Bn ((Unit ⊕ Unit) × Bool)) := by
+        ctreeW.{0,0} Bool Bn ((Unit ⊕ Unit) × Bool)) := by
   unfold two_log_body
   rw [interp_state_bind]
   refine sbisim_trans (sbisim_clo_bind_eq (interp_state_put _ _) fun _ => sbisim_refl _) ?_
@@ -164,16 +167,16 @@ theorem two_log_body_run (σ : Bool) :
   exact sb_vis _ fun _ => sbisim_refl _
 
 /-- Every visible suffix of the iterator eventually logs `true`. -/
-theorem two_log_iterator_recurrence (σ : Bool) (w : World (writerE Bool)) : NotDone w →
+theorem two_log_iterator_recurrence (σ : Bool) (w : World.{0,0} (writerE Bool)) : NotDone w →
     entails (AG (AF (visWₜ fun value : Bool => value = true)))
-      (interp_state (h_stateW (B := Bn)) (CTree.iter two_log_body ()) σ) w := by
+      (interp_state (h_stateW (B := Bn)) (CTree.iter () two_log_body) σ) w := by
   intro Hw
   refine ag_state_iter_logs (h := h_stateW (B := Bn)) (X := Unit) (I := Unit)
     (fun _ _ => True) (k := two_log_body) (φ := AF (visWₜ fun value : Bool => value = true))
     (fun _ _ _ => ⟨(), false, [true, false], nofun, two_log_body_run _, trivial⟩)
     (fun o t v Hv H => by rw [← log_vis o t]; exact af_log Hv H)
     (fun _ _ v _ Hv => ?_) () σ w trivial Hw
-  rw [interp_state_unfold_iter]
+  apply (entails_equ _ (interp_state_unfold_iter _ two_log_body _ _)).2
   refine (proper_entails_meq _
     (sbisim_clo_bind_eq (two_log_body_run _) fun _ => sbisim_refl _)).2 ?_
   rw [emit_list_ret_bind]
@@ -182,7 +185,7 @@ theorem two_log_iterator_recurrence (σ : Bool) (w : World (writerE Bool)) : Not
 /-- A detached `false` suffix never logs `true`. -/
 theorem two_log_detached_suffix_no_target :
     ¬ entails (EF (visWₜ fun value : Bool => value = true))
-      (log false >>= fun _ => pure ((), false) : ctreeW Bool Bn (Unit × Bool)) .pure := by
+      (log false >>= fun _ => pure ((), false) : ctreeW.{0,0} Bool Bn (Unit × Bool)) .pure := by
   rw [log_vis]
   intro H
   rcases eu_vis.2 H with H | ⟨_, _, H⟩
@@ -198,12 +201,12 @@ theorem invalid_and_double_free_prefix (ctx : Ctx) (c : Nat) :
     let allocated := managed_alloc managed_empty 1 2
     let freed : ManagedHeap := (hfree_block 1 2 allocated.1, hfree 1 allocated.2)
     (instr_flow_erased (.bind (.free 2) fun _ => .ret ()) (allocated, (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) ∧
     (instr_flow_erased (.bind (.alloc 2) fun base =>
         .bind (.free base) fun _ => .bind (.free base) fun _ => .ret ())
         (managed_empty, (ctx, c)) ~
       emit_list [CSLObs.heap allocated, .heap freed]
-        (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
+        (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) := by
   intro allocated freed
   refine ⟨instr_flow_free_invalid _ _ _ rfl, ?_⟩
   refine sbisim_trans (instr_flow_alloc_first 2 1 _ _ (by decide) (by decide)

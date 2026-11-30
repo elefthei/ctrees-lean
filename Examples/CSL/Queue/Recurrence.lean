@@ -30,15 +30,15 @@ include HP
 /-- The recurrence theorem, generic in the occurrence bound (Rocq `find_index Nat.eqb` is
 `find_index Nat.beq`). -/
 theorem rotate_agaf_core (h allocs : Heap) (ctx : Ctx) (c : Nat) (ns vs : List Nat) (d : Nat)
-    (w : World (writerE (CSLObs Nat))) :
+    (w : World.{0,0} (writerE (CSLObs Nat))) :
     NotDone w → qrep hdr ns vs h → find_index Nat.beq nl vs = some d →
     entails (AG (AF (visWₜ (csl_indexed P))))
       (interp_state (sh (A := Nat)) (rotate hdr) ((h, allocs), (ctx, c))) w := by
   intro Hd Hq Hf
-  refine ag_state_iter_logs (sh (A := Nat)) (X := PUnit)
-    (fun (_ : PUnit) (s : SSig) => ∃ ns vs d, qrep hdr ns vs s.1.1 ∧
+  refine ag_state_iter_logs (sh (A := Nat)) (X := PUnit.{1})
+    (fun (_ : PUnit.{1}) (s : SSig) => ∃ ns vs d, qrep hdr ns vs s.1.1 ∧
       find_index Nat.beq nl vs = some d)
-    (k := fun _ : PUnit => rot_body hdr) (φ := AF (visWₜ (csl_indexed P)))
+    (k := fun _ : PUnit.{1} => rot_body hdr) (φ := AF (visWₜ (csl_indexed P)))
     ?_ ?_ ?_ ⟨⟩ _ w ⟨ns, vs, d, Hq, Hf⟩ Hd
   · rintro ⟨⟩ ⟨⟨h1, allocs1⟩, ctx1, c1⟩ ⟨ns1, vs1, d1, Hq1, Hf1⟩
     obtain _ | ⟨v1, vs1'⟩ := vs1
@@ -56,10 +56,10 @@ theorem rotate_agaf_core (h allocs : Heap) (ctx : Ctx) (c : Nat) (ns vs : List N
     rwa [log_vis] at Hlog
   · rintro ⟨⟩ ⟨⟨h1, allocs1⟩, ctx1, c1⟩ w' ⟨ns1, vs1, d1, Hq1, Hf1⟩ Hw
     refine u_state_iter_prefix_ghost (sh (A := Nat)) (q := .A)
-      (fun (m : Nat × Nat) (_ : PUnit) (s : SSig) z => NotDone z ∧ ∃ ns vs d,
+      (fun (m : Nat × Nat) (_ : PUnit.{1}) (s : SSig) z => NotDone z ∧ ∃ ns vs d,
         qrep hdr ns vs s.1.1 ∧ find_index Nat.beq nl vs = some d ∧
           m = (kb - csl_counter s, d))
-      lexnat (k := fun _ : PUnit => rot_body hdr) lexnat_wf ?_ (kb - c1, d1) ⟨⟩ _ w' Hw
+      lexnat (k := fun _ : PUnit.{1} => rot_body hdr) lexnat_wf ?_ (kb - c1, d1) ⟨⟩ _ w' Hw
       ⟨Hw, ns1, vs1, d1, Hq1, Hf1, rfl⟩
     rintro m ⟨⟩ ⟨⟨h2, allocs2⟩, ctx2, c2⟩ w2 Hd2 ⟨-, ns2, vs2, d2, Hq2, Hf2, Hm⟩
     obtain _ | ⟨v2, vs2'⟩ := vs2
@@ -110,38 +110,39 @@ theorem rotate_agaf_pop_fresh (hdr nl : Nat) (h allocs : Heap) (ctx : Ctx) (c : 
 /-- Control 1: on the empty queue the first dereference is out of footprint, so the run is
 stuck and satisfies no `AG` formula. -/
 theorem empty_queue_no_ag (hdr : Nat) (h allocs : Heap) (ctx : Ctx) (c : Nat) (vs : List Nat)
-    (w : World (writerE (CSLObs Nat))) (φ : TiclL (writerE (CSLObs Nat))) :
+    (w : World.{0,0} (writerE (CSLObs Nat))) (φ : TiclL.{0,0} (writerE (CSLObs Nat))) :
     qrep hdr [] vs h → ¬ entails (AG φ) (run hdr ((h, allocs), (ctx, c))) w := by
   intro Hq H
   have H0 := qrep_null _ _ _ _ Hq
   have Hhd : h (hdr + 1) = some 0 := Hq.2.1
   have hbody : interp_state (sh (A := Nat)) (rot_body hdr) ((h, allocs), (ctx, c)) ~
-      (CTree.stuck : ctreeW (CSLObs Nat) Bn ((PUnit ⊕ PUnit) × SSig)) :=
+      (CTree.stuck : ctreeW.{0,0} (CSLObs Nat) Bn ((PUnit.{1} ⊕ PUnit.{1}) × SSig)) :=
     sbisim_trans (interp_heapW_rd CSLObs.heap (h_sum csl_context_handler csl_emit_handler)
         (hdr + 1) h allocs (ctx, c) 0 _ Hhd)
       (interp_heapW_rd_missing CSLObs.heap (h_sum csl_context_handler csl_emit_handler)
         0 h allocs (ctx, c) _ H0)
   have hst : run hdr ((h, allocs), (ctx, c)) ~
-      (CTree.stuck : ctreeW (CSLObs Nat) Bn (PUnit × SSig)) := by
-    rw [run, rotate, interp_state_unfold_iter]
+      (CTree.stuck : ctreeW.{0,0} (CSLObs Nat) Bn (PUnit.{1} × SSig)) := by
+    unfold run rotate
+    apply sbisim_equ_l (interp_state_unfold_iter _ _ _ _)
     refine sbisim_trans (sbisim_clo_bind_eq hbody fun _ => sbisim_refl _) ?_
     rw [stuck_bind]; exact sbisim_refl _
   exact ag_stuck ((proper_entails_meq _ hst).1 H)
 
 /-- Every logged payload satisfies `Q` (Rocq `obs_sat`). -/
-def obs_sat (Q : Nat → Prop) : World (writerE (CSLObs Nat)) → Prop :=
+def obs_sat (Q : Nat → Prop) : World.{0,0} (writerE (CSLObs Nat)) → Prop :=
   fun w => ∀ o, w = .obs (E := writerE (CSLObs Nat)) (.emit o) ⟨⟩ → Q o.value
 
 /-- Control 2, as an invariance: rotation permutes the queue, so every logged payload is a member
 of the initial payload list. -/
 theorem rotate_ag_obs (hdr : Nat) (h allocs : Heap) (ctx : Ctx) (c : Nat) (ns vs : List Nat)
-    (w : World (writerE (CSLObs Nat))) (Q : Nat → Prop) :
+    (w : World.{0,0} (writerE (CSLObs Nat))) (Q : Nat → Prop) :
     (∀ x, x ∈ vs → Q x) → NotDone w → qrep hdr ns vs h → ns ≠ [] → obs_sat Q w →
     entails (AG (.now (obs_sat Q)))
       (interp_state (sh (A := Nat)) (rotate hdr) ((h, allocs), (ctx, c))) w := by
   intro HQ Hd Hq Hne Hw
-  refine ag_state_iter (sh (A := Nat)) (k := fun _ : PUnit => rot_body hdr)
-    (fun (_ : PUnit) (s : SSig) (w : World (writerE (CSLObs Nat))) =>
+  refine ag_state_iter (sh (A := Nat)) (k := fun _ : PUnit.{1} => rot_body hdr)
+    (fun (_ : PUnit.{1}) (s : SSig) (w : World.{0,0} (writerE (CSLObs Nat))) =>
       (∃ ns' vs', qrep hdr ns' vs' s.1.1 ∧ ns' ≠ [] ∧ ∀ x, x ∈ vs' → Q x) ∧ obs_sat Q w)
     Hd ⟨⟨ns, vs, Hq, Hne, HQ⟩, Hw⟩ ?_
   rintro ⟨⟩ ⟨⟨h1, allocs1⟩, ctx1, c1⟩ w' Hd' ⟨⟨ns1, vs1, Hq1, Hne1, Hin1⟩, Hw'⟩

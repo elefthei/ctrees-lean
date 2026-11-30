@@ -148,7 +148,7 @@ theorem absent_never_observed_framed (hdr : Nat) (ns vs : List Nat) (nlv : Nat)
 
 /-- An empty owned queue is stuck even beside a large populated frame. -/
 theorem empty_queue_no_ag_framed (hdr : Nat) (vs : List Nat) (h f allocs : Heap) (ctx : Ctx)
-    (c : Nat) (w : World (writerE (CSLObs Nat))) (φ : TiclL (writerE (CSLObs Nat))) :
+    (c : Nat) (w : World.{0,0} (writerE (CSLObs Nat))) (φ : TiclL.{0,0} (writerE (CSLObs Nat))) :
     qrepX hdr [] vs h → hdisj h f → f 0 = none →
       ¬ entails (AG φ) (run hdr ((hunion h f, allocs), (ctx, c))) w := fun hx hd hf =>
   empty_queue_no_ag hdr _ allocs ctx c vs w φ (qrepX_frame _ _ _ _ _ hx hd hf)

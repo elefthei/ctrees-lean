@@ -18,8 +18,9 @@ open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Examples.CSL.Queue.Representation
 open ITree (Effect)
 
 /-- The memory operations of one rotation; `emit_value` chooses the observation alphabet. -/
-def queue_turn {E B : Effect.{0}} [heapE -< E] {X : Type} (emit_value : Nat → CTree E B PUnit)
-    (hdr : Nat) (tail : CTree E B X) : CTree E B X :=
+def queue_turn {E B : Effect.{0}} [heapE -< E] {X : Type}
+    (emit_value : Nat → CTree.{0,0} E B PUnit.{1}) (hdr : Nat) (tail : CTree.{0,0} E B X) :
+    CTree.{0,0} E B X :=
   heap_read (hdr + 1) >>= fun a =>
   heap_read a >>= fun value =>
   emit_value value >>= fun _ =>
@@ -43,27 +44,27 @@ def queue_turn_logs {A : Type} (event : CSLObs A) (hdr a next last : Nat)
   [event, .heap (h1, al), .heap (h2, al), .heap (h3, al), .heap (h4, al)]
 
 theorem queue_turn_equ {E B : Effect.{0}} [heapE -< E] {X : Type}
-    (emit_value : Nat → CTree E B PUnit) (hdr : Nat) (t u : CTree E B X) :
+    (emit_value : Nat → CTree.{0,0} E B PUnit.{1}) (hdr : Nat) (t u : CTree.{0,0} E B X) :
     t = u → queue_turn emit_value hdr t = queue_turn emit_value hdr u :=
   congrArg _
 
 theorem queue_turn_bind {E B : Effect.{0}} [heapE -< E] {X Y : Type}
-    (emit_value : Nat → CTree E B PUnit) (hdr : Nat) (tail : CTree E B X)
-    (k : X → CTree E B Y) :
+    (emit_value : Nat → CTree.{0,0} E B PUnit.{1}) (hdr : Nat) (tail : CTree.{0,0} E B X)
+    (k : X → CTree.{0,0} E B Y) :
     (queue_turn emit_value hdr tail >>= k) = queue_turn emit_value hdr (tail >>= k) := by
   simp only [queue_turn, bind_assoc]
 
 /-- The rotation correspondence, stated at the CSL handler `sh` for any emission whose
 interpretation logs one observation and advances the counter. -/
 theorem queue_turn_spec {A X : Type}
-    (emit_value : Nat → CTree (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn PUnit)
+    (emit_value : Nat → CTree.{0,0} (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn PUnit.{1})
     (observe_value : Nat → Nat → CSLObs A)
-    (Emit : ∀ value h allocs ctx c (tail : CTree (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X),
+    (Emit : ∀ value h allocs ctx c (tail : CTree.{0,0} (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X),
       interp_state sh (emit_value value >>= fun _ => tail) ((h, allocs), (ctx, c)) ~
         (log (observe_value value c) >>= fun _ =>
           interp_state sh tail ((h, allocs), (ctx, c + 1))))
     (hdr a : Nat) (ns : List Nat) (value : Nat) (values : List Nat) (h allocs : Heap) (ctx : Ctx)
-    (c : Nat) (tail : CTree (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X) :
+    (c : Nat) (tail : CTree.{0,0} (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X) :
     qrep hdr (a :: ns) (value :: values) h →
     interp_state sh (queue_turn emit_value hdr tail) ((h, allocs), (ctx, c)) ~
       emit_list (queue_turn_logs (observe_value value c) hdr a (ns.headD 0)
@@ -71,7 +72,7 @@ theorem queue_turn_spec {A X : Type}
         (interp_state sh tail
           ((rot_heap hdr a (ns.headD 0) (zof hdr ns) h, allocs), (ctx, c + 1))) := by
   intro Hq
-  let other : (e : (stateE Ctx ⊕ₑ writerE A).I) → StateT SSig (ctreeW (CSLObs A) Bn) _ :=
+  let other : (e : (stateE Ctx ⊕ₑ writerE A).I) → StateT SSig (ctreeW.{0,0} (CSLObs A) Bn) _ :=
     h_sum csl_context_handler csl_emit_handler
   have Hq' := Hq
   obtain ⟨Hwf, Hhd, Htl, Hch, -, -⟩ := Hq'

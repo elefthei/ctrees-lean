@@ -38,12 +38,13 @@ theorem loop_turn (a v tag : Nat) (h : ManagedHeap) (ctx : Ctx) (c : Nat) :
     (k := fun _ => tE a v tag) (result := PUnit.unit)
     (σ1 := ((upd heap a v, allocs), (ctx, c))) (before := [CSLObs.heap (upd heap a v, allocs)])
     (after := [CSLObs.emit (stamp (tag, v) c)]) _ _ _ ?_ ?_
-  · show heap_handlerW CSLObs.heap (.write a v) ((heap, allocs), (ctx, c)) = _
-    rw [heap_handlerW_wr_some CSLObs.heap a heap allocs (ctx, c) v v Hv]; rfl
+  · show heap_handlerW CSLObs.heap (.write a v) ((heap, allocs), (ctx, c)) ≅ _
+    rw [heap_handlerW_wr_some CSLObs.heap a heap allocs (ctx, c) v v Hv]
+    exact equ_refl _
   refine .user (E := sE) (B := Bn) (Sg := SSig) (e := (Sum.inr (Sum.inr (tag, v)) : sE.I))
     (k := fun _ => tY a v tag) (result := PUnit.unit)
     (σ1 := ((upd heap a v, allocs), (ctx, c + 1))) (before := [CSLObs.emit (stamp (tag, v) c)])
-    (after := []) _ _ _ rfl ?_
+    (after := []) _ _ _ (equ_refl _) ?_
   exact .yield _ _
 
 def loop_inv (a v : Nat) (_ : Unit) (s : SSig) : Prop := (csl_memory s).1 a = some v
@@ -60,7 +61,7 @@ theorem loop_closed (a v tag : Nat) :
   exact ⟨(), ((upd h.1 a v, h.2), (ctx, c + 1)), _, loop_turn a v tag h ctx c Hv,
     by simp [loop_inv, csl_memory, upd]⟩
 
-theorem loop_af_focused (a v tag : Nat) (s : SSig) (w : World (writerE (CSLObs (Nat × Nat)))) :
+theorem loop_af_focused (a v tag : Nat) (s : SSig) (w : AsepWorld) :
     loop_inv a v () s → NotDone w →
     entails (AF (visWₜ (csl_indexed fun e => e.value = (tag, v))))
       (run_nd_pool #v[cloop a v tag] (some 0) s) w := by
@@ -73,7 +74,7 @@ theorem loop_af_focused (a v tag : Nat) (s : SSig) (w : World (writerE (CSLObs (
   exact af_emit_list_member _ _ _ _ (CSLObs.emit (stamp (tag, v) c)) Hw (by simp) rfl
 
 theorem loop_af (a v tag : Nat) (s : SSig) (focus : Option (Fin 1))
-    (w : World (writerE (CSLObs (Nat × Nat)))) :
+    (w : AsepWorld) :
     loop_inv a v () s → NotDone w →
     entails (AF (visWₜ (csl_indexed fun e => e.value = (tag, v))))
       (run_nd_pool #v[cloop a v tag] focus s) w := by
@@ -88,7 +89,7 @@ theorem loop_af (a v tag : Nat) (s : SSig) (focus : Option (Fin 1))
     exact loop_af_focused a v tag s w Hv Hw
 
 theorem loop_agaf (a v tag : Nat) (s : SSig) (focus : Option (Fin 1))
-    (w : World (writerE (CSLObs (Nat × Nat)))) :
+    (w : AsepWorld) :
     loop_inv a v () s → NotDone w →
     entails (AG (AF (visWₜ (csl_indexed fun e => e.value = (tag, v)))))
       (run_nd_pool #v[cloop a v tag] focus s) w := by
@@ -101,18 +102,16 @@ theorem loop_agaf (a v tag : Nat) (s : SSig) (focus : Option (Fin 1))
   simp only [log, vis_bind, pure_bind'] at Hlog
   exact Hlog
 
-def child_obligation : TiclAt (writerE (CSLObs (Nat × Nat))) (Unit × SSig) false :=
+def child_obligation : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) false :=
   AF (visWₜ (csl_indexed fun e => e.value = (1, 1)))
 
-def parent_obligation : TiclAt (writerE (CSLObs (Nat × Nat))) (Unit × SSig) false :=
+def parent_obligation : TiclAt (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig) false :=
   AF (visWₜ (csl_indexed fun e => e.value = (0, 8)))
 
-def child_pred : ctreeW (CSLObs (Nat × Nat)) Bn (Unit × SSig) →
-    World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def child_pred : AsepPred :=
   entails child_obligation
 
-def parent_pred : ctreeW (CSLObs (Nat × Nat)) Bn (Unit × SSig) →
-    World (writerE (CSLObs (Nat × Nat))) → Prop :=
+def parent_pred : AsepPred :=
   entails parent_obligation
 
 theorem child_local_ag : agc child_pred (owned_interp (project .child c0)) .pure := by

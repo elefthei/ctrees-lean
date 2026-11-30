@@ -75,19 +75,19 @@ def new_queue_logs {A : Type} (hdr : Nat) (values : List Nat) (memory : ManagedH
 
 theorem fill_nodes_logs_after {A : Type} (first : Nat) (values : List Nat)
     (memory : ManagedHeap) :
-    after_logs (fill_nodes_logs (A := A) first values memory)
+    after_logs.{0,r} (fill_nodes_logs (A := A) first values memory)
         (.obs (E := writerE (CSLObs A)) (.heap memory) ⟨⟩) =
       .obs (E := writerE (CSLObs A)) (.heap (fill_nodes_heap first values memory.1, memory.2)) ⟨⟩ :=
   write_snapshots_after _ _
 
 theorem init_queue_logs_after {A : Type} (hdr : Nat) (values : List Nat) (memory : ManagedHeap)
-    (w : World (writerE (CSLObs A))) :
+    (w : World.{0,r} (writerE (CSLObs A))) :
     after_logs (init_queue_logs (A := A) hdr values memory) w =
       .obs (E := writerE (CSLObs A)) (.heap (init_queue_heap hdr values memory.1, memory.2)) ⟨⟩ :=
   fill_nodes_logs_after (hdr + 2) values _
 
 theorem new_queue_logs_after {A : Type} (hdr : Nat) (values : List Nat) (memory : ManagedHeap)
-    (w : World (writerE (CSLObs A))) :
+    (w : World.{0,r} (writerE (CSLObs A))) :
     after_logs (new_queue_logs (A := A) hdr values memory) w =
       .obs (E := writerE (CSLObs A)) (.heap (new_queue_heap hdr values memory.1,
         upd memory.2 hdr (2 * (values.length + 1)))) ⟨⟩ :=
@@ -96,7 +96,7 @@ theorem new_queue_logs_after {A : Type} (hdr : Nat) (values : List Nat) (memory 
 /-- A logged run retains the complete constructor prefix and its final heap snapshot on the
 program-observation side of the sum. -/
 theorem new_queue_logs_afterW {A : Type} (hdr : Nat) (values : List Nat) (memory : ManagedHeap)
-    (w : World (writerE (CSLObs A ⊕ Nat))) :
+    (w : World.{0,1} (writerE (CSLObs A ⊕ Nat))) :
     after_logs ((new_queue_logs (A := A) hdr values memory).map Sum.inl) w =
       .obs (E := writerE (CSLObs A ⊕ Nat)) (.inl (.heap (new_queue_heap hdr values memory.1,
         upd memory.2 hdr (2 * (values.length + 1))))) ⟨⟩ :=
@@ -149,18 +149,20 @@ theorem denote_rotate_once (q hdr : Nat) :
   simp only [rotate_once, denote_flow, bind_assoc, pure_bind']
 
 private theorem denote_rotate_once_bind {X : Type} (q hdr : Nat)
-    (K : Option Unit → CTree CEff Bn X) :
+    (K : Option Unit → CTree.{0,0} CEff Bn X) :
     (denote_flow (rotate_once q hdr) >>= K) =
       (denote (rotate_once q hdr) >>= fun _ => K (some ())) := by
   simp only [denote, denote_rotate_once, bind_assoc, pure_bind']
 
 theorem denote_worker (q hdr : Nat) :
-    denote (worker q hdr) =
+    (denote (worker q hdr)).observe =
       (denote (rotate_once q hdr) >>= fun _ =>
-        source_yield >>= fun _ => .guard (denote (worker q hdr))) := by
-  conv => lhs; rw [denote, worker, denote_flow, unfold_iter]
-  simp only [denote, worker, denote_flow, denote_rotate_once, bind_assoc, source_yield,
-    vis_bind, pure_bind', guard_bind]
+        source_yield >>= fun _ => .guard (denote (worker q hdr))).observe := by
+  conv => lhs; unfold denote worker
+  rw [source_raw_until, source_raw_bind, denote_rotate_once_bind]
+  dsimp only
+  rw [source_raw_bind, source_raw_yield_head]
+  rfl
 
 theorem denote_parallel_queues (u v : Nat) :
     denote (parallel_queues u v) =
@@ -175,7 +177,7 @@ under the lifted `interp_state sh`, and continue with identical prefixes. -/
 local macro "rotate_effect " law:term : tactic => `(tactic| (
   rw [interp_rr_bind]
   refine sbisim_trans $law ?_
-  rw [interp_state_bind, translate_bind, bind_assoc]
+  rw [interp_state_bind, translate_bind, lift_bind, bind_assoc]
   refine sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_
   dsimp only))
 
@@ -183,8 +185,8 @@ theorem interp_rr_rotate_once (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
     (q hdr : Nat) (K : Option Unit → Thread sE Bn) (m : Nat) (s : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (rotate_once q hdr) >>= K)) (some i) m
         s ~
-      (translate relabel_log (interp_state sh (turn q hdr) s) >>= fun p =>
-        interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.2) := by
+      (CTree.lift (translate relabel_log (interp_state sh (turn q hdr) s)) >>= fun p =>
+        interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.down.2) := by
   unfold rotate_once turn turnk queue_turn
   rotate_effect (interp_rr_read _ _ _ _ _ _ _)
   rotate_effect (interp_rr_read _ _ _ _ _ _ _)
@@ -195,9 +197,9 @@ theorem interp_rr_rotate_once (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
   rotate_effect (interp_rr_write _ _ _ _ _ _ _ _)
   rotate_effect (interp_rr_write _ _ _ _ _ _ _ _)
   refine sbisim_trans (interp_rr_write _ _ _ _ _ _ _ _) ?_
-  rw [interp_state_bind, translate_bind, bind_assoc]
+  rw [interp_state_bind, translate_bind, lift_bind, bind_assoc]
   refine sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_
-  simp only [interp_state_ret, translate_ret, pure_bind']
+  rw [interp_state_ret, translate_ret]
   exact sbisim_refl _
 
 theorem queue_pick_next (n : Nat) : rr_pick 1 n = queue_slot (n + 1) := by
@@ -207,11 +209,13 @@ theorem queue_pick_next (n : Nat) : rr_pick 1 n = queue_slot (n + 1) := by
 private theorem interp_rr_worker (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (q hdr m : Nat) (s : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote (worker q hdr))) (some i) m s ~
-      (translate relabel_log (interp_state sh (turn q hdr) s) >>= fun p =>
-        interp_schedule_rr sh (n + 1) (ts.set i (.guard (denote (worker q hdr)))) none m p.2) := by
+      (CTree.lift (translate relabel_log (interp_state sh (turn q hdr) s)) >>= fun p =>
+        interp_schedule_rr sh (n + 1) (ts.set i (.guard (denote (worker q hdr))))
+          none m p.down.2) := by
   show interp_schedule_rr sh (n + 1)
     (ts.set i (denote_flow (.untilNone _) >>= fun _ => pure ⟨⟩)) (some i) m s ~ _
-  rw [interp_rr_until_none, interp_rr_bind]
+  refine sbisim_equ_l (interp_rr_until_none _ _ _ _ _ _ _) ?_
+  rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_rotate_once n ts i q hdr _ m s)
     (sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_)
   dsimp only
@@ -225,11 +229,11 @@ private theorem interp_rr_worker (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
 (`interp_schedule_rr_select`) moves to the other slot. -/
 theorem queue_pool_turn (u v n : Nat) (g2 g1 : Bool) (s : SSig) :
     interp_schedule_rr sh 2 (queue_workers u v g2 g1) (some (queue_slot n)) n s ~
-      (translate relabel_log (interp_state sh (turn (tagof n) (hdrof u v n)) s) >>= fun p =>
-        .vis (E := writerE (CSLObs (Nat × Nat) ⊕ Nat)) (.inr (slot_index (queue_slot (n + 1))))
+      (CTree.lift (translate relabel_log (interp_state sh (turn (tagof n) (hdrof u v n)) s)) >>=
+        fun p => .vis (E := writerE (CSLObs (Nat × Nat) ⊕ Nat)) (.inr (slot_index (queue_slot (n + 1))))
           fun _ => interp_schedule_rr sh 2
             (queue_workers u v (if n % 2 = 0 then g2 else true) (if n % 2 = 0 then true else g1))
-            (some (queue_slot (n + 1))) (n + 1) p.2) := by
+            (some (queue_slot (n + 1))) (n + 1) p.down.2) := by
   by_cases hn : n % 2 = 0
   · have hs : queue_slot n = 1 := by simp [queue_slot, hn]
     rw [hs, tagof_even n hn, hdrof_even u v n hn]
@@ -242,7 +246,7 @@ theorem queue_pool_turn (u v n : Nat) (g2 g1 : Bool) (s : SSig) :
       · exact interp_schedule_rr_guard sh 1 _ 1 _ n s rfl
     refine sbisim_trans hg (sbisim_trans (interp_rr_worker 1 _ 1 1 u n s)
       (sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_))
-    refine sbisim_trans (interp_schedule_rr_select sh 1 _ n p.2) ?_
+    refine sbisim_trans (interp_schedule_rr_select sh 1 _ n p.down.2) ?_
     rw [queue_pick_next]
     exact sbisim_refl _
   · have hs : queue_slot n = 0 := by simp [queue_slot, hn]
@@ -256,7 +260,7 @@ theorem queue_pool_turn (u v n : Nat) (g2 g1 : Bool) (s : SSig) :
       · exact interp_schedule_rr_guard sh 1 _ 0 _ n s rfl
     refine sbisim_trans hg (sbisim_trans (interp_rr_worker 1 _ 0 2 v n s)
       (sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_))
-    refine sbisim_trans (interp_schedule_rr_select sh 1 _ n p.2) ?_
+    refine sbisim_trans (interp_schedule_rr_select sh 1 _ n p.down.2) ?_
     rw [queue_pick_next]
     exact sbisim_refl _
 
@@ -270,10 +274,11 @@ theorem queue_pool_bisim (u v n : Nat) (g2 g1 : Bool) (s : SSig) :
       interp_schedule_rr sh 2 (queue_workers u v x.2.1 x.2.2.1) (some (queue_slot x.1)) x.1
         x.2.2.2)
     (fun x => srun u v x.1 x.2.2.2)
-    (fun x => translate relabel_log (interp_state sh (turn (tagof x.1) (hdrof u v x.1)) x.2.2.2))
+    (fun x => CTree.lift (translate relabel_log
+      (interp_state sh (turn (tagof x.1) (hdrof u v x.1)) x.2.2.2)))
     (fun x => .inr (slot_index (queue_slot (x.1 + 1))))
     (fun x p => (x.1 + 1, if x.1 % 2 = 0 then x.2.1 else true,
-      if x.1 % 2 = 0 then true else x.2.2.1, p.2))
+      if x.1 % 2 = 0 then true else x.2.2.1, p.down.2))
     (fun _ => True)
     (fun x _ => queue_pool_turn u v x.1 x.2.1 x.2.2.1 x.2.2.2)
     (fun x _ => srun_turn u v x.1 x.2.2.2)
@@ -296,12 +301,12 @@ theorem srun_pop (u v n hdr tag a : Nat) (ns : List Nat) (pv : Nat) (vs : List N
   rintro rfl rfl hq
   refine sbisim_trans (srun_turn u v n _) ?_
   unfold turn
-  refine sbisim_trans (sbisim_clo_bind_eq (translate_sbisim relabel_log
-    (turnk_spec (tagof n) (hdrof u v n) a ns pv vs h allocs ctx c (pure ⟨⟩ : CTree sE Bn PUnit)
-      hq)) fun _ => sbisim_refl _) ?_
-  rw [translate_emit_list, emit_list_bind]
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (translate_sbisim relabel_log
+    (turnk_spec (tagof n) (hdrof u v n) a ns pv vs h allocs ctx c
+      (pure ⟨⟩ : CTree.{0,0} sE Bn PUnit.{1}) hq))) fun _ => sbisim_refl _) ?_
+  rw [translate_emit_list, lift_emit_list, emit_list_bind]
   refine emit_list_sbisim _ ?_
-  rw [interp_state_ret, translate_ret, pure_bind', log_vis]
+  rw [interp_state_ret, translate_ret, log_vis]
   exact sbisim_refl _
 
 /-- The first four pops of two disjoint queues under the shared source round-robin scheduler:
@@ -350,20 +355,21 @@ theorem parallel_queues_four_pop_bisim (u a b v d : Nat) (h allocs : Heap) (x y 
 
 /-- Queue 1 takes the first source turn; a fault there faults the whole run. -/
 private theorem parallel_queues_first_turn_stuck (u v : Nat) (s : SSig) :
-    interp_state sh (turn 1 u) s ~ (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) →
+    interp_state sh (turn 1 u) s ~
+      (.stuck : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (PUnit.{1} × SSig)) →
     run_rr (parallel_queues u v) s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   intro hf
   refine sbisim_trans (run_rr_fork_bind _ _ s) ?_
   refine sbisim_trans (queue_pool_turn u v 0 false false s) ?_
-  refine sbisim_trans (sbisim_clo_bind_eq (translate_sbisim relabel_log hf)
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (translate_sbisim relabel_log hf))
     fun _ => sbisim_refl _) ?_
-  rw [translate_stuck, stuck_bind]
+  rw [translate_stuck, lift_stuck, stuck_bind]
   exact sbisim_refl _
 
 theorem parallel_queues_hemp_stuck (u v : Nat) (ctx : Ctx) (c : Nat) :
     run_rr (parallel_queues u v) (managed_empty, (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   apply parallel_queues_first_turn_stuck
   unfold turn turnk queue_turn
   exact interp_heapW_rd_missing CSLObs.heap (h_sum csl_context_handler csl_emit_handler) (u + 1)
@@ -576,7 +582,8 @@ theorem interp_fair_new_queue (sch : Scheduler) (n : Nat) (ts : Pool sE Bn (n + 
     new_queue_heap_owned hdr values h hpos hfree,
     interp_fair_new_queue_first sch n ts i values hdr K st h allocs ctx c hpos hfree hfirst⟩
 
-private theorem sb_of_eq {W X : Type} {t u : ctreeW W Bn X} (h : t = u) : t ~ u :=
+private theorem sb_of_eq {W : Type} {X : Type 1} {t u : ctreeW.{0,1} W Bn X} (h : t = u) :
+    t ~ u :=
   h ▸ sbisim_refl _
 
 theorem run_fair_allocated_parallel (sch : Scheduler) (values1 values2 : List Nat)
@@ -717,7 +724,7 @@ theorem allocated_parallel_queues_empty_stuck (values : List Nat) (ctx : Ctx) (c
     ∃ u v, run_rr (allocated_parallel_queues [] values) (managed_empty, (ctx, c)) ~
       emit_list ((new_queue_logs u [] managed_empty ++
           new_queue_logs v values (new_queue_heap u [] hemp, upd hemp u 2)).map Sum.inl)
-        (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   obtain ⟨u, v, h, allocs, -, owned, run⟩ := run_rr_allocated_parallel [] values ctx c
   obtain ⟨⟨-, hhead, -, -, hnull, -⟩, -, -⟩ := owned_queues_sound _ _ _ _ _ _ _ owned
   refine ⟨u, v, sbisim_trans run (emit_list_sbisim _ ?_)⟩

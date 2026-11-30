@@ -104,7 +104,7 @@ def body (n : Nat) : CTree void1 Bn (Nat ⊕ Nat) :=
   else CTree.brn 2 fun i => pure (.inl (n.pred - if i = 0 then 0 else 1))
 
 theorem iter_body_ret (n : Nat) :
-    entails (ret= 7 .pure) (CTree.iter body n) (.pure : World void1) := by
+    entails (ret= 7 .pure) (CTree.iter n body) (.pure : World void1) := by
   refine ret_iter_wf (fun _ w => w = .pure) (InvImage (· < ·) Prod.fst)
     (InvImage.wf _ Nat.lt_wfRel.wf) ?_ n .pure rfl
   rintro m w rfl cont hcont
@@ -118,7 +118,7 @@ theorem iter_body_ret (n : Nat) :
     exact ret_guard.2 (hcont _ _ rfl (by show _ < m; rw [Nat.pred_eq_sub_one]; split <;> omega))
 
 example : Auc (entails (⊤ : TiclL void1))
-    (fun _ wd => DoneWith (fun x w => 7 = x ∧ .pure = w) wd) (CTree.iter body 3) .pure :=
+    (fun _ wd => DoneWith (fun x w => 7 = x ∧ .pure = w) wd) (CTree.iter 3 body) .pure :=
   af_ret_done _ (.matchA (iter_body_ret 3))
 
 /-! Delayed branching forgets branch order under strong bisimulation, but a cursor-driven
@@ -136,20 +136,14 @@ theorem delayed_branch_permutation : branch01 ~ branch10 :=
     (fun | ⟨0⟩ => ⟨⟨1⟩, sbisim_refl _⟩ | ⟨1⟩ => ⟨⟨0⟩, sbisim_refl _⟩)
 
 theorem refine_rr_branch01_zero :
-    refine_rr branch01 0 ~ (pure (0, 1) : CTree void1 Bn (Nat × Nat)) := by
-  rw [unfold_refine_rr]
-  simp only [branch01, unfold_br]
-  rw [unfold_refine_rr]
-  simp only [rr_pick]
-  exact sb_guard _
+    refine_rr branch01 0 ~ (pure (ULift.up.{1} (0, 1)) : CTree.{0,1} void1 Bn _) := by
+  refine sbisim_equ_l (equ_of_observe_eq (u := .guard (refine_rr (pure 0) 1)) rfl) ?_
+  exact sbisim_trans (sb_guard _) (equ_sbisim (equ_of_observe_eq rfl))
 
 theorem refine_rr_branch10_zero :
-    refine_rr branch10 0 ~ (pure (1, 1) : CTree void1 Bn (Nat × Nat)) := by
-  rw [unfold_refine_rr]
-  simp only [branch10, unfold_br]
-  rw [unfold_refine_rr]
-  simp only [rr_pick]
-  exact sb_guard _
+    refine_rr branch10 0 ~ (pure (ULift.up.{1} (1, 1)) : CTree.{0,1} void1 Bn _) := by
+  refine sbisim_equ_l (equ_of_observe_eq (u := .guard (refine_rr (pure 1) 1)) rfl) ?_
+  exact sbisim_trans (sb_guard _) (equ_sbisim (equ_of_observe_eq rfl))
 
 theorem refine_rr_not_sbisim_congruent : ¬ (refine_rr branch01 0 ~ refine_rr branch10 0) :=
   fun h => absurd (sbisim_ret_inv (sbisim_trans (sbisim_symm refine_rr_branch01_zero)
@@ -171,8 +165,7 @@ theorem rr_preserves_thread_branch (σ : Nat) :
     (by simp [rr_branch_thread])) (sb_br_id _ _ _ fun ⟨i⟩ => ?_)
   refine sbisim_trans (interp_schedule_rr_user h_stateW 0 _ 0 (StateOp.put (slot_index i))
     (fun _ => pure ⟨⟩) 0 σ (by simp; rfl)) ?_
-  simp only [h_stateW, translate_log_bind, translate_ret, bind_assoc, pure_bind]
-  refine sbisim_bind_eq _ fun _ => ?_
+  refine sb_vis (E := writerE (Nat ⊕ Nat)) (.inl (slot_index i)) fun _ => ?_
   refine sbisim_trans (interp_schedule_rr_ret h_stateW 0 _ 0 0 _ (by simp)) ?_
   exact interp_schedule_rr_empty h_stateW _ 0 _
 
@@ -208,11 +201,10 @@ def self_loop : CTree void1 Bn Nat :=
 theorem self_loop_not_af (R : Nat → World void1 → Prop) :
     ¬ Auc (entails (⊤ : TiclL void1)) (fun _ wd => DoneWith R wd) self_loop .pure := by
   intro H
-  have hunf : self_loop = .step self_loop := (unfold_iterS _ _).trans (pure_bind _ _)
-  have tr : ktrans (CTree.step self_loop) World.pure self_loop World.pure :=
-    ktrans_step.2 ⟨rfl, rfl, .pure⟩
-  rw [← hunf] at tr
-  exact acc_self_loop _ _ tr (af_done_accessible _ H)
+  have tr : ktrans self_loop World.pure (.guard self_loop) World.pure := .tau .pure .step
+  have hacc : Acc (kripke_step (M := CTree)) (.guard self_loop, World.pure) :=
+    (af_done_accessible _ H).inv tr
+  exact acc_self_loop _ _ (ktrans_guard.2 tr) hacc
 
 /-- Negative: an empty hidden choice has no transition, so `AF` cannot pass vacuously. -/
 def empty_choice : CTree void1 Bn Nat := CTree.brn 0 fun _ => pure 0

@@ -20,7 +20,8 @@ open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
 open ITree (Effect)
 
 local notation "WR" => writerE (CSLObs (Nat × Nat) ⊕ Nat)
-local notation "TW" => ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)
+set_option quotPrecheck false in
+local notation "TW" => ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)
 local notation "RR" => interp_schedule_rr sh
 
 section Helpers
@@ -689,8 +690,9 @@ theorem x_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
       allocs))) ⟨⟩) else qnext q P Q (FAIR (n + 1) (ts.set i (K (some false))) (some i) st ((h,
       allocs), (ctx, c))) w) :=
   fun H0 => (qnext_sb hP hQ (interp_fair_cas_value sch n ts i a expected desired current K st h
-    allocs ctx c H0)).trans ((by by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
-    <;> first | exact Iff.rfl | exact qnext_log_iff hlive))
+    allocs ctx c H0)).trans (by
+      by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
+      exact qnext_log_iff hlive)
 
 theorem u_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired current : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -707,8 +709,9 @@ theorem u_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
       (upd h a desired, allocs))) ⟨⟩)) else quntil q P Q (FAIR (n + 1) (ts.set i (K (some
       false))) (some i) st ((h, allocs), (ctx, c))) w) :=
   fun H0 => (quntil_sb hP hQ (interp_fair_cas_value sch n ts i a expected desired current K st h
-    allocs ctx c H0)).trans ((by by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
-    <;> first | exact Iff.rfl | exact quntil_log_iff hlive))
+    allocs ctx c H0)).trans (by
+      by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
+      exact quntil_log_iff hlive)
 
 theorem ag_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired current : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -722,8 +725,9 @@ theorem ag_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
       (CSLObs.heap (upd h a desired, allocs))) ⟨⟩) else entails (AG φ) (FAIR (n + 1) (ts.set i
       (K (some false))) (some i) st ((h, allocs), (ctx, c))) w) :=
   fun H0 => (proper_entails_meq _ (interp_fair_cas_value sch n ts i a expected desired current K
-    st h allocs ctx c H0)).trans ((by by_cases hc : current = expected <;> simp only [hc,
-    ↓reduceIte] <;> first | exact Iff.rfl | exact ag_log_iff))
+    st h allocs ctx c H0)).trans (by
+      by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
+      exact ag_log_iff)
 
 theorem eg_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired current : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -737,8 +741,9 @@ theorem eg_csl_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
       (CSLObs.heap (upd h a desired, allocs))) ⟨⟩) else entails (EG φ) (FAIR (n + 1) (ts.set i
       (K (some false))) (some i) st ((h, allocs), (ctx, c))) w) :=
   fun H0 => (proper_entails_meq _ (interp_fair_cas_value sch n ts i a expected desired current K
-    st h allocs ctx c H0)).trans ((by by_cases hc : current = expected <;> simp only [hc,
-    ↓reduceIte] <;> first | exact Iff.rfl | exact eg_log_iff))
+    st h allocs ctx c H0)).trans (by
+      by_cases hc : current = expected <;> simp only [hc, ↓reduceIte]
+      exact eg_log_iff)
 
 theorem x_csl_fair_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -897,7 +902,7 @@ theorem x_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 
     qnext q P Q (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ qnext q P Q (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  qnext_sb hP hQ (sb_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  qnext_sb hP hQ (equ_sbisim (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem u_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -907,7 +912,7 @@ theorem u_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 
     quntil q P Q (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ quntil q P Q (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  quntil_sb hP hQ (sb_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  quntil_sb hP hQ (equ_sbisim (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem ag_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -916,7 +921,7 @@ theorem ag_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n +
     entails (AG φ) (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ entails (AG φ) (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sb_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  proper_entails_meq _ (equ_sbisim (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem eg_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -925,7 +930,7 @@ theorem eg_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n +
     entails (EG φ) (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ entails (EG φ) (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sb_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  proper_entails_meq _ (equ_sbisim (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem x_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (test : CExp)
     (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -937,7 +942,7 @@ theorem x_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
       => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  qnext_sb hP hQ (sb_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
+  qnext_sb hP hQ (equ_sbisim (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
 
 theorem u_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (test : CExp)
     (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -949,7 +954,7 @@ theorem u_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  quntil_sb hP hQ (sb_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
+  quntil_sb hP hQ (equ_sbisim (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
 
 theorem ag_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -959,7 +964,7 @@ theorem ag_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sb_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
+  proper_entails_meq _ (equ_sbisim (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
     c))))
 
 theorem eg_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -970,7 +975,7 @@ theorem eg_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sb_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
+  proper_entails_meq _ (equ_sbisim (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
     c))))
 
 theorem x_csl_fair_exp_lit (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (value : Nat)
@@ -1336,7 +1341,7 @@ theorem u_csl_rr_write (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a 
       (CSLObs.heap (upd h a value, allocs))) ⟨⟩))) :=
   u_csl_fair_write rr_scheduler n ts i a value K m h allocs ctx c w q P Q hP hlive hQ
 
-theorem au_csl_rr_bind {ix : Option Type} {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
+theorem au_csl_rr_bind {ix : Option (Type 1)} {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (p : CProg A) (next : A → CProg B) (K : Option B → Thread sE Bn) (m : Nat)
     (memory : ManagedHeap) (ctx : Ctx) (c : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR ix) :
     entails (φ AU ψ) (RR (n + 1) (ts.set i (denote_flow (.bind p next) >>= K)) (some i) m
@@ -1346,7 +1351,7 @@ theorem au_csl_rr_bind {ix : Option Type} {A B : Type} (n : Nat) (ts : Pool sE B
   proper_entails_meq _ (sb_eq (interp_fair_bind rr_scheduler n ts i p next K m (memory, (ctx,
     c))))
 
-theorem au_csl_rr_fork {ix : Option Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+theorem au_csl_rr_fork {ix : Option (Type 1)} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (child : CProg Unit) (K : Option Unit → Thread sE Bn) (m : Nat) (memory : ManagedHeap)
     (ctx : Ctx) (c : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR ix) :
     entails (φ AU ψ) (RR (n + 1) (ts.set i (denote_flow (.fork child) >>= K)) (some i) m
@@ -1354,7 +1359,7 @@ theorem au_csl_rr_fork {ix : Option Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i
       fun _ => K none) (ts.set i (K (some ())))) (some i.succ) m (memory, (ctx, c))) w :=
   proper_entails_meq _ (interp_fair_fork rr_scheduler n ts i child K m (memory, (ctx, c)))
 
-theorem au_csl_rr_ret {ix : Option Type} {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
+theorem au_csl_rr_ret {ix : Option (Type 1)} {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (x : A) (K : Option A → Thread sE Bn) (m : Nat) (memory : ManagedHeap)
     (ctx : Ctx) (c : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR ix) :
     entails (φ AU ψ) (RR (n + 1) (ts.set i (denote_flow (.ret x) >>= K)) (some i) m (memory,
@@ -1362,7 +1367,7 @@ theorem au_csl_rr_ret {ix : Option Type} {A : Type} (n : Nat) (ts : Pool sE Bn (
       (ctx, c))) w :=
   proper_entails_meq _ (sb_eq (interp_fair_ret rr_scheduler n ts i x K m (memory, (ctx, c))))
 
-theorem eu_csl_rr_bind {ix : Option Type} {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
+theorem eu_csl_rr_bind {ix : Option (Type 1)} {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (p : CProg A) (next : A → CProg B) (K : Option B → Thread sE Bn) (m : Nat)
     (memory : ManagedHeap) (ctx : Ctx) (c : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR ix) :
     entails (φ EU ψ) (RR (n + 1) (ts.set i (denote_flow (.bind p next) >>= K)) (some i) m
@@ -1372,7 +1377,7 @@ theorem eu_csl_rr_bind {ix : Option Type} {A B : Type} (n : Nat) (ts : Pool sE B
   proper_entails_meq _ (sb_eq (interp_fair_bind rr_scheduler n ts i p next K m (memory, (ctx,
     c))))
 
-theorem eu_csl_rr_read_missing {ix : Option Type} (n : Nat) (ts : Pool sE Bn (n + 1))
+theorem eu_csl_rr_read_missing {ix : Option (Type 1)} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (a : Nat) (K : Option Nat → Thread sE Bn) (m : Nat) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR ix) :
     h a = none → (entails (φ EU ψ) (RR (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i)

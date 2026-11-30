@@ -41,7 +41,7 @@ def fair_view_exec : Execution AsepState OwnedAction Unit where
 theorem fair_state_cfg (n : Nat) : (fair_state n).cfg = fair_exec.states n := by
   cases n <;> rfl
 
-def seen (i : Side) (w : World (writerE (CSLObs (Nat × Nat)))) : Prop :=
+def seen (i : Side) (w : AsepWorld) : Prop :=
   match w with
   | .pure => True
   | .obs (CSLObs.heap m) _ =>
@@ -54,10 +54,8 @@ def seen (i : Side) (w : World (writerE (CSLObs (Nat × Nat)))) : Prop :=
       | .parent => (0, 8)
   | _ => False
 
-def local_pred (i : Side) :
-    ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) → World (writerE (CSLObs (Nat × Nat))) →
-      Prop :=
-  entails (.now (seen i) : TiclL (writerE (CSLObs (Nat × Nat))))
+def local_pred (i : Side) : AsepPred :=
+  entails (.now (seen i) : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))
 
 theorem projected_heap (i : Side) (c : OwnedCfg) : joined_heap (project i c) = c.heap i :=
   congrArg Prod.fst (owned_joined_state_project i c)

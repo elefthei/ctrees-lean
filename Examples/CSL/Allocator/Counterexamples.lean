@@ -170,11 +170,11 @@ private theorem starve_held_forever (k : Nat) : 19 ≤ k →
 
 private theorem starve_prefix_event_emissions (c i : Nat) :
     csl_emissions (starve_prefix_event c i) = csl_emissions (starve_prefix_user_event c i) := by
-  unfold starve_prefix_event; split <;> first | rfl | exact slice_emissions _ _ _ _ _
+  unfold starve_prefix_event; split <;> rfl
 
 private theorem starve_cycle_event_emissions (c i : Nat) :
     csl_emissions (starve_cycle_event c i) = csl_emissions (starve_cycle_user_event c i) := by
-  unfold starve_cycle_event; split <;> first | rfl | exact slice_emissions _ _ _ _ _
+  unfold starve_cycle_event; split <;> rfl
 
 private theorem starve_prefix_never_retire8 (c i idx : Nat) : i < 19 →
     stamp (tag_retire, 8) idx ∉ csl_emissions (starve_prefix_event c i) := by
@@ -227,8 +227,8 @@ theorem fair_starvation_exists : ∃ e,
     infinitely (fun k => block_event tag_reclaim 6 (e.emitted k)) ∧
     infinitely (fun k => block_event tag_alloc 6 (e.emitted k)) ∧
     realizes (prepend_chunk
-      ((new_page_logs 1 2 managed_empty).map fun o => .obs (E := writerE _) o ⟨⟩)
-      (fun j => turn_labels (e.emitted j))) 0
+      ((new_page_logs 1 2 managed_empty).map fun o => Label.obs.{0,1} (E := writerE _) o ⟨⟩)
+      (fun j => turn_labels.{0,1} (e.emitted j))) 0
       (run_nd (allocator_program 2) (managed_empty, (([] : Ctx), 0))) :=
   ⟨starvation_execution, starvation_execution_valid, starve_fair, starve_held_forever,
     starve_infinitely_retry8, starve_never_retire8, starve_infinitely_retire6,
@@ -245,7 +245,7 @@ theorem starvation_chained_cycle_actual_source : ∃ last labels residual,
     label_taus labels = 32 ∧
     FiniteSteps (run_nd (allocator_program 2) (managed_empty, (([] : Ctx), 0))) labels residual ∧
     residual ~ (model_nd 2 actor_of_slot (turn 1) last
-      : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   obtain ⟨first, hprefix, hfirst⟩ := starve_prefix_run 0
   obtain ⟨last, hcycle, -⟩ := starve_cycle_run_actual 6 first hfirst
   have hrun := run_turns_compose (turn 1) (fun xs => xs) starvation_prefix starvation_cycle
@@ -396,17 +396,18 @@ theorem stalled_prefix_source : ∃ last labels residual,
     label_taus labels = 13 ∧
     FiniteSteps (run_nd (allocator_program 2) (managed_empty, (([] : Ctx), 0))) labels residual ∧
     residual ~ (model_nd 2 actor_of_slot (turn 1) last
-      : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   obtain ⟨last, hrun, hstate⟩ := stalled_prefix_run 0
   obtain ⟨labels, residual, -, hlogs, htaus, hsteps, hresidual⟩ :=
     run_turns_realizes_source 2 [] 0 owner_stall_prefix last _ hrun
   exact ⟨last, labels, residual, hrun, hstate, hlogs, htaus, hsteps, hresidual⟩
 
 /-- Every silent polling choice still consumes one real scheduler tau. -/
-theorem stalled_tail_source_tau (n : Nat) (t : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) :
-    realizes (fun j => turn_labels (owner_stall_execution.emitted j)) (13 + n) t →
+theorem stalled_tail_source_tau (n : Nat)
+    (t : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) :
+    realizes (fun j => turn_labels.{0,1} (owner_stall_execution.emitted j)) (13 + n) t →
     ∃ next, FiniteSteps t [.tau] next ∧
-      realizes (fun j => turn_labels (owner_stall_execution.emitted j)) (13 + n + 1) next := by
+      realizes (fun j => turn_labels.{0,1} (owner_stall_execution.emitted j)) (13 + n + 1) next := by
   intro h
   obtain ⟨next, -, hsteps, hrest⟩ := realizes_unfold.1 h
   refine ⟨next, ?_, hrest⟩
@@ -422,8 +423,8 @@ theorem owner_stall_prevents_reclamation : ∃ e,
       [.emit (stamp (tag_retire, 6) 2)] ∧
     (∀ k, ¬ block_event tag_reclaim 6 (e.emitted k)) ∧
     realizes (prepend_chunk
-      ((new_page_logs 1 2 managed_empty).map fun o => .obs (E := writerE _) o ⟨⟩)
-      (fun j => turn_labels (e.emitted j))) 0
+      ((new_page_logs 1 2 managed_empty).map fun o => Label.obs.{0,1} (E := writerE _) o ⟨⟩)
+      (fun j => turn_labels.{0,1} (e.emitted j))) 0
       (run_nd (allocator_program 2) (managed_empty, (([] : Ctx), 0))) :=
   ⟨owner_stall_execution, owner_stall_execution_valid, stalled_no_owner,
     stalled_remote0_infinitely, stalled_remote1_infinitely, stalled_retire6,

@@ -8,6 +8,7 @@ public import Logic.Yield.Nondeterministic
 public import Logic.Yield.Segments
 public import Logic.Yield.SBisimAlign
 public import Logic.CTree.Trans
+import all Init.Data.Array.Basic  -- Compute pool removal in the finite samples.
 
 /-!
 # Direct scheduling regressions
@@ -29,19 +30,17 @@ unif_hint (x : pulseE.I) where |- pulseE.O x ≟ PUnit
 
 /-- Emit a pulse, optionally take a hidden singleton branch, yield, repeat. -/
 def worker (id : Nat) (internal : Bool) : Thread pulseE Bn :=
-  .vis (.inr (.inr id)) fun _ =>
-    if internal then
-      .br (⟨1⟩ : Bn.I) fun _ => .vis (.inl ⟨⟩) fun _ => worker id internal
-    else .vis (.inl ⟨⟩) fun _ => worker id internal
-partial_fixpoint
+  .iter (⟨⟩ : PUnit.{1}) fun _ =>
+    .vis (.inr (.inr id)) fun _ =>
+      let next := CTree.vis (E := yieldE ⊕ₑ forkE ⊕ₑ pulseE) (.inl ⟨⟩) fun _ => pure (.inl ⟨⟩)
+      if internal then .br (⟨1⟩ : Bn.I) fun _ => next else next
 
 @[simp] theorem worker_unfold (id : Nat) (internal : Bool) :
-    (worker id internal).unfold = .vis (.inr (.inr id)) fun _ =>
+    (worker id internal).observe = .vis (.inr (.inr id)) fun _ =>
       if internal then
-        .br (⟨1⟩ : Bn.I) fun _ => .vis (.inl ⟨⟩) fun _ => worker id internal
-      else .vis (.inl ⟨⟩) fun _ => worker id internal := by
-  conv => lhs; rw [worker]
-  simp
+        .br (⟨1⟩ : Bn.I) fun _ => .vis (.inl ⟨⟩) fun _ => .guard (worker id internal)
+      else .vis (.inl ⟨⟩) fun _ => .guard (worker id internal) := by
+  cases internal <;> rfl
 
 def worker0 := worker 0 true
 def worker1 := worker 1 false
@@ -54,7 +53,7 @@ def pulse_or_pick : (e : (pulseE ⊕ₑ schedE).I) → (pulseE ⊕ₑ schedE).O 
 
 /-- One node of `bounded_prefix`; `rec` is the evaluator at the remaining fuel. Split off so
 that unfolding the evaluator never runs ahead of the tree being observed. -/
-def bounded_prefix_node {E : Effect.{0}} {A Z X : Type} (decode : (e : E.I) → E.O e × A)
+def bounded_prefix_node {E : Effect.{0}} {A Z : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
     (keep : A → Option Z) (allow_step : Bool)
     (rec : Nat → List Nat → CTree E Bn X → Option (List Z)) (needed : Nat) (script : List Nat) :
     CTreeF E Bn X (CTree E Bn X) → Option (List Z)
@@ -79,17 +78,17 @@ def bounded_prefix_node {E : Effect.{0}} {A Z X : Type} (decode : (e : E.I) → 
 /-- The evaluator is deliberately partial. A prefix is successful only when all requested
 observations have been collected. Hidden singleton choices do not consume the script; every
 genuinely branching choice does. -/
-def bounded_prefix {E : Effect.{0}} {A Z X : Type} (decode : (e : E.I) → E.O e × A)
+def bounded_prefix {E : Effect.{0}} {A Z : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
     (keep : A → Option Z) (allow_step : Bool) :
     (fuel needed : Nat) → List Nat → CTree E Bn X → Option (List Z)
   | _, 0, _, _ => some []
   | 0, _ + 1, _, _ => none
   | fuel + 1, needed + 1, script, t =>
     bounded_prefix_node decode keep allow_step (bounded_prefix decode keep allow_step fuel)
-      needed script t.unfold
+      needed script t.observe
 
 section Unfold
-variable {E : Effect.{0}} {A Z X : Type} (decode : (e : E.I) → E.O e × A)
+variable {E : Effect.{0}} {A Z : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
   (keep : A → Option Z) (allow_step : Bool) (script : List Nat) (t : CTree E Bn X)
 
 theorem bounded_prefix_done (fuel : Nat) :
@@ -103,7 +102,7 @@ theorem bounded_prefix_no_fuel (needed : Nat) :
 theorem bounded_prefix_succ (fuel needed : Nat) :
     bounded_prefix decode keep allow_step (fuel + 1) (needed + 1) script t =
       bounded_prefix_node decode keep allow_step (bounded_prefix decode keep allow_step fuel)
-        needed script t.unfold := rfl
+        needed script t.observe := rfl
 
 end Unfold
 
@@ -118,13 +117,13 @@ def events_sample (fuel needed : Nat) (script : List Nat) (t : Completed pulseE 
   bounded_prefix pulse_or_pick some true fuel needed script t
 
 /-- A terminated sample: the number of `Step`s, the visible events, and the final value. -/
-structure FiniteResult (A X : Type) where
+structure FiniteResult (A : Type) (X : Type v) where
   silent_steps : Nat
   visible_events : List A
   final_value : X
 
 /-- One node of `finish_sample`; `rec` is the evaluator at the remaining fuel. -/
-def finish_sample_node {E : Effect.{0}} {A X : Type} (decode : (e : E.I) → E.O e × A)
+def finish_sample_node {E : Effect.{0}} {A : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
     (rec : List Nat → CTree E Bn X → Option (FiniteResult A X)) (script : List Nat) :
     CTreeF E Bn X (CTree E Bn X) → Option (FiniteResult A X)
   | .ret x => some ⟨0, [], x⟩
@@ -148,24 +147,23 @@ def finish_sample_node {E : Effect.{0}} {A X : Type} (decode : (e : E.I) → E.O
 
 /-- Unlike `bounded_prefix`, this evaluator explicitly demands termination. It counts all
 `Step`s and records the final handler state. -/
-def finish_sample {E : Effect.{0}} {A X : Type} (decode : (e : E.I) → E.O e × A) :
+def finish_sample {E : Effect.{0}} {A : Type} {X : Type v} (decode : (e : E.I) → E.O e × A) :
     (fuel : Nat) → List Nat → CTree E Bn X → Option (FiniteResult A X)
   | 0, _, _ => none
-  | fuel + 1, script, t => finish_sample_node decode (finish_sample decode fuel) script t.unfold
+  | fuel + 1, script, t => finish_sample_node decode (finish_sample decode fuel) script t.observe
 
-theorem finish_sample_no_fuel {E : Effect.{0}} {A X : Type} (decode : (e : E.I) → E.O e × A)
+theorem finish_sample_no_fuel {E : Effect.{0}} {A : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
     (script : List Nat) (t : CTree E Bn X) : finish_sample decode 0 script t = none := rfl
 
 /-- One evaluation step; the evaluator itself is never unfolded at a partial application. -/
-theorem finish_sample_succ {E : Effect.{0}} {A X : Type} (decode : (e : E.I) → E.O e × A)
+theorem finish_sample_succ {E : Effect.{0}} {A : Type} {X : Type v} (decode : (e : E.I) → E.O e × A)
     (fuel : Nat) (script : List Nat) (t : CTree E Bn X) :
     finish_sample decode (fuel + 1) script t =
-      finish_sample_node decode (finish_sample decode fuel) script t.unfold := rfl
+      finish_sample_node decode (finish_sample decode fuel) script t.observe := rfl
 
 /-! ## Evaluation tactic
 
-`sched_eval` evaluates the samplers above on concrete runs: it unfolds only the `.unfold` of
-scheduler, interpreter and `bind` applications, so it never unfolds under continuations. -/
+`sched_eval` reduces the samplers on concrete runs, stopping once the sampler has its result. -/
 
 /-- The identity subeffect embedding (used by `CTree.brn` over `Bn`). -/
 theorem subeffect_map_refl {E : Effect.{0}} (i : E.I) :
@@ -177,24 +175,7 @@ syntax "sched_eval" (" [" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
 macro_rules
   | `(tactic| sched_eval) => `(tactic| sched_eval [])
   | `(tactic| sched_eval [$xs,*]) => `(tactic|
-    set_option linter.unusedSimpArgs false in
-    simp [bounded_prefix_done, bounded_prefix_no_fuel, bounded_prefix_succ, bounded_prefix_node,
-      finish_sample_no_fuel, finish_sample_succ, finish_sample_node, subeffect_map_refl, $xs,*,
-      congrArg CTree.unfold (schedule_policy.eq_2 _ _ _ _),
-      congrArg CTree.unfold (schedule_policy.eq_4 _ _ _ _ _),
-      congrArg CTree.unfold (schedule_with_offers.eq_2 _ _),
-      congrArg CTree.unfold (schedule_with_offers.eq_4 _ _ _),
-      congrArg CTree.unfold (schedule_with_offers_offer_prefix.eq_2 _ _),
-      congrArg CTree.unfold (schedule_with_offers_offer_prefix.eq_3 _ _ _),
-      congrArg CTree.unfold (schedule_with_offers_offer_prefix.eq_4 _ _ _ _),
-      congrArg CTree.unfold (unfold_interp _ _),
-      congrArg CTree.unfold (unfold_interp_state _ _ _),
-      congrArg CTree.unfold (unfold_translate _ _), unfold_bind,
-      schedule, schedule_rr, interp_schedule_fair, interp_schedule_rr, interp_schedule_nd,
-      project_scheduled,
-      forget_scheduler_offers, handle_scheduled_step, handle_scheduler_offers, policy_handler,
-      sched_handler, relabel_log, rr_scheduler, nd_scheduler, br_alts, CTree.brn, CTree.br',
-      rr_pick, CTree.branch', CTree.trigger, MonadBr.mbr, live_slot_ref])
+    (dsimp only [$xs,*]; repeat first | rfl | apply And.intro | decide +kernel))
 
 /-! ## 1. RR advances only at pool selections, never at source branches -/
 
@@ -216,15 +197,9 @@ theorem rr_three_thread_picks_correct :
   sched_eval [rr_three_thread_picks, sample, pulse_or_pick]
 
 theorem yielding_worker_branchfree (id : Nat) : BranchFree (worker id false) := by
-  refine branchfree_invariant (fun t => ∃ (id : Nat) (phase : Bool),
-    t = if phase then worker id false else .vis (.inl ⟨⟩) fun _ => worker id false) ?_ _
-    ⟨id, true, rfl⟩
-  rintro t ⟨who, phase, rfl⟩
-  cases phase
-  · simp only [Bool.false_eq_true, ite_false, unfold_vis]
-    exact .vis _ _ fun _ => ⟨who, true, rfl⟩
-  · simp only [ite_true, worker_unfold, Bool.false_eq_true, ite_false]
-    exact .vis _ _ fun _ => ⟨who, false, rfl⟩
+  apply branchfree_iter
+  intro _
+  exact bf_vis _ _ fun _ => bf_vis _ _ fun _ => bf_ret _
 
 theorem rr_yielding_pool_branchfree (focus : Option (Fin 2)) (cursor : Nat) :
     BranchFree (schedule_rr 2 #v[worker 0 false, worker 1 false] focus cursor) := by
@@ -242,29 +217,29 @@ def choice_pool : Pool pulseE Bn 2 := #v[program_choice, worker1]
 
 theorem focused_program_branch_state {E B : Effect.{0}} [Bn -< B] (sch : Scheduler) (n : Nat)
     (ts : Pool E B n) {c : B.I} (k : B.O c → Thread E B) (st : sch.sched_state) :
-    schedule_policy sch (n + 1) (Vector.cons (.br c k) ts) (some 0) st =
-      .br c fun a => schedule_policy sch (n + 1)
-        ((Vector.cons (.br c k) ts).set (0 : Fin (n + 1)) (k a)) (some 0) st :=
-  unfold_inj ((schedule_policy_focused_br sch n _ 0 k st (by simp)).trans (unfold_br _ _).symm)
+    (schedule_policy sch (n + 1) (Vector.cons (.br c k) ts) (some 0) st).observe =
+      .br c fun a => .guard (schedule_policy sch (n + 1)
+        ((Vector.cons (.br c k) ts).set (0 : Fin (n + 1)) (k a)) (some 0) st) :=
+  schedule_policy_focused_br sch n _ 0 k st (by simp)
 
 theorem focused_pulse_transition (sch : Scheduler) (n : Nat) (ts : Pool pulseE Bn (n + 1))
     (i : Fin (n + 1)) (id : Nat) (k : PUnit → Thread pulseE Bn) (st : sch.sched_state)
-    (hobs : ts[i].unfold = .vis (.inr (.inr id)) k) :
+    (hobs : ts[i].observe = .vis (.inr (.inr id)) k) :
     ∃ u, trans (.obs (E := pulseE ⊕ₑ schedE) (.inl id) ⟨⟩)
       (schedule_policy sch (n + 1) ts (some i) st) u := by
-  rw [← fold_unfold (schedule_policy sch (n + 1) ts (some i) st),
-    schedule_policy_focused_user_event sch n ts i id k st hobs]
-  exact ⟨_, trans_vis _ _⟩
+  unfold CTree.trans
+  rw [schedule_policy_focused_user_event sch n ts i id k st hobs]
+  exact ⟨_, Trans_.obs (E := pulseE ⊕ₑ schedE) (e := .inl id) ⟨⟩⟩
 
 theorem policy_program_choice_first (sch : Scheduler) (st : sch.sched_state) (a : Fin 2) :
     ∃ u, trans (.obs (E := pulseE ⊕ₑ schedE)
       (.inl (if slot_index a = 0 then 10 else 20 : Nat)) ⟨⟩)
       (schedule_policy sch 2 choice_pool (some 0) st) u := by
-  rw [← fold_unfold (schedule_policy sch 2 choice_pool (some 0) st),
-    schedule_policy_focused_br sch 1 choice_pool 0 (fun i => choice_body i.down) st rfl]
+  unfold CTree.trans
+  rw [schedule_policy_focused_br sch 1 choice_pool 0 (fun i => choice_body i.down) st rfl]
   obtain ⟨u, hu⟩ := focused_pulse_transition sch 1 (choice_pool.set (0 : Fin 2) (choice_body a))
     0 (if slot_index a = 0 then 10 else 20) (fun _ => .stuck) st (by simp [choice_body])
-  exact ⟨u, trans_br ⟨a⟩ hu⟩
+  exact ⟨u, Trans_.br (B := Bn) (c := ⟨2⟩) ⟨a⟩ (.guard hu)⟩
 
 theorem nd_program_choice_both :
     (∃ u, trans (.obs (E := pulseE ⊕ₑ schedE) (.inl (10 : Nat)) ⟨⟩)
@@ -294,9 +269,9 @@ theorem rr_program_choice_prefixes :
 def empty_program_branch : Thread pulseE Bn := .br (⟨0⟩ : Bn.I) fun i => i.down.elim0
 
 theorem policy_empty_program_branch (sch : Scheduler) (st : sch.sched_state) :
-    (schedule_policy sch 1 #v[empty_program_branch] (some 0) st).unfold =
-      .br (⟨0⟩ : Bn.I) fun a => schedule_policy sch 1
-        (#v[empty_program_branch].set (0 : Fin 1) a.down.elim0) (some 0) st :=
+    (schedule_policy sch 1 #v[empty_program_branch] (some 0) st).observe =
+      .br (⟨0⟩ : Bn.I) fun a => .guard (schedule_policy sch 1
+        (#v[empty_program_branch].set (0 : Fin 1) a.down.elim0) (some 0) st) :=
   schedule_policy_focused_br sch 0 _ 0 _ st rfl
 
 theorem nd_empty_program_branch :
@@ -309,10 +284,9 @@ theorem rr_empty_program_branch :
 /-! ## 3. ND's hidden choice reports the actual selected vector slot -/
 
 theorem nd_two_boundary :
-    schedule 2 two_workers none =
+    (schedule 2 two_workers none).observe =
       .br (⟨2⟩ : Bn.I) fun i => .vis (.inr (slot_index i.down)) fun _ =>
-        schedule 2 two_workers (some i.down) :=
-  (schedule_no_focus_nonempty 1 two_workers).trans rfl
+        .guard (schedule 2 two_workers (some i.down)) := rfl
 
 theorem nd_pick0_then_pulse0 :
     ∃ u v, trans (.obs (E := pulseE ⊕ₑ schedE) (.inr (0 : Nat)) ⟨⟩)
@@ -320,7 +294,11 @@ theorem nd_pick0_then_pulse0 :
       trans (.obs (E := pulseE ⊕ₑ schedE) (.inl (0 : Nat)) ⟨⟩) u v := by
   obtain ⟨v, hv⟩ := focused_pulse_transition nd_scheduler 1 two_workers 0 0 _ ⟨⟩
     (worker_unfold 0 true)
-  exact ⟨_, v, by rw [nd_two_boundary]; exact trans_br ⟨0⟩ (trans_vis _ _), hv⟩
+  refine ⟨_, v, ?_, trans_guard hv⟩
+  unfold CTree.trans
+  rw [nd_two_boundary]
+  exact Trans_.br (B := Bn) (c := ⟨2⟩) ⟨0⟩
+    (Trans_.obs (E := pulseE ⊕ₑ schedE) (e := .inr (0 : Nat)) ⟨⟩)
 
 theorem nd_pick1_then_pulse1 :
     ∃ u v, trans (.obs (E := pulseE ⊕ₑ schedE) (.inr (1 : Nat)) ⟨⟩)
@@ -328,13 +306,19 @@ theorem nd_pick1_then_pulse1 :
       trans (.obs (E := pulseE ⊕ₑ schedE) (.inl (1 : Nat)) ⟨⟩) u v := by
   obtain ⟨v, hv⟩ := focused_pulse_transition nd_scheduler 1 two_workers 1 1 _ ⟨⟩
     (worker_unfold 1 false)
-  exact ⟨_, v, by rw [nd_two_boundary]; exact trans_br ⟨1⟩ (trans_vis _ _), hv⟩
+  refine ⟨_, v, ?_, trans_guard hv⟩
+  unfold CTree.trans
+  rw [nd_two_boundary]
+  exact Trans_.br (B := Bn) (c := ⟨2⟩) ⟨1⟩
+    (Trans_.obs (E := pulseE ⊕ₑ schedE) (e := .inr (1 : Nat)) ⟨⟩)
 
 theorem nd_first_label_is_scheduled (l : Label (pulseE ⊕ₑ schedE)) (u : Completed pulseE Bn)
     (h : trans l (schedule 2 two_workers none) u) :
     ∃ i : Fin 2, l = .obs (E := pulseE ⊕ₑ schedE) (.inr (slot_index i)) ⟨⟩ := by
+  unfold CTree.trans at h
   rw [nd_two_boundary] at h
-  obtain ⟨⟨i⟩, h⟩ := trans_br_inv h
+  obtain ⟨⟨i⟩, h⟩ := trans_br_inv (E := pulseE ⊕ₑ schedE) (B := Bn) (c := ⟨2⟩) (k := fun i =>
+    .vis (.inr (slot_index i.down)) fun _ => .guard (schedule 2 two_workers (some i.down))) h
   obtain ⟨⟨⟩, -, hl⟩ := trans_vis_inv h
   exact ⟨i, hl⟩
 
@@ -349,9 +333,8 @@ theorem nd_selected_prefixes :
   sched_eval [events_sample, two_workers, worker0, worker1, pulse_or_pick]
 
 theorem nd_singleton_direct :
-    (schedule 1 #v[worker0] none).unfold =
-      .vis (.inr (0 : Nat)) fun _ => schedule 1 #v[worker0] (some 0) := by
-  rw [schedule_no_focus_nonempty]; simp
+    (schedule 1 #v[worker0] none).observe =
+      .vis (.inr (0 : Nat)) fun _ => .guard (schedule 1 #v[worker0] (some 0)) := rfl
 
 /-! ## 4. A genuinely branching fair policy may repeat a cursor once -/
 
@@ -415,7 +398,7 @@ def hpulse : (e : pulseE.I) → StateT Nat (ctreeW Nat Bn) (pulseE.O e) :=
 
 def log_payload {A : Type} : (e : (writerE A).I) → (writerE A).O e × A := fun x => (⟨⟩, x)
 
-def fair_sample (fuel needed : Nat) (script : List Nat) (t : ctreeW (Nat ⊕ Nat) Bn (PUnit × Nat)) :
+def fair_sample (fuel needed : Nat) (script : List Nat) (t : ctreeW.{0,1} (Nat ⊕ Nat) Bn (PUnit.{2} × Nat)) :
     Option (List (Nat ⊕ Nat)) :=
   bounded_prefix log_payload some false fuel needed script t
 
@@ -431,16 +414,14 @@ theorem fair_pick_not_program (P : Nat → Prop) (i : Nat) : ¬ fair_obs P (.inr
 /-! ## 5. Boundaries, faults, focus, fork, and removal use current positions -/
 
 theorem empty_pool_no_pick (sch : Scheduler) (st : sch.sched_state) :
-    (schedule_policy sch 0 (#v[] : Pool pulseE Bn 0) none st).unfold = .ret ⟨⟩ :=
+    (schedule_policy sch 0 (#v[] : Pool pulseE Bn 0) none st).observe = .ret ⟨⟩ :=
   schedule_policy_empty_none sch _ st
 
 theorem rr_stuck_slot_selected :
-    schedule_rr 2 #v[.stuck, worker1] none 0 = .vis (.inr (0 : Nat)) fun _ => .stuck := by
-  apply unfold_inj
-  rw [schedule_rr_no_focus_nonempty, unfold_vis]
-  congr; funext
-  exact unfold_inj ((schedule_rr_focused_stuck 1 _ _ 1 (by simp [rr_pick])).trans
-    unfold_stuck.symm)
+    schedule_rr 2 #v[.stuck, worker1] none 0 ≅
+      .vis (.inr (0 : Nat)) fun _ => .guard .stuck := by
+  apply equ_unfold.2
+  exact .vis _ fun _ => CTree.guard_equ (equ_of_observe_eq rfl)
 
 theorem rr_stuck_slot_not_skipped :
     events_sample 1000 1 [] (schedule_rr 2 #v[.stuck, worker1] none 0) = some [(true, 0)] ∧
@@ -492,24 +473,30 @@ theorem rr_selection_one_log_state (sigma : Nat) :
   sched_eval [log_payload, hpulse, one_pulse]
 
 theorem nd_singleton_selection_exact (sigma : Nat) :
-    interp_schedule_nd hpulse 1 #v[one_pulse 7] none sigma =
-      .step (guards 2 (interp_schedule_nd hpulse 1 #v[one_pulse 7] (some 0) sigma)) := by
-  conv => lhs; rw [interp_schedule_nd, schedule_no_focus_nonempty]
-  simp [interp_schedule_nd, guards]
+    (interp_schedule_nd hpulse 1 #v[one_pulse 7] none sigma).observe =
+      .step (guards 3 (interp_schedule_nd hpulse 1 #v[one_pulse 7] (some 0) sigma)) :=
+  interp_schedule_nd_select_zero_observe hpulse _ sigma
 
-theorem nd_selection_world_unchanged (sigma : Nat) (w : World (writerE Nat))
-    (u : ctreeW Nat Bn (PUnit × Nat)) (w' : World (writerE Nat)) :
+theorem nd_selection_world_unchanged (sigma : Nat) (w : World.{0,1} (writerE Nat))
+    (u : ctreeW.{0,1} Nat Bn (PUnit.{2} × Nat)) (w' : World.{0,1} (writerE Nat)) :
     ktrans (interp_schedule_nd hpulse 1 #v[one_pulse 7] none sigma) w u w' ↔
-      u = guards 2 (interp_schedule_nd hpulse 1 #v[one_pulse 7] (some 0) sigma) ∧
+      u = guards 3 (interp_schedule_nd hpulse 1 #v[one_pulse 7] (some 0) sigma) ∧
       w = w' ∧ NotDone w := by
-  rw [nd_singleton_selection_exact]; exact ktrans_step
+  refine Iff.trans ?_ ktrans_step
+  simp only [ktrans_trans, CTree.trans, nd_singleton_selection_exact, CTree.observe_step]
 
-theorem rr_selection_world_logged (sigma : Nat) (w : World (writerE (Nat ⊕ Nat)))
-    (u : ctreeW (Nat ⊕ Nat) Bn (PUnit × Nat)) (w' : World (writerE (Nat ⊕ Nat))) :
+theorem rr_selection_world_logged (sigma : Nat) (w : World.{0,1} (writerE (Nat ⊕ Nat)))
+    (u : ctreeW.{0,1} (Nat ⊕ Nat) Bn (PUnit.{2} × Nat)) (w' : World.{0,1} (writerE (Nat ⊕ Nat))) :
     ktrans (interp_schedule_rr hpulse 1 #v[one_pulse 7] none 0 sigma) w u w' ↔
-      u = .guard (interp_schedule_rr hpulse 1 #v[one_pulse 7] (some 0) 1 sigma) ∧
+      u = guards 2 (interp_schedule_rr hpulse 1 #v[one_pulse 7] (some 0) 1 sigma) ∧
       w' = .obs (E := writerE (Nat ⊕ Nat)) (.inr 0) ⟨⟩ ∧ NotDone w := by
-  rw [segment_rr_select_exact, ktrans_vis]
+  let k := fun (_ : PUnit.{1}) =>
+    guards 2 (interp_schedule_rr hpulse 1 #v[one_pulse 7] (some 0) 1 sigma)
+  have ho : (interp_schedule_rr hpulse 1 #v[one_pulse 7] none 0 sigma).observe =
+      .vis (.inr (0 : Nat)) k := interp_schedule_rr_select_observe hpulse 0 _ 0 sigma
+  trans ktrans (CTree.vis (E := writerE (Nat ⊕ Nat)) (.inr (0 : Nat)) k) w u w'
+  · simp only [ktrans_trans, CTree.trans, ho, CTree.observe_vis]
+  rw [ktrans_vis]
   constructor
   · rintro ⟨⟨⟩, rfl, rfl, hw⟩; exact ⟨rfl, rfl, hw⟩
   · rintro ⟨rfl, rfl, hw⟩; exact ⟨⟨⟩, rfl, rfl, hw⟩
@@ -528,7 +515,7 @@ def branching_hpulse : (e : pulseE.I) → StateT Nat (ctreeW Nat Bn) (pulseE.O e
       pure (⟨⟩, σ)
 
 def program_log_sample (fuel needed : Nat) (script : List Nat)
-    (t : ctreeW Nat Bn (PUnit × Nat)) : Option (List Nat) :=
+    (t : ctreeW.{0,1} Nat Bn (PUnit.{2} × Nat)) : Option (List Nat) :=
   bounded_prefix log_payload some true fuel needed script t
 
 theorem nd_handler_choices_preserved :

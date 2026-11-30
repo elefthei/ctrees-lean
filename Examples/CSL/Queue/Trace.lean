@@ -28,7 +28,7 @@ theorem run_step (hdr a : Nat) (ns : List Nat) (v : Nat) (vs : List Nat) (h allo
         (run hdr ((rot_heap hdr a (ns.headD 0) (zof hdr ns) h, allocs), (ctx, c + 1))) := by
   intro hq
   unfold run rotate
-  rw [interp_state_unfold_iter]
+  apply sbisim_equ_l (interp_state_unfold_iter _ _ _ _)
   refine sbisim_trans (sbisim_clo_bind_eq (rot_body_spec hdr a ns v vs h allocs ctx c hq)
     fun _ => sbisim_refl _) ?_
   rw [emit_list_ret_bind]
@@ -47,7 +47,8 @@ def qstepN (hdr n : Nat) (ns : List Nat) (h : Heap) : Heap :=
 /-- The observation prefix of `n` rotations as a flat sequence of chronological batches; the
 continuation `k` follows the final snapshot without an administrative bind. -/
 def runN (hdr n : Nat) (ns vs : List Nat) (memory : ManagedHeap) (c : Nat)
-    (k : ctreeW (CSLObs Nat) Bn (PUnit × SSig)) : ctreeW (CSLObs Nat) Bn (PUnit × SSig) :=
+    (k : ctreeW.{0,0} (CSLObs Nat) Bn (PUnit.{1} × SSig)) :
+    ctreeW.{0,0} (CSLObs Nat) Bn (PUnit.{1} × SSig) :=
   emit_list
     ((List.range' 0 n).flatMap fun j =>
       let s := Nat.repeat

@@ -77,9 +77,7 @@ theorem fair_exec_infinitely_visible :
     cases (run n).1 <;>
       first
         | (refine ⟨0, fun _ _ h => ?_⟩; cases h; done)
-        | (refine ⟨1, fun _ _ h => ?_⟩; cases h; done)
-        | (refine ⟨2, fun _ _ h => ?_⟩; cases h; done)
-        | (refine ⟨3, fun _ _ h => ?_⟩; cases h; done)
+        | (refine ⟨1, fun _ _ h => ?_⟩; cases h)
   obtain ⟨k, Hk⟩ := H
   refine ⟨n + k, Nat.le_add_right _ _, ?_⟩
   show erase_action_label (act (pos_owner (run (n + k)).1) (pos_kind (run (n + k)).1 _)) _ ≠ none

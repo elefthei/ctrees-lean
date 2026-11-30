@@ -97,7 +97,7 @@ private theorem det_prim_of {c s' : OwnedCfg} {n : Nat} {v : Pool sE Bn (n + 1)}
     (he : owned_equ (set_pool c1 (mk_pool (n + 1) (v.set j (k0 y)) g (some j))) s') :
     det_act c (act i kind) s' := by
   subst hg
-  have hv' : v[j] = guards 0 (.vis (E := CEff) (.inr (.inr e)) k0) := hv
+  have hv' := head_of_eq hv
   refine ⟨⟨_, (owned_step_focus c n v g j _ _ hp).2 ((focus_step_head_prim c n v g j e k0 0 _ _
     hv').2 ⟨k0, kind, y, c1, fun _ => rfl, hs, rfl, rfl⟩), he⟩, fun b c' H => ?_⟩
   obtain ⟨k, kind', y', c1', hk, hs', rfl, rfl⟩ :=
@@ -114,7 +114,7 @@ private theorem det_ret_of {c s' : OwnedCfg} {n : Nat} {v : Pool sE Bn (n + 1)}
     (he : owned_equ (set_pool c (mk_pool n (vector_remove v j) (vector_remove g j) none)) s') :
     det_act c (act i .ret) s' := by
   subst hg
-  have hv' : v[j] = guards 0 (pure ⟨⟩) := hv
+  have hv' := head_of_eq hv
   refine ⟨⟨_, (owned_step_focus c n v g j _ _ hp).2
     ((focus_step_head_ret c n v g j 0 _ _ hv').2 ⟨rfl, rfl⟩), he⟩, fun b c' H => ?_⟩
   obtain ⟨rfl, rfl⟩ :=
@@ -128,7 +128,7 @@ private theorem det_yield_of {c s' : OwnedCfg} {n : Nat} {v : Pool sE Bn (n + 1)
     (he : owned_equ (set_pool c (mk_pool (n + 1) (v.set j (k0 ⟨⟩)) g none)) s') :
     det_act c (act i .yield) s' := by
   subst hg
-  have hv' : v[j] = guards 0 (.vis (E := CEff) (.inl ⟨⟩) k0) := hv
+  have hv' := head_of_eq hv
   refine ⟨⟨_, (owned_step_focus c n v g j _ _ hp).2
     ((focus_step_head_yield c n v g j k0 0 _ _ hv').2 ⟨k0, fun _ => rfl, rfl, rfl⟩), he⟩,
     fun b c' H => ?_⟩
@@ -344,7 +344,7 @@ def sfinal : SSig := ((hunion (hsingle 1 1) (hsingle 2 8), hemp), (ctx0, 2))
 
 /-- Parent write snapshot and stamp `(0,8)@0`, one scheduler selection, child write snapshot and
 stamp `(1,1)@1`, then counter 2. -/
-def ftrace : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig) :=
+def ftrace : AsepTree :=
   .vis (E := writerE _) (CSLObs.heap (hC ⊎ hP')) fun _ =>
   .vis (E := writerE _) (CSLObs.emit (stamp (0, 8) 0)) fun _ =>
   CTree.brSn 1 fun _ =>
@@ -373,26 +373,25 @@ private theorem finite_log_runner (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 
   have Hr := prim_reflect_joined g[j] c e Hwf Hok Haddr
   simp only [Hp] at Hr
   rw [owned_interp_pool c Hpool]
-  refine sbisim_trans (interp_schedule_nd_user sh n v j e k _ (by rw [Hnode, unfold_vis])) ?_
-  rw [Hr, Hlog, emit_list_cons, emit_list_nil, vis_bind]
+  refine sbisim_trans (interp_schedule_nd_user sh n v j e k _ (congrArg CTree.observe Hnode)) ?_
+  rw [Hr, Hlog, emit_list_cons, emit_list_nil, lift_vis, vis_bind]
   refine sbisim_vis_id _ _ _ fun _ => ⟨?_, rfl⟩
-  rw [pure_bind']
   exact owned_interp_equ (set_pool d (mk_pool (n + 1) (v.set j (k y)) g (some j))) out Hout
 
-private theorem finite_trace_runner (t u v : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) :
+private theorem finite_trace_runner (t u v : AsepTree) :
     t ~ u → sbisim (simL event_eq owned_result_rel) u v →
     sbisim (simL event_eq owned_result_rel) t v :=
   fun Htu Huv => sbisim_clos_sb (gfp_chain _) t u v v Htu Huv (sbisim_refl v)
 
 /-- Branch-by-branch heterogeneous bisimulation of two `brSn` nodes. -/
-private theorem sbisim_brSn {L : Label (writerE (CSLObs (Nat × Nat))) →
-      Label (writerE (CSLObs (Nat × Nat))) → Prop} {m : Nat}
-    {k k' : Fin m → ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)} (hL : L .tau .tau)
+private theorem sbisim_brSn {L : Label.{0,1} (writerE (CSLObs (Nat × Nat))) →
+      Label.{0,1} (writerE (CSLObs (Nat × Nat))) → Prop} {m : Nat}
+    {k k' : Fin m → AsepTree} (hL : L .tau .tau)
     (h : ∀ j, sbisim L (k j) (k' j)) : sbisim L (CTree.brSn m k) (CTree.brSn m k') :=
   sbisim_br_id _ _ _ fun _ => sbisim_step hL (h _)
 
 private theorem simL_log (o : CSLObs (Nat × Nat)) (x : PUnit) :
-    simL (X := PUnit × SSig) event_eq owned_result_rel
+    simL (X := PUnit.{2} × SSig) event_eq owned_result_rel
       (.obs (E := writerE (CSLObs (Nat × Nat))) o x) (.obs o x) :=
   .obs _ _ _ _ rfl HEq.rfl
 
@@ -570,12 +569,12 @@ theorem var_missing_get : det_act exm0 (act .child .get) exm1 :=
     (by exact denote_var_bind "x" _) (by rfl) (by oequ)
 
 theorem var_missing_stuck (a : OwnedAction) (c' : OwnedCfg) : ¬ owned_step exm1 a c' :=
-  fun H => focus_step_head_stuck exm1 0 #v[.stuck] #v[.child] 0 0 a c' rfl
+  fun H => focus_step_head_stuck exm1 0 #v[.stuck] #v[.child] 0 0 a c' ⟨_, .nil _, rfl⟩
     ((owned_step_focus exm1 0 _ _ 0 a c' rfl).1 H)
 
 theorem var_missing_run_nd :
     run_nd pe (managed_empty, (ctx0, 0)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      (.stuck : AsepTree) := by
   rw [run_nd_unfold, denote_pe]
   exact interp_nd_var_missing 0 #v[denote (.ret ())] 0 "x" _ _ rfl
 
@@ -626,7 +625,7 @@ theorem var_value_run_nd_trace :
       (CTree.brSn 1 fun _ =>
         .vis (E := writerE (CSLObs (Nat × Nat))) (CSLObs.emit (stamp (9, 3) 0)) fun _ =>
           pure (⟨⟩, (managed_empty, (ctxx, 1))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+        AsepTree) := by
   refine sbisim_trans var_value_run_nd_yield
     (sbisim_trans (interp_schedule_nd_select sh 0 _ _) (sbisim_brSn rfl fun j => ?_))
   obtain rfl := fin1_eq j
@@ -659,7 +658,7 @@ theorem var_value_missing_no_emit (a : OwnedAction) (c' : OwnedCfg) (payload : N
 
 theorem var_value_missing_run_nd :
     run_nd pe_value (managed_empty, (ctx0, 0)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+      (.stuck : AsepTree) := by
   rw [run_nd_unfold, denote_pe_value]
   exact interp_nd_var_missing 0 #v[denote (.emit 9 3)] 0 "x" _ _ rfl
 
@@ -677,7 +676,7 @@ theorem assign_run_nd_trace (memory : ManagedHeap) (base : Nat) :
     run_nd (.assign "x" (.lit 1)) (memory, (ctx0, base)) ~
       (.vis (E := writerE (CSLObs (Nat × Nat))) (CSLObs.ctx assigned_ctx)
         (fun _ => pure (⟨⟩, (memory, (assigned_ctx, base)))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+        AsepTree) := by
   rw [run_nd_unfold, denote_assign_lit]
   refine sbisim_trans (interp_nd_get_ctx 0 #v[pure ⟨⟩] 0
     (fun ctx => source_put (Ctx.add "x" 1 ctx) >>= fun _ => pure ⟨⟩) _) ?_
@@ -694,9 +693,9 @@ theorem assign_result (memory : ManagedHeap) (base : Nat) :
   ⟨rfl, rfl, rfl⟩
 
 theorem assign_original_return :
-    entails (⊤ AU .ret fun (r : PUnit × SSig) _ =>
+    entails (⊤ AU .ret fun (r : PUnit.{2} × SSig) _ =>
         Ctx.lookup "x" (csl_context r.2) = some 1 ∧ csl_memory r.2 = hC ∧ csl_counter r.2 = 0 :
-        TiclR (writerE (CSLObs (Nat × Nat))) (PUnit × SSig))
+        TiclR (writerE (CSLObs (Nat × Nat))) (PUnit.{2} × SSig))
       (run_nd (.assign "x" (.lit 1)) (hC, (ctx0, 0))) .pure :=
   au_csl_nd_assign_lit "x" 1 _ .pure _ _ ⟨trivial, .pure⟩
     (ret_ret (.obs _ _) (assign_result hC 0))
@@ -706,13 +705,13 @@ theorem alloc_rejected : ¬ component_ok (.alloc 1) := fun H => H
 /-- First fit is absolute: alone, the allocator returns 1; with cell 1 framed in, it returns
 2. -/
 theorem alloc_isolated :
-    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (managed_empty, ()) =
+    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (managed_empty, ()) ≅
       pure ((1 : Nat), (managed_alloc managed_empty 1 1, ())) :=
   heap_handler_alloc_first_guards hemp hemp 1 1 () (by omega) (by omega) (fun _ _ => rfl)
     fun _ h1 h2 => absurd h2 (by omega)
 
 theorem alloc_framed :
-    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (hC, ()) =
+    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (hC, ()) ≅
       .guard (pure ((2 : Nat), (managed_alloc hC 2 1, ()))) :=
   heap_handler_alloc_first_guards (hsingle 1 0) hemp 1 2 () (by omega) (by omega)
     (fun o h => by simp [hsingle]; omega)

@@ -156,15 +156,15 @@ theorem rotate_agaf_pop_alloc_q2_fresh (sch : Scheduler) [FairScheduler sch]
 /-! ## Without allocation the program faults -/
 
 theorem parallel_queues_hemp_no_ag (u v : Nat) (ctx : Ctx) (c : Nat)
-    (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
-    (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
+    (φ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG φ) (run_rr (parallel_queues u v) (managed_empty, (ctx, c))) w := by
   rw [proper_entails_meq _ (parallel_queues_hemp_stuck u v ctx c)]
   exact ag_stuck
 
 theorem allocated_parallel_queues_empty_no_ag (values : List Nat) (ctx : Ctx) (c : Nat)
-    (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
-    (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
+    (φ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG φ) (run_rr (allocated_parallel_queues [] values) (managed_empty, (ctx, c)))
       w := by
   obtain ⟨u, v, hrun⟩ := allocated_parallel_queues_empty_stuck values ctx c

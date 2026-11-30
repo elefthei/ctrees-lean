@@ -73,7 +73,7 @@ def A5 : OwnedCfg :=
 theorem stepA0 (a : OwnedAction) (c' : OwnedCfg) :
     owned_step A0 a c' ↔ a = act .parent .write ∧ ∃ t, t = pure ⟨⟩ ∧ c' = A1 t := by
   show focus_step A0 1 #v[dc, dp] #v[.child, .parent] 1 a c' ↔ _
-  rw [focus_step_head_prim A0 1 #v[dc, dp] #v[.child, .parent] 1 _ _ 0 a c' (denote_write 2 8)]
+  rw [focus_step_head_prim A0 1 #v[dc, dp] #v[.child, .parent] 1 _ _ 0 a c' (head_of_eq (denote_write 2 8))]
   constructor
   · rintro ⟨k, kind, y, c1, Hk, Hp, rfl, rfl⟩
     cases Hp
@@ -84,7 +84,7 @@ theorem stepA0 (a : OwnedAction) (c' : OwnedCfg) :
 theorem stepA1 (t : Thread sE Bn) (a : OwnedAction) (c' : OwnedCfg) (Ht : t = pure ⟨⟩) :
     owned_step (A1 t) a c' ↔ a = act .parent .ret ∧ c' = A2 := by
   show focus_step (A1 t) 1 #v[dc, t] #v[.child, .parent] 1 a c' ↔ _
-  rw [focus_step_head_ret (A1 t) 1 #v[dc, t] #v[.child, .parent] 1 0 a c' (ret_guards t Ht),
+  rw [focus_step_head_ret (A1 t) 1 #v[dc, t] #v[.child, .parent] 1 0 a c' (head_of_eq (ret_guards t Ht)),
     vector_remove_pair, vector_remove_pair]
   exact Iff.rfl
 
@@ -98,7 +98,7 @@ theorem stepA2 (a : OwnedAction) (c' : OwnedCfg) :
 theorem stepA3 (a : OwnedAction) (c' : OwnedCfg) :
     owned_step A3 a c' ↔ a = act .child .write ∧ ∃ t, t = pure ⟨⟩ ∧ c' = A4 t := by
   show focus_step A3 0 #v[dc] #v[.child] 0 a c' ↔ _
-  rw [focus_step_head_prim A3 0 #v[dc] #v[.child] 0 _ _ 0 a c' (denote_write 1 1)]
+  rw [focus_step_head_prim A3 0 #v[dc] #v[.child] 0 _ _ 0 a c' (head_of_eq (denote_write 1 1))]
   constructor
   · rintro ⟨k, kind, y, c1, Hk, Hp, rfl, rfl⟩
     cases Hp
@@ -109,7 +109,7 @@ theorem stepA3 (a : OwnedAction) (c' : OwnedCfg) :
 theorem stepA4 (t : Thread sE Bn) (a : OwnedAction) (c' : OwnedCfg) (Ht : t = pure ⟨⟩) :
     owned_step (A4 t) a c' ↔ a = act .child .ret ∧ c' = A5 := by
   show focus_step (A4 t) 0 #v[t] #v[.child] 0 a c' ↔ _
-  rw [focus_step_head_ret (A4 t) 0 #v[t] #v[.child] 0 0 a c' (ret_guards t Ht),
+  rw [focus_step_head_ret (A4 t) 0 #v[t] #v[.child] 0 0 a c' (head_of_eq (ret_guards t Ht)),
     vector_remove_single, vector_remove_single]
   exact Iff.rfl
 
@@ -164,7 +164,7 @@ theorem A_parent_first (a : OwnedAction) (d : OwnedCfg) :
   intro H
   change focus_step (init_local .parent (.write 2 8) hP ctx0 0 true) 0 #v[dp] #v[.parent] 0 a d
     at H
-  rw [focus_step_head_prim _ 0 #v[dp] #v[.parent] 0 _ _ 0 a d (denote_write 2 8)] at H
+  rw [focus_step_head_prim _ 0 #v[dp] #v[.parent] 0 _ _ 0 a d (head_of_eq (denote_write 2 8))] at H
   obtain ⟨k, kind, y, c1, -, Hp, rfl, -⟩ := H
   cases Hp; rfl
 
@@ -274,7 +274,7 @@ theorem A_focused_child_fails :
   have Hs : owned_step (init_local .child (.write 1 1) hC ctx0 0 true) (act .child .write) L1 := by
     show focus_step (init_local .child (.write 1 1) hC ctx0 0 true) 0 #v[dc] #v[.child] 0
       (act .child .write) L1
-    exact (focus_step_head_prim _ 0 #v[dc] #v[.child] 0 _ _ 0 _ _ (denote_write 1 1)).2
+    exact (focus_step_head_prim _ 0 #v[dc] #v[.child] 0 _ _ 0 _ _ (head_of_eq (denote_write 1 1))).2
       ⟨fun _ => pure ⟨⟩, .write, ⟨⟩,
         set_heap (init_local .child (.write 1 1) hC ctx0 0 true) .child hC',
         fun _ => rfl, rfl, rfl, rfl⟩
@@ -312,7 +312,7 @@ def B2 : OwnedCfg := set_pool B0 (mk_pool 2 #v[dc, dp] #v[.child, .parent] (some
 theorem sB0 : owned_step B0 (act .parent .yield) B1 := by
   show focus_step B0 1 #v[dc, denote parentY] #v[.child, .parent] 1 (act .parent .yield) B1
   exact (focus_step_head_yield B0 1 #v[dc, denote parentY] #v[.child, .parent] 1 _ 0 _ _
-    denote_yield_write).2 ⟨fun _ => dp, fun _ => rfl, rfl, rfl⟩
+    (head_of_eq denote_yield_write)).2 ⟨fun _ => dp, fun _ => rfl, rfl, rfl⟩
 
 theorem sB1 : owned_step B1 (act .child .select) B2 := by
   show sel_step B1 1 #v[dc, dp] #v[.child, .parent] (act .child .select) B2
@@ -332,7 +332,7 @@ theorem B_global_han :
         (mk_pool 2 #v[pure ⟨⟩, dp] #v[.child, .parent] (some 0))) := by
     show focus_step B2 1 #v[dc, dp] #v[.child, .parent] 0 (act .child .write) _
     exact (focus_step_head_prim B2 1 #v[dc, dp] #v[.child, .parent] 0 _ _ 0 _ _
-      (denote_write 1 1)).2
+      (head_of_eq (denote_write 1 1))).2
       ⟨fun _ => pure ⟨⟩, .write, ⟨⟩, set_heap B2 .child hC', fun _ => rfl, rfl, rfl, rfl⟩
   refine (hAN_iff _ _ _ _).2
     ⟨(state_split_iff _ _ _).2 ⟨Hwf, trivial, trivial⟩, ⟨_, _, Hs⟩, ?_⟩
@@ -340,7 +340,7 @@ theorem B_global_han :
   have Hwf' := owned_step_wf _ _ _ Hwf Ha
   change focus_step B2 1 #v[dc, dp] #v[.child, .parent] 0 a c' at Ha
   rw [focus_step_head_prim B2 1 #v[dc, dp] #v[.child, .parent] 0 _ _ 0 a c'
-    (denote_write 1 1)] at Ha
+    (head_of_eq (denote_write 1 1))] at Ha
   obtain ⟨k, kind, y, c1, -, Hp, rfl, rfl⟩ := Ha
   cases Hp
   exact (state_split_iff _ _ _).2 ⟨Hwf', rfl, rfl⟩

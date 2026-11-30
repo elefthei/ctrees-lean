@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import Lang.CoCSL.Mod
 public import Lang.CoCSL.Frame
 public import Lang.CoCSL.Sequential
 public import Logic.Yield.Execution
@@ -165,7 +164,7 @@ theorem instr_flow_init_links (first count : Nat) (h allocs : Heap) (ctx : Ctx) 
     instr_flow_erased (init_links first count) ((h, allocs), (ctx, c)) ~
       emit_list (init_links_logs first count (h, allocs))
         (pure (some (), ((init_links_heap first count h, allocs), (ctx, c))) :
-          ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+          ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   intro hal
   refine instr_flow_write_list _ h allocs (ctx, c) fun a v hin => ?_
   have ha : a ∈ node_addrs first count := by
@@ -188,7 +187,7 @@ theorem instr_flow_init_page (base capacity : Nat) (h allocs : Heap) (ctx : Ctx)
         ((hunion (hblock base (page_size capacity)) h, allocs), (ctx, c)) ~
       emit_list (init_page_logs base capacity (hunion (hblock base (page_size capacity)) h, allocs))
         (pure (some (), ((page_heap base capacity h, allocs), (ctx, c))) :
-          ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
+          ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig)) := by
   have hb : ∀ x, base ≤ x → x < base + page_size capacity →
       hunion (hblock base (page_size capacity)) h x ≠ none := fun x h1 h2 => by
     rw [page_backing_in _ _ _ _ ⟨h1, h2⟩]; simp
@@ -233,9 +232,9 @@ theorem interp_nd_init_links (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
         (interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i)
           ((init_links_heap first count h, allocs), (ctx, c))) := fun hal => by
   refine sbisim_trans (run_nd_prefix n ts i _ K _ (init_links_yield_fork_free _ _)) ?_
-  refine sbisim_trans (sbisim_clo_bind_eq (instr_flow_init_links first count h allocs ctx c hal)
-    fun _ => sbisim_refl _) ?_
-  rw [emit_list_ret_bind]; exact sbisim_refl _
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (instr_flow_init_links first count h allocs
+    ctx c hal)) fun _ => sbisim_refl _) ?_
+  rw [lift_emit_list, emit_list_bind]; exact sbisim_refl _
 
 /-- The starting heap is the actual allocation overlay: the five metadata writes and every link
 write are checked against allocated cells, and untouched payloads keep the allocation's zeroes. -/
@@ -260,9 +259,9 @@ theorem interp_nd_init_page (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)
         (interp_schedule_nd sh (n + 1) (ts.set i (K (some ()))) (some i)
           ((page_heap base capacity h, allocs), (ctx, c))) := by
   refine sbisim_trans (run_nd_prefix n ts i _ K _ (init_page_yield_fork_free _ _)) ?_
-  refine sbisim_trans (sbisim_clo_bind_eq (instr_flow_init_page base capacity h allocs ctx c)
-    fun _ => sbisim_refl _) ?_
-  rw [emit_list_ret_bind]; exact sbisim_refl _
+  refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (instr_flow_init_page base capacity h allocs
+    ctx c)) fun _ => sbisim_refl _) ?_
+  rw [lift_emit_list, emit_list_bind]; exact sbisim_refl _
 
 /-- First fit at a known fresh base, separated from the finite-heap existence proof; the
 allocation records the page's whole extent in the allocation table. -/
@@ -409,7 +408,7 @@ theorem interp_rr_new_page_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i :
         (ts.set i (denote_flow (.bind (new_page capacity) fun base => .read (address base)) >>= K))
         (some i) m (managed_empty, (ctx, c)) ~
       emit_list ((new_page_logs 1 capacity managed_empty).map .inl)
-        (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
+        (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
   intro hl
   rw [interp_rr_bind]
   exact sbisim_trans (interp_rr_new_page_hemp n ts i capacity _ m ctx c)
@@ -422,7 +421,7 @@ theorem interp_nd_new_page_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i :
         (ts.set i (denote_flow (.bind (new_page capacity) fun base => .read (address base)) >>= K))
         (some i) (managed_empty, (ctx, c)) ~
       emit_list (new_page_logs 1 capacity managed_empty)
-        (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
+        (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   intro hl
   rw [interp_nd_source_bind]
   exact sbisim_trans (interp_nd_new_page_hemp n ts i capacity _ ctx c)
@@ -612,11 +611,12 @@ macro_rules | `(tactic| raw_close) => `(tactic| first
   | (congr 1 <;> first | exact rfl | (funext flow; cases flow <;> raw_close)))
 
 theorem source_owner_read (base : Nat) :
-    owner_residual base ORead =
-      (denote_flow (detach_remote base) >>= owner_after_detach base) := by
+    (owner_residual base ORead).observe =
+      (denote_flow (detach_remote base) >>= owner_after_detach base).observe := by
   simp only [owner_residual, denote, source_raw_until]
   unfold owner_round collect_remote
   rw [source_raw_bind, source_raw_bind]
+  apply congrArg CTree.observe
   raw_close
 
 local macro "res_close" : tactic => `(tactic| (
@@ -627,7 +627,7 @@ local macro "res_close" : tactic => `(tactic| (
   | (apply guard_equ_equ; raw_close)
   | (apply guard_equ_left; apply guard_equ_equ; raw_close)
   | (apply guard_equ_equ; rw [source_raw_bind]; raw_close)
-  | exact guard_equ_left _ _ (guard_equ_equ _ _ (source_owner_read _).symm)))
+  | exact guard_equ_left _ _ (guard_equ_observe _ _ (source_owner_read _).symm)))
 
 local macro "turn_cases " T:ident : tactic => `(tactic|
   (simp only [turn, Bool.false_eq_true, ↓reduceIte] at $T:ident <;> (repeat' split at $T:ident) <;>
@@ -737,7 +737,7 @@ theorem turn_interp_nd (base capacity : Nat) (who : Actor) (s t : AState)
   intro _ hturn
   obtain ⟨residual, hseg, htail⟩ := turn_source_exact_segment base who s t event ctx hturn
   refine ⟨residual, htail, sbisim_trans (segment_interp_nd sh csl_equ
-    (fun _ _ _ e => e ▸ sbisim_refl _) 2 _ _ _ _ _ _ hseg) ?_⟩
+    (fun _ _ _ => CTree.equ_sbisim) 2 _ _ _ _ _ _ hseg) ?_⟩
   rw [interp_schedule_nd_equ (handler := sh) 3 _ _ none _
     (source_replace_turn base who s t event residual hturn)]
   exact sbisim_refl _
@@ -753,8 +753,8 @@ theorem turn_interp_rr (base capacity : Nat) (who : Actor) (s t : AState)
             none cursor ((t.aheap, t.aallocs), (ctx, t.acount))) := by
   intro _ hturn
   obtain ⟨residual, hseg, htail⟩ := turn_source_exact_segment base who s t event ctx hturn
-  refine ⟨residual, htail, sbisim_trans (segment_interp_fair rr_scheduler sh csl_equ
-    (fun _ _ _ e => e ▸ sbisim_refl _) 2 _ _ cursor _ _ _ _ hseg) ?_⟩
+  refine ⟨residual, htail, sbisim_trans (segment_interp_rr sh csl_equ
+    (fun _ _ _ => CTree.equ_sbisim) 2 _ _ cursor _ _ _ _ hseg) ?_⟩
   rw [← interp_schedule_rr_equ (h := sh) 3 _ _ none _ _
     (source_replace_turn base who s t event residual hturn)]
   exact sbisim_refl _
@@ -791,8 +791,8 @@ theorem selected_turn_interp_rr (base capacity : Nat) (ts : Pool sE Bn 3) (sigma
     (allocator_simulation base capacity) ts s who t event sigma hinv hagree hpool hturn
   have htail := hnext (slot_of_actor who)
   simp only [Fin.getElem_fin, Vector.getElem_set_self] at htail
-  exact ⟨residual, sigma', hstate, htail, segment_interp_fair rr_scheduler sh csl_equ
-    (fun _ _ _ e => e ▸ sbisim_refl _) 2 ts _ cursor sigma event residual sigma' hseg⟩
+  exact ⟨residual, sigma', hstate, htail, segment_interp_rr sh csl_equ
+    (fun _ _ _ => CTree.equ_sbisim) 2 ts _ cursor sigma event residual sigma' hseg⟩
 
 theorem selected_turn_exact_segment (base : Nat) (ts : Pool sE Bn 3) (s : AState) (who : Actor)
     (t : AState) (event : List (CSLObs (Nat × Nat))) (ctx : Ctx) :
@@ -810,7 +810,7 @@ theorem run_rr_allocator_bisim (capacity : Nat) (ctx : Ctx) (c : Nat) :
     run_rr (allocator_program capacity) (managed_empty, (ctx, c)) ~
       emit_list ((new_page_logs 1 capacity managed_empty).map .inl)
         (model_rr 2 actor_of_slot (turn 1) (initial_state capacity c) 0 :
-          ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+          ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   sbisim_trans (run_rr_allocator_initialized capacity ctx c) (emit_list_sbisim _
     (pool_simulation_rr_bisim actor_of_slot slot_of_actor_of_slot
       (allocator_simulation 1 capacity) (initial_state capacity c) (source_pool0 1)
@@ -822,7 +822,7 @@ theorem run_nd_allocator_bisim (capacity : Nat) (ctx : Ctx) (c : Nat) :
     run_nd (allocator_program capacity) (managed_empty, (ctx, c)) ~
       emit_list (new_page_logs 1 capacity managed_empty)
         (model_nd 2 actor_of_slot (turn 1) (initial_state capacity c) :
-          ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) :=
+          ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) :=
   sbisim_trans (run_nd_allocator_initialized capacity ctx c) (emit_list_sbisim _
     (pool_simulation_nd_bisim (allocator_simulation 1 capacity) actor_of_slot
       slot_of_actor_of_slot (initial_state capacity c) (source_pool0 1)

@@ -54,20 +54,34 @@ theorem interp_fair_cas_exp (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)
           denote_flow (.cas (.lit addr) (.lit old) (.lit value)) >>= K)) (some i) st s := by
   rw [source_raw_cas]
 
+private theorem fair_get_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (K : Ctx → Thread sE Bn) (st : sch.sched_state) (s : SSig) :
+    interp_schedule_fair sch sh (n + 1) (ts.set i (source_get >>= K)) (some i) st s ~
+      interp_schedule_fair sch sh (n + 1) (ts.set i (K (csl_context s))) (some i) st s :=
+  interp_schedule_fair_user_bind sch sh n ts i _ (.inr (.inl .get)) K st s (raw_source_get_head K)
+
 theorem interp_fair_var (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (name : String)
     (value : Nat) (K : Nat → Thread sE Bn) (st : sch.sched_state) (s : SSig) :
     Ctx.lookup name (csl_context s) = some value →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_exp (.var name) >>= K)) (some i) st s ~
       interp_schedule_fair sch sh (n + 1) (ts.set i (K value)) none st s := by
-  grind
+  intro h
+  rw [source_raw_var]
+  refine sbisim_trans (fair_get_ctx sch n ts i _ st s) ?_
+  simp only [h]
+  exact interp_schedule_fair_yield_set sch sh n ts i _ st s
 
 /-- A missing variable makes the whole run stuck. -/
 theorem interp_fair_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (name : String) (K : Nat → Thread sE Bn) (st : sch.sched_state) (s : SSig) :
     Ctx.lookup name (csl_context s) = none →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_exp (.var name) >>= K)) (some i) st s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro h
+  rw [source_raw_var]
+  refine sbisim_trans (fair_get_ctx sch n ts i _ st s) ?_
+  simp only [h]
+  exact equ_sbisim (interp_schedule_fair_stuck_set sch sh n ts i st s)
 
 theorem interp_fair_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (x : A)
     (K : Option A → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
@@ -75,27 +89,34 @@ theorem interp_fair_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin 
       interp_schedule_fair sch sh (n + 1) (ts.set i (K (some x))) (some i) st σ := by
   rw [source_raw_ret]
 
+private theorem fair_source_user (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (t : Thread sE Bn) (e : sE.I) (k : sE.O e → Thread sE Bn) (st : sch.sched_state) (σ : SSig)
+    (ht : t = .vis (.inr (.inr e)) k) :
+    interp_schedule_fair sch sh (n + 1) (ts.set i t) (some i) st σ ~
+      (CTree.lift (translate relabel_log
+        (interp_state sh (CTree.trigger e : CTree.{0,0} sE Bn (sE.O e)) σ)) >>= fun p =>
+        interp_schedule_fair sch sh (n + 1) (ts.set i (k p.down.1)) (some i) st p.down.2) :=
+  sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i t e k st σ ht)
+    (sbisim_symm (translate_interp_state_trigger_bind sh e
+      (fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (k p.1)) (some i) st p.2) σ))
+
 theorem interp_fair_read (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a : Nat)
     (K : Option Nat → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i) st σ ~
-      (translate relabel_log (interp_state sh (heap_read (E := sE) (B := Bn) a) σ) >>= fun p =>
-        interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.1))) (some i) st p.2) := by
-  rw [source_raw_read_head]
-  exact sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.read a))
-    (fun x => K (some x)) st σ rfl)
-    (sbisim_symm (translate_interp_state_trigger_bind sh (.inl (.read a)) _ σ))
+      (CTree.lift (translate relabel_log (interp_state sh (heap_read (E := sE) (B := Bn) a) σ)) >>= fun p =>
+        interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.down.1))) (some i) st p.down.2) := by
+  exact fair_source_user sch n ts i _ (.inl (.read a)) (fun x => K (some x)) st σ
+    (source_raw_read_head a K)
 
 theorem interp_fair_alloc (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (size : Nat)
     (K : Option Nat → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K))
         (some i) st σ ~
-      (translate relabel_log (interp_state sh (heap_alloc (E := sE) (B := Bn) size) σ) >>=
-        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.1))) (some i) st p.2) :=
+      (CTree.lift (translate relabel_log (interp_state sh (heap_alloc (E := sE) (B := Bn) size) σ)) >>=
+        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.down.1))) (some i) st p.down.2) :=
     by
-  rw [source_raw_alloc_head]
-  exact sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.alloc size))
-    (fun x => K (some x)) st σ rfl)
-    (sbisim_symm (translate_interp_state_trigger_bind sh (.inl (.alloc size)) _ σ))
+  exact fair_source_user sch n ts i _ (.inl (.alloc size)) (fun x => K (some x)) st σ
+    (source_raw_alloc_head size K)
 
 theorem interp_fair_cas (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -103,36 +124,30 @@ theorem interp_fair_cas (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K))
         (some i) st σ ~
-      (translate relabel_log
-          (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) σ) >>=
-        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.1))) (some i) st p.2) :=
+      (CTree.lift (translate relabel_log
+          (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) σ)) >>=
+        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some p.down.1))) (some i) st p.down.2) :=
     by
-  rw [source_raw_cas_head]
-  exact sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i _
-    (.inl (.cas a expected desired)) (fun x => K (some x)) st σ rfl)
-    (sbisim_symm (translate_interp_state_trigger_bind sh (.inl (.cas a expected desired)) _ σ))
+  exact fair_source_user sch n ts i _ (.inl (.cas a expected desired)) (fun x => K (some x)) st σ
+    (source_raw_cas_head a expected desired K)
 
 theorem interp_fair_write (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a v : Nat)
     (K : Option Unit → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K))
         (some i) st σ ~
-      (translate relabel_log (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ) >>=
-        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st p.2) := by
-  rw [source_raw_write_head]
-  exact sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.write a v))
-    (fun _ => K (some ())) st σ rfl)
-    (sbisim_symm (translate_interp_state_trigger_bind sh (.inl (.write a v)) _ σ))
+      (CTree.lift (translate relabel_log (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ)) >>=
+        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st p.down.2) := by
+  exact fair_source_user sch n ts i _ (.inl (.write a v)) (fun _ => K (some ())) st σ
+    (source_raw_write_head a v K)
 
 theorem interp_fair_emit (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (q v : Nat)
     (K : Option Unit → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.emit q v) >>= K))
         (some i) st σ ~
-      (translate relabel_log (interp_state sh (semit q v) σ) >>=
-        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st p.2) := by
-  rw [source_raw_emit_head]
-  exact sbisim_trans (interp_schedule_fair_user_bind sch sh n ts i _ (.inr (.inr (q, v)))
-    (fun _ => K (some ())) st σ rfl)
-    (sbisim_symm (translate_interp_state_trigger_bind sh (.inr (.inr (q, v))) _ σ))
+      (CTree.lift (translate relabel_log (interp_state sh (semit q v) σ)) >>=
+        fun p => interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st p.down.2) := by
+  exact fair_source_user sch n ts i _ (.inr (.inr (q, v))) (fun _ => K (some ())) st σ
+    (source_raw_emit_head q v K)
 
 theorem interp_fair_bind {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (p : CProg A) (next : A → CProg B) (K : Option B → Thread sE Bn) (st : sch.sched_state)
@@ -165,11 +180,17 @@ theorem interp_fair_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (
         (some i.succ) st σ := by
   grind
 
+theorem interp_fair_focus_set_observe_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (st : sch.sched_state) (σ : SSig) {t u : Thread sE Bn} (ho : t.observe = u.observe) :
+    (interp_schedule_fair sch sh (n + 1) (ts.set i t) (some i) st σ).observe =
+      (interp_schedule_fair sch sh (n + 1) (ts.set i u) (some i) st σ).observe :=
+  interp_stateL_observe_eq (policy_handler sh) (schedule_policy_focus_set_observe_eq sch n ts i st ho) σ
+
 theorem interp_fair_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
     (σ : SSig) :
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K))
-        (some i) st σ =
+        (some i) st σ ≅
       interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
@@ -177,8 +198,7 @@ theorem interp_fair_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
         (some i) st σ := by
-  exact congrArg (fun t => interp_schedule_fair sch sh (n + 1) (ts.set i t) (some i) st σ)
-    ((source_raw_until body K).trans rfl)
+  exact equ_of_observe_eq (interp_fair_focus_set_observe_eq sch n ts i st σ (source_raw_until body K))
 
 /-! ### Handler-resolved equations -/
 
@@ -193,7 +213,13 @@ theorem interp_fair_write_present (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (
       (log (.inl (CSLObs.heap (upd h a v, allocs)) : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ =>
         interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st
           ((upd h a v, allocs), (ctx, c))) := by
-  grind
+  intro hp
+  rw [source_raw_write_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.write a v)) (fun _ => K (some ())) st
+    ((h, allocs), (ctx, c)) rfl
+  cases hw : h a with
+  | none => exact (hp hw).elim
+  | some _ => rw [sh_write, hw] at H; exact H
 
 theorem interp_fair_read_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a value : Nat) (K : Option Nat → Thread sE Bn) (st : sch.sched_state) (h allocs : Heap)
@@ -203,7 +229,12 @@ theorem interp_fair_read_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
         ((h, allocs), (ctx, c)) ~
       interp_schedule_fair sch sh (n + 1) (ts.set i (K (some value))) (some i) st
         ((h, allocs), (ctx, c)) := by
-  grind
+  intro hr
+  rw [source_raw_read_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.read a)) (fun x => K (some x)) st
+    ((h, allocs), (ctx, c)) rfl
+  rw [sh_read, hr] at H
+  exact H
 
 /-- Emission logs `CSLEmit (stamp (tag, value) c)` and advances the counter. -/
 theorem interp_fair_emit_log (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -214,7 +245,10 @@ theorem interp_fair_emit_log (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1
       (log (.inl (CSLObs.emit (stamp (tag, value) c)) : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ =>
         interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st
           (memory, (ctx, c + 1))) := by
-  grind
+  rw [source_raw_emit_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inr (.inr (tag, value))) (fun _ => K (some ())) st
+    (memory, (ctx, c)) rfl
+  exact H
 
 /-- Literal CAS: success logs the updated memory and returns `true`; failure is silent. -/
 theorem interp_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -231,7 +265,12 @@ theorem interp_fair_cas_value (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
       else
         interp_schedule_fair sch sh (n + 1) (ts.set i (K (some false))) (some i) st
           ((h, allocs), (ctx, c))) := by
-  grind
+  intro hr
+  rw [source_raw_cas_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.cas a expected desired)) (fun x => K (some x)) st
+    ((h, allocs), (ctx, c)) rfl
+  rw [sh_cas, hr] at H
+  by_cases hc : current = expected <;> simp only [hc, ↓reduceIte] at H ⊢ <;> exact H
 
 /-- First-fit allocation logs the new managed memory and returns the first free base. -/
 theorem interp_fair_alloc_first (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -245,8 +284,13 @@ theorem interp_fair_alloc_first (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
         >>= fun _ =>
         interp_schedule_fair sch sh (n + 1) (ts.set i (K (some base))) (some i) st
           (managed_alloc (h, allocs) base size, (ctx, c))) := by
-  intro Pos Base Free First
-  grind [sh_alloc_first h allocs size base (ctx, c) Pos Base Free First]
+  intro hs hb hf hfirst
+  rw [source_raw_alloc_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.alloc size)) (fun x => K (some x)) st
+    ((h, allocs), (ctx, c)) rfl
+  have hr := sbisim_trans (equ_sbisim (sh_alloc_first (A := Nat × Nat) h allocs size base
+    (ctx, c) hs hb hf hfirst)) (guards_sbisim _ _)
+  exact sbisim_trans H (sbisim_clo_bind_eq (lift_sbisim (translate_sbisim relabel_log hr)) (fun _ => sbisim_refl _))
 
 theorem interp_fair_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a : Nat)
     (K : Option Nat → Thread sE Bn) (st : sch.sched_state) (h allocs : Heap) (ctx : Ctx)
@@ -254,8 +298,13 @@ theorem interp_fair_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
     h a = none →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i) st
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_read_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.read a)) (fun x => K (some x)) st
+    ((h, allocs), (ctx, c)) rfl
+  rw [sh_read, hr] at H
+  exact H
 
 theorem interp_fair_write_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a v : Nat) (K : Option Unit → Thread sE Bn) (st : sch.sched_state) (h allocs : Heap)
@@ -263,8 +312,13 @@ theorem interp_fair_write_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (
     h a = none →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K)) (some i) st
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_write_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.write a v)) (fun _ => K (some ())) st
+    ((h, allocs), (ctx, c)) rfl
+  rw [sh_write, hr] at H
+  exact H
 
 theorem interp_fair_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (a expected desired : Nat) (K : Option Bool → Thread sE Bn) (st : sch.sched_state)
@@ -273,8 +327,13 @@ theorem interp_fair_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
     interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K)) (some i) st
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro hr
+  rw [source_raw_cas_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.cas a expected desired)) (fun x => K (some x)) st
+    ((h, allocs), (ctx, c)) rfl
+  rw [sh_cas, hr] at H
+  exact H
 
 /-- Whole-block free keeps the focus: nonzero success logs the released memory, free zero is
 silent. -/
@@ -291,8 +350,12 @@ theorem interp_fair_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (
         log (.inl (CSLObs.heap memory') : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ =>
           interp_schedule_fair sch sh (n + 1) (ts.set i (K (some ()))) (some i) st
             (memory', (ctx, c)) := by
-  intro Free
-  cases base <;> grind
+  intro hf
+  rw [source_raw_free_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.free base)) (fun _ => K (some ())) st
+    (memory, (ctx, c)) rfl
+  rw [sh_free, hf] at H
+  cases base <;> exact H
 
 /-- Interior-pointer, unknown-base and double frees fault. -/
 theorem interp_fair_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -301,8 +364,13 @@ theorem interp_fair_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
     managed_free memory base = none →
     interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.free base) >>= K)) (some i) st
         (memory, (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro hf
+  rw [source_raw_free_head]
+  have H := interp_schedule_fair_user_bind sch sh n ts i _ (.inl (.free base)) (fun _ => K (some ())) st
+    (memory, (ctx, c)) rfl
+  rw [sh_free, hf] at H
+  exact H
 
 /-- A fork-headed singleton starts as a two-slot pool, child first, with the parent focused. -/
 theorem run_fair_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (st : sch.sched_state)
@@ -312,7 +380,7 @@ theorem run_fair_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (st : s
   rw [run_fair_unfold]
   refine sbisim_trans (interp_schedule_fair_fork sch sh 0 _ 0
     (fun child : Bool => if child then denote p else denote (next ())) st s
-    (by show (denote (.bind (.fork p) next)).unfold = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork p) next)).observe = _; rw [denote_fork_bind]; simp)) ?_
   exact sbisim_refl _
 
 end FairKernel
@@ -357,7 +425,7 @@ theorem interp_rr_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
     (name : String) (K : Nat → Thread sE Bn) (m : Nat) (s : SSig) :
     Ctx.lookup name (csl_context s) = none →
     interp_schedule_rr sh (n + 1) (ts.set i (denote_exp (.var name) >>= K)) (some i) m s ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_fair_var_missing rr_scheduler n ts i name K m s
 
 theorem interp_rr_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (x : A)
@@ -369,15 +437,15 @@ theorem interp_rr_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
 theorem interp_rr_read (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a : Nat)
     (K : Option Nat → Thread sE Bn) (m : Nat) (σ : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i) m σ ~
-      (translate relabel_log (interp_state sh (heap_read (E := sE) (B := Bn) a) σ) >>= fun p =>
-        interp_schedule_rr sh (n + 1) (ts.set i (K (some p.1))) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log (interp_state sh (heap_read (E := sE) (B := Bn) a) σ)) >>= fun p =>
+        interp_schedule_rr sh (n + 1) (ts.set i (K (some p.down.1))) (some i) m p.down.2) :=
   interp_fair_read rr_scheduler n ts i a K m σ
 
 theorem interp_rr_alloc (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (size : Nat)
     (K : Option Nat → Thread sE Bn) (m : Nat) (sigma : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.alloc size) >>= K)) (some i) m sigma ~
-      (translate relabel_log (interp_state sh (heap_alloc (E := sE) (B := Bn) size) sigma) >>=
-        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some p.1))) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log (interp_state sh (heap_alloc (E := sE) (B := Bn) size) sigma)) >>=
+        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some p.down.1))) (some i) m p.down.2) :=
   interp_fair_alloc rr_scheduler n ts i size K m sigma
 
 theorem interp_rr_cas (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -385,23 +453,23 @@ theorem interp_rr_cas (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     interp_schedule_rr sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K))
         (some i) m sigma ~
-      (translate relabel_log
-          (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) sigma) >>=
-        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some p.1))) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log
+          (interp_state sh (heap_cas (E := sE) (B := Bn) a expected desired) sigma)) >>=
+        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some p.down.1))) (some i) m p.down.2) :=
   interp_fair_cas rr_scheduler n ts i a expected desired K m sigma
 
 theorem interp_rr_write (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (a v : Nat)
     (K : Option Unit → Thread sE Bn) (m : Nat) (σ : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K)) (some i) m σ ~
-      (translate relabel_log (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ) >>=
-        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log (interp_state sh (heap_write (E := sE) (B := Bn) a v) σ)) >>=
+        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.down.2) :=
   interp_fair_write rr_scheduler n ts i a v K m σ
 
 theorem interp_rr_emit (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (q v : Nat)
     (K : Option Unit → Thread sE Bn) (m : Nat) (σ : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.emit q v) >>= K)) (some i) m σ ~
-      (translate relabel_log (interp_state sh (semit q v) σ) >>=
-        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log (interp_state sh (semit q v) σ)) >>=
+        fun p => interp_schedule_rr sh (n + 1) (ts.set i (K (some ()))) (some i) m p.down.2) :=
   interp_fair_emit rr_scheduler n ts i q v K m σ
 
 theorem interp_rr_bind {A B : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -431,7 +499,7 @@ theorem interp_rr_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (p 
 
 theorem interp_rr_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (m : Nat) (σ : SSig) :
-    interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) m σ =
+    interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) m σ ≅
       interp_schedule_rr sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
@@ -511,7 +579,7 @@ theorem interp_rr_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
     h a = none →
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.read a) >>= K)) (some i) m
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_fair_read_missing rr_scheduler n ts i a K m h allocs ctx c
 
 theorem interp_rr_write_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -520,7 +588,7 @@ theorem interp_rr_write_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
     h a = none →
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.write a v) >>= K)) (some i) m
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_fair_write_missing rr_scheduler n ts i a v K m h allocs ctx c
 
 theorem interp_rr_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -530,7 +598,7 @@ theorem interp_rr_cas_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
     interp_schedule_rr sh (n + 1)
         (ts.set i (denote_flow (.cas (.lit a) (.lit expected) (.lit desired)) >>= K)) (some i) m
         ((h, allocs), (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_fair_cas_missing rr_scheduler n ts i a expected desired K m h allocs ctx c
 
 theorem interp_rr_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (base : Nat)
@@ -554,7 +622,7 @@ theorem interp_rr_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
     managed_free memory base = none →
     interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.free base) >>= K)) (some i) cursor
         (memory, (ctx, c)) ~
-      (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) :=
+      (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_fair_free_invalid rr_scheduler n ts i base K cursor memory ctx c
 
 end RoundRobin

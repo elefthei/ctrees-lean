@@ -62,8 +62,8 @@ When applying `interp_state_unfold_iter` to a concrete sum type, Lean 4.36 can l
 generic and specialized match expressions stuck. `set_option smartUnfolding false in` on the
 consumer lets Lean compare their recursors without changing the statement.
 
-`lake build Logic Test.Scheduler && lake build` checks the complete TICL port, the scheduler
-regressions, and the default libraries. The scheduler-free subset can also be checked in Bash:
+`lake build` checks the libraries, CoCSL language, examples and regression tests.
+The scheduler-free subset can also be checked in Bash:
 
 ```sh
 lake build Logic.Utils.{Utils,Relations,Lists,Maps,Vectors,Execution} \
@@ -78,7 +78,8 @@ event indices and answers remain small. A selection is a scheduler event: projec
 one step, while instrumentation logs the selected slot. `Test/Scheduler.lean` checks the guards on
 the actual successors as well as the decoded event sequences.
 
-`Lang`, `Examples`, and `Test/Logic.lean` (which imports `Lang`) remain outside the default build.
+`lake build Lang Test.Logic` checks the source language and its integration tests.
+`lake build Examples` checks the standalone examples and all CSL examples, including the evidence roots.
 
 ## TISL
 
@@ -92,8 +93,8 @@ The following layout describes the port of [vellvm/ticl](https://github.com/vell
 - `Examples` (namespace `Examples.<path>`): every example under `examples/CSL/` plus `Tick`,
   `HiddenBr`, `IndexedSyntax` and `Scheduling`.
 
-`Examples/CSL/Evidence.lean` records the 238 roots of `Evidence.v`. Their axiom checks are
-outside the Phase 1 build.
+`Examples/CSL/Evidence.lean` prints the axioms of all 238 proof roots from `Evidence.v`.
+To inspect them directly, run `lake env lean Examples/CSL/Evidence.lean` after building `Examples`.
 
 ### Layout
 
@@ -140,13 +141,11 @@ These extend the ctrees conventions above.
   occurrence through `anc`; `auc_unfold` recovers the Rocq shape. `agc`/`egc` are `gfp`s.
 - `Proper (sbisim eq ==> …)` hypotheses are `SbProper P`; `Proper` instances over `=` are dropped.
 - `grind` works up to `~`: `Logic/CTree/SBisimGrind.lean` (Lean-only) rewrites `t ~ u` to the
-  quotient equality `sbq t = sbq u`. The scheduler, thread and `sh` handler step laws carry
-  `@[grind]` attributes, so the focused runner equations of `Logic/Sep/CSL.lean` and
-  `Lang/CoCSL/Runners{,Fair}.lean` are `by grind`. `grind` cannot rewrite under binders: a
-  continuation that must reduce inside `fun _ => …` still needs `simp`.
+  quotient equality `sbq t = sbq u`. Use the focused runner rules for bisimulation and the
+  `*_observe` rules when a proof needs the exact successor, including guards.
 - Vectors are core `Vector` (`v[i]`, `v.set i x`, `Vector.cons`); `Fin.F1`/`Fin.FS i` are `0`/`i.succ`.
-- `Logic` expresses program loops with `iter`. Detached language and example code still needs
-  migration where it relies on `partial_fixpoint` or syntactic loop unfoldings.
+- `while` and `untilNone` denote native `iter` nodes. Their unfolding laws compare observations,
+  not tree syntax, so the child at a visible event is the actual program continuation.
 - Prop-valued inductives are UpperCamel (`NotDone`, `ReclaimCredit`); theorem names are verbatim.
 - Rocq `Let`s and section helpers that public statements mention are public `def`s.
 

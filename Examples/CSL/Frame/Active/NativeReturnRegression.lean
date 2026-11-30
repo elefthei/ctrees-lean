@@ -66,7 +66,7 @@ theorem focused_ret_run : owned_interp cfg ~ (pure (⟨⟩, joined_state cfg) : 
 
 theorem focused_ret_not_empty :
     cfg.pool.size = 1 ∧
-    entails (Ticl.ret fun (r : PUnit × SSig) w => r = (⟨⟩, joined_state cfg) ∧ w = .pure)
+    entails (Ticl.ret fun (r : PUnit.{2} × SSig) w => r = (⟨⟩, joined_state cfg) ∧ w = .pure)
       (owned_interp cfg) .pure :=
   ⟨rfl, (proper_entails_meq _ focused_ret_run).2 (ret_ret .pure (And.intro rfl rfl))⟩
 
@@ -80,9 +80,9 @@ theorem native_ret_silent_frontier :
       owned_interp cfg ~ (pure (⟨⟩, joined_state s'.cfg) : AsepTree) ∧
       s'.global = .pure ∧ ∀ i, s'.loc i = .pure := by
   have HP :
-      entails (Ticl.ret fun (_ : PUnit × SSig) _ => True) (owned_interp (project .child cfg))
+      entails (Ticl.ret fun (_ : PUnit.{2} × SSig) _ => True) (owned_interp (project .child cfg))
         .pure ∧
-      entails (Ticl.ret fun (_ : PUnit × SSig) _ => True) (owned_interp (project .parent cfg))
+      entails (Ticl.ret fun (_ : PUnit.{2} × SSig) _ => True) (owned_interp (project .parent cfg))
         .pure := by
     refine ⟨(proper_entails_meq _ (interp_schedule_nd_empty sh _ _)).2 (ret_ret .pure trivial),
       ?_⟩

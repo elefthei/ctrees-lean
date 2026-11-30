@@ -134,7 +134,7 @@ theorem fair_agaf_q1_gen (sch : Scheduler) [FairScheduler sch] (u v nl1 nl2 kb :
     (∀ j, kb ≤ j → P (stamp (1, nl1) j)) →
     ∀ (focus : Option (Fin 2)) (st : sch.sched_state) (h allocs : Heap) (ctx : Ctx) (c : Nat)
       (ns1 vs1 ns2 vs2 : List Nat) (d1 d2 : Nat)
-      (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))),
+      (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))),
       qrep u ns1 vs1 h → qrep v ns2 vs2 h → Disj u ns1 v ns2 →
       find_index Nat.beq nl1 vs1 = some d1 → find_index Nat.beq nl2 vs2 = some d2 →
       NotDone w →
@@ -156,7 +156,7 @@ theorem fair_agaf_q2_gen (sch : Scheduler) [FairScheduler sch] (u v nl1 nl2 kb :
     (∀ j, kb ≤ j → P (stamp (2, nl2) j)) →
     ∀ (focus : Option (Fin 2)) (st : sch.sched_state) (h allocs : Heap) (ctx : Ctx) (c : Nat)
       (ns1 vs1 ns2 vs2 : List Nat) (d1 d2 : Nat)
-      (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))),
+      (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))),
       qrep u ns1 vs1 h → qrep v ns2 vs2 h → Disj u ns1 v ns2 →
       find_index Nat.beq nl1 vs1 = some d1 → find_index Nat.beq nl2 vs2 = some d2 →
       NotDone w →

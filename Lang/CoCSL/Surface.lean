@@ -19,6 +19,7 @@ denotation; expression, singleton-scheduler, flow-preserving statement and raw `
 
 @[expose] public section
 namespace CoCSL
+universe v
 open CTree Coinduction Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
 open ITree (Effect)
 
@@ -26,12 +27,11 @@ open ITree (Effect)
 
 /-- The emitting loop body, one emission per iteration. -/
 private theorem denote_emit_loop (tag value : Nat) :
-    denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ()))) =
-      (denote_flow (.emit tag value) >>= fun _ =>
-        .guard (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ()))))) := by
-  show denote_flow _ >>= _ = _
-  rw [source_raw_until, source_raw_bind, source_raw_emit_head, source_raw_emit_head]
-  simp only [source_raw_ret]
+    (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))).observe =
+      .vis (.inr (.inr (.inr (.inr (tag, value))))) fun _ =>
+        .guard (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))) := by
+  show (denote_flow _ >>= _).observe = _
+  rw [source_raw_until, source_raw_bind, source_raw_emit_head]
   rfl
 
 /-- One iteration of the ND emitting loop logs one stamped emission and advances the counter. -/
@@ -41,14 +41,11 @@ theorem run_nd_emit_loop_step (tag value : Nat) (memory : ManagedHeap) (ctx : Ct
         run_nd (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))
           (memory, (ctx, c + 1)) := by
   simp only [run_nd_unfold]
-  rw (occs := .pos [1]) [denote_emit_loop]
-  refine sbisim_trans (interp_nd_source_emit_log 0 #v[pure ⟨⟩] 0 tag value _ memory ctx c) ?_
-  simp only [log, vis_bind, pure_bind']
-  refine sbisim_vis_id _ _ _ fun _ => ⟨sbisim_trans (interp_schedule_nd_guard sh 0
-    (#v[pure ⟨⟩].set 0 (.guard (denote (.untilNone (.bind (.emit tag value) fun _ =>
-      .ret (some ())))))) 0 (denote (.untilNone (.bind (.emit tag value) fun _ =>
-      .ret (some ())))) _ rfl) ?_, rfl⟩
-  exact sbisim_refl _
+  refine sbisim_trans (interp_schedule_nd_user sh 0 _ 0 (.inr (.inr (tag, value))) _ _
+    (denote_emit_loop tag value)) ?_
+  apply sb_vis
+  intro _
+  exact interp_schedule_nd_guard sh 0 _ 0 _ _ rfl
 
 /-- One iteration of the RR emitting loop logs one stamped emission and advances the counter. -/
 theorem run_rr_emit_loop_step (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
@@ -57,17 +54,14 @@ theorem run_rr_emit_loop_step (tag value : Nat) (memory : ManagedHeap) (ctx : Ct
         fun _ => run_rr (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))
           (memory, (ctx, c + 1)) := by
   simp only [run_rr_unfold]
-  rw (occs := .pos [1]) [denote_emit_loop]
-  refine sbisim_trans (interp_rr_emit_log 0 #v[pure ⟨⟩] 0 tag value _ 0 memory ctx c) ?_
-  simp only [log, vis_bind, pure_bind']
-  refine sbisim_vis_id _ _ _ fun _ => ⟨sbisim_trans (interp_schedule_fair_guard rr_scheduler sh 0
-    (#v[pure ⟨⟩].set 0 (.guard (denote (.untilNone (.bind (.emit tag value) fun _ =>
-      .ret (some ())))))) 0 (denote (.untilNone (.bind (.emit tag value) fun _ =>
-      .ret (some ())))) _ _ rfl) ?_, rfl⟩
-  exact sbisim_refl _
+  refine sbisim_trans (interp_schedule_fair_user rr_scheduler sh 0 _ 0 (.inr (.inr (tag, value)))
+    _ _ _ (denote_emit_loop tag value)) ?_
+  apply sb_vis
+  intro _
+  exact interp_schedule_fair_guard rr_scheduler sh 0 _ 0 _ _ _ rfl
 
 theorem run_nd_emit_loop_ag (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat)
-    (w : World (writerE (CSLObs (Nat × Nat)))) :
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) :
     NotDone w →
     entails (AG ⊤)
       (run_nd (.untilNone (.bind (.emit tag value) fun _ => .ret (some ()))) (memory, (ctx, c)))
@@ -76,7 +70,7 @@ theorem run_nd_emit_loop_ag (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx)
     (run_nd_emit_loop_step tag value memory ctx) c w
 
 theorem run_rr_emit_loop_ag (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat)
-    (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     NotDone w →
     entails (AG ⊤)
       (run_rr (.untilNone (.bind (.emit tag value) fun _ => .ret (some ()))) (memory, (ctx, c)))
@@ -86,31 +80,23 @@ theorem run_rr_emit_loop_ag (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx)
 
 /-- The silent loop is its own guard. -/
 private theorem denote_silent_loop :
-    denote (.untilNone (.ret (some ()))) = .guard (denote (.untilNone (.ret (some ())))) := by
-  show denote_flow _ >>= _ = _
-  rw [source_raw_until, source_raw_ret]
+    (denote (.untilNone (.ret (some ())))).observe = .guard (denote (.untilNone (.ret (some ())))) :=
   rfl
 
 /-- The silent loop starts focused, so the whole run is raw-equivalent to its own guard and hence
 to `spin`; no scheduler tau is erased. -/
-theorem run_nd_silent_loop_no_ag (s : SSig) (w : World (writerE (CSLObs (Nat × Nat)))) :
+theorem run_nd_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) :
     ¬ entails (AG ⊤) (run_nd (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
-  have hs : schedule 1 #v[denote (.untilNone (.ret (some ())))] (some 0) =
-      .guard (schedule 1 #v[denote (.untilNone (.ret (some ())))] (some 0)) :=
-    unfold_inj (by
-      rw [schedule_focused_guard 0 _ 0 _ (congrArg CTree.unfold denote_silent_loop),
-        unfold_guard]
-      rfl)
-  rw [run_nd_unfold, interp_schedule_nd]
-  conv => lhs; rw [hs, project_scheduled_guard, interp_state_guard]
+  rw [run_nd_unfold]
+  exact interp_schedule_nd_guard_exact sh 0 _ 0 _ s denote_silent_loop
 
-theorem run_rr_silent_loop_no_ag (s : SSig) (w : World (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
+theorem run_rr_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG ⊤) (run_rr (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
   rw [run_rr_unfold]
   exact interp_schedule_fair_guard_exact rr_scheduler sh 0 _ 0 _ _ s
-    (congrArg CTree.unfold denote_silent_loop)
+    denote_silent_loop
 
 /-! ## Yield-language structural surface
 
@@ -125,11 +111,11 @@ views, all built from the generic eraser and state interpreter:
 def scheduled_visible (p : CProg Unit) : Completed sE Bn :=
   schedule 1 #v[denote p] (some 0)
 
-def instr_exp_erased (e : CExp) (s : SSig) : ctreeW (CSLObs (Nat × Nat)) Bn (Nat × SSig) :=
+def instr_exp_erased (e : CExp) (s : SSig) : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Nat × SSig) :=
   interp_state sh (interp_thread (denote_exp e)) s
 
 def instr_flow_erased {A : Type} (p : CProg A) (s : SSig) :
-    ctreeW (CSLObs (Nat × Nat)) Bn (Option A × SSig) :=
+    ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option A × SSig) :=
   interp_state sh (interp_thread (denote_flow p)) s
 
 /-! ### Constructor unfold equations -/
@@ -213,7 +199,7 @@ theorem denote_equ (p q : CProg Unit) : denote_flow p = denote_flow q → denote
 
 /-! ### Startup normalizations used by the singleton rules -/
 
-theorem source_yield_bind {X : Type} (k : PUnit → CTree CEff Bn X) :
+theorem source_yield_bind {X : Type} (k : PUnit → CTree.{0,0} CEff Bn X) :
     (source_yield >>= k) = .vis (.inl ⟨⟩) k := by
   simp [source_yield]
 
@@ -316,14 +302,14 @@ theorem axr_csl_exp_mult_lit_lit (x y value : Nat) (s s' : SSig)
     (axr_csl_exp_lit y y s s w w rfl rfl rfl hnd) rfl rfl rfl hnd
 
 /-- The matching case of `AU`. -/
-private theorem auc_here {E B : Effect.{0}} {X : Type} {i : Option Type} {φ : TiclL E}
-    {ψ : Ticl E i} {t : CTree E B X} {w : World E} (h : entails ψ t w) :
+private theorem auc_here {E B : Effect.{0}} {X : Type v} {i : Option (Type v)} {φ : TiclL E}
+    {ψ : Ticl E i} {t : CTree.{0,v} E B X} {w : World E} (h : entails ψ t w) :
     entails (.cu .A φ ψ) t w :=
   Auc.matchA h
 
 /-- One log step, then the `AU` endpoint. -/
-private theorem auc_log_here {W X : Type} {i : Option Type} {φ : TiclL (writerE W)}
-    {ψ : Ticl (writerE W) i} {e : W} {k : PUnit → ctreeW W Bn X} {w : World (writerE W)}
+private theorem auc_log_here {W : Type} {X : Type v} {i : Option (Type v)} {φ : TiclL (writerE W)}
+    {ψ : Ticl (writerE W) i} {e : W} {k : PUnit → ctreeW.{0,v} W Bn X} {w : World (writerE W)}
     (hφ : entails φ (CTree.vis (E := writerE W) e k) w)
     (hψ : entails ψ (k ⟨⟩) (.obs (E := writerE W) e ⟨⟩)) :
     entails (.cu .A φ ψ) (CTree.vis (E := writerE W) e k) w :=
@@ -336,21 +322,21 @@ private theorem auc_log_here {W X : Type} {i : Option Type} {φ : TiclL (writerE
 /-- A finished singleton pool returns with its state. -/
 private theorem run_nd_singleton_ret (s : SSig) :
     interp_schedule_nd sh 1 #v[(pure ⟨⟩ : Thread sE Bn)] (some 0) s ~
-      (pure (⟨⟩, s) : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) :=
+      (pure (⟨⟩, s) : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) :=
   sbisim_trans (interp_schedule_nd_ret sh 0 _ 0 s rfl) (interp_schedule_nd_empty sh _ s)
 
-theorem axr_csl_nd_skip (s s' : SSig) (w w' : World (writerE (CSLObs (Nat × Nat)))) :
+theorem axr_csl_nd_skip (s s' : SSig) (w w' : World.{0,1} (writerE (CSLObs (Nat × Nat)))) :
     s = s' → w = w' → NotDone w →
-    entails (ret= ((⟨⟩ : PUnit), s') w') (run_nd (.ret ()) s) w := by
+    entails (ret= ((⟨⟩ : PUnit.{2}), s') w') (run_nd (.ret ()) s) w := by
   rintro rfl rfl hnd
   rw [run_nd_unfold, denote_ret_unit, proper_entails_meq _ (run_nd_singleton_ret s)]
   exact ret_ret hnd ⟨rfl, rfl⟩
 
 /-- The `AX ret` count is specific to the nondeterministic scheduler: its scheduling point is a
 real branch, whereas round robin selects deterministically. -/
-theorem axr_csl_nd_yield (s s' : SSig) (w w' : World (writerE (CSLObs (Nat × Nat)))) :
+theorem axr_csl_nd_yield (s s' : SSig) (w w' : World.{0,1} (writerE (CSLObs (Nat × Nat)))) :
     s = s' → w = w' → NotDone w →
-    entails (AX (ret= ((⟨⟩ : PUnit), s') w')) (run_nd .yield s) w := by
+    entails (AX (ret= ((⟨⟩ : PUnit.{2}), s') w')) (run_nd .yield s) w := by
   rintro rfl rfl hnd
   obtain ⟨memory, ctx, c⟩ := s
   rw [run_nd_unfold, denote_yield_vis,
@@ -361,10 +347,10 @@ theorem axr_csl_nd_yield (s s' : SSig) (w w' : World (writerE (CSLObs (Nat × Na
   refine (proper_entails_meq _ (run_nd_singleton_ret _)).2 ?_
   exact ret_ret hnd ⟨rfl, rfl⟩
 
-theorem aur_csl_nd_yield_ret (s s' : SSig) (w w' : World (writerE (CSLObs (Nat × Nat))))
-    (ψ : TiclL (writerE (CSLObs (Nat × Nat)))) :
+theorem aur_csl_nd_yield_ret (s s' : SSig) (w w' : World.{0,1} (writerE (CSLObs (Nat × Nat))))
+    (ψ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))) :
     s = s' → w = w' → NotDone w →
-    entails (ψ AU AX (ret= ((⟨⟩ : PUnit), s') w')) (run_nd .yield s) w :=
+    entails (ψ AU AX (ret= ((⟨⟩ : PUnit.{2}), s') w')) (run_nd .yield s) w :=
   fun hs hw hnd => auc_here (axr_csl_nd_yield s s' w w' hs hw hnd)
 
 /-! ### Flow-preserving statement rules
@@ -381,9 +367,9 @@ theorem au_csl_flow_assign {i : Option Type} (name : String) (expr : CExp) (valu
     entails φ (CTree.vis (E := writerE (CSLObs (Nat × Nat)))
         (CSLObs.ctx (Ctx.add name value (csl_context s))) fun _ =>
           (pure (some (), csl_set_context s (Ctx.add name value (csl_context s))) :
-            ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) w →
+            ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))) w →
     entails ψ (pure (some (), csl_set_context s (Ctx.add name value (csl_context s))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))
+        ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (Option Unit × SSig))
       (.obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.ctx (Ctx.add name value (csl_context s)))
         ⟨⟩) →
     entails (.cu .A φ ψ) (instr_flow_erased (.assign name expr) s) w := by
@@ -470,11 +456,11 @@ theorem au_csl_raw_while_false {i : Option Type} (test : CExp) (body : CProg Uni
     (condition : Nat) (w : World CEff) (φ : TiclL CEff) (ψ : Ticl CEff i) :
     entails (φ AU ret= condition w) (denote_exp test) w →
     is_true condition = false →
-    entails ψ (pure (some ()) : CTree CEff Bn (Option Unit)) w →
+    entails ψ (pure (some ()) : CTree.{0,0} CEff Bn (Option Unit)) w →
     entails (.cu .A φ ψ) (denote_flow (.while test body)) w := by
   intro htest hfalse hret
   have hnd := ticl_not_done _ htest
-  rw [denote_flow_cwhile, unfold_iter]
+  rw [denote_flow_cwhile, entails_equ _ iter_unfold]
   refine u_bind_r_eq (r := .inr (some ())) (wr := w) ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_
@@ -487,10 +473,10 @@ theorem aul_csl_raw_while_halt (test : CExp) (body : CProg Unit) (condition : Na
     is_true condition = true →
     entails (φ AU ret= (none : Option Unit) w') (denote_flow body) w →
     NotDone w' →
-    entails ψ (pure none : CTree CEff Bn (Option Unit)) w' →
+    entails ψ (pure none : CTree.{0,0} CEff Bn (Option Unit)) w' →
     entails (φ AU ψ) (denote_flow (.while test body)) w := by
   intro htest htrue hbody hnd hret
-  rw [denote_flow_cwhile, unfold_iter]
+  rw [denote_flow_cwhile, entails_equ _ iter_unfold]
   refine u_bind_r_eq (r := .inr none) (wr := w') ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_
@@ -531,15 +517,15 @@ theorem aul_csl_raw_while_nat (test : CExp) (body : CProg Unit) (Ri : World CEff
 
 /-! ### Scheduled assignment rules -/
 
-theorem au_csl_nd_assign_lit {i : Option Type} (name : String) (n : Nat) (s : SSig)
-    (w : World (writerE (CSLObs (Nat × Nat)))) (φ : TiclL (writerE (CSLObs (Nat × Nat))))
-    (ψ : Ticl (writerE (CSLObs (Nat × Nat))) i) :
+theorem au_csl_nd_assign_lit {i : Option (Type 1)} (name : String) (n : Nat) (s : SSig)
+    (w : World.{0,1} (writerE (CSLObs (Nat × Nat)))) (φ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat))))
+    (ψ : Ticl.{0,1} (writerE (CSLObs (Nat × Nat))) i) :
     entails φ (CTree.vis (E := writerE (CSLObs (Nat × Nat)))
         (CSLObs.ctx (Ctx.add name n (csl_context s))) fun _ =>
           interp_schedule_nd sh 1 #v[(pure ⟨⟩ : Thread sE Bn)] (some 0)
             (csl_set_context s (Ctx.add name n (csl_context s)))) w →
     entails ψ (pure (⟨⟩, csl_set_context s (Ctx.add name n (csl_context s))) :
-        ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig))
+        ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig))
       (.obs (E := writerE (CSLObs (Nat × Nat))) (CSLObs.ctx (Ctx.add name n (csl_context s)))
         ⟨⟩) →
     entails (.cu .A φ ψ) (run_nd (.assign name (.lit n)) s) w := by

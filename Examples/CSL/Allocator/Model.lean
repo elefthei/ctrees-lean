@@ -1,7 +1,6 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import Lang.CoCSL.Mod
 public import Logic.Utils.Execution
 public import Logic.Yield.Execution
 public import Examples.CSL.Queue.Representation

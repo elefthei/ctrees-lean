@@ -18,6 +18,7 @@ state carry provenance (← `examples/CSL/Frame/Asep.v`, module `InvariantSepara
 namespace Examples.CSL.Frame.Asep
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Pcm Tisl.Notation CoCSL
 open Examples.CSL.Frame.Shared
+universe v
 
 namespace InvariantSeparation
 
@@ -40,28 +41,28 @@ theorem split_cells_lookup (a b : Nat) (m : ManagedHeap) :
   fun h => both_lookup _ _ _ ((split_cells_iff_both _ _ _).1 h)
 
 /-- Observation worlds of the nondeterministic runner (Rocq `Local Definition`). -/
-abbrev ObsWorld := World (writerE (CSLObs (Nat × Nat)))
+abbrev ObsWorld := World.{0,v} (writerE (CSLObs (Nat × Nat)))
 
-def emit_world (i v k : Nat) : ObsWorld :=
+def emit_world (i v k : Nat) : ObsWorld.{v} :=
   .obs (E := writerE _) (CSLObs.emit (stamp (i, v) k)) ⟨⟩
 
-def parent_post (a b : Nat) (ctx : Ctx) (c : Nat) : Option Unit × SSig → ObsWorld → Prop :=
+def parent_post (a b : Nat) (ctx : Ctx) (c : Nat) : Option PUnit.{v+1} × SSig → ObsWorld.{v} → Prop :=
   frame_post (region 1 a) (Qwork 2 b ctx c)
 
-def workers_post (a b : Nat) (ctx : Ctx) (c : Nat) : PUnit.{1} × SSig → ObsWorld → Prop :=
+def workers_post (a b : Nat) (ctx : Ctx) (c : Nat) : PUnit.{v+1} × SSig → ObsWorld.{v} → Prop :=
   fun r w =>
     split_cells (a + 1) (b + 1) (csl_memory r.2) ∧
     r.2.2 = (ctx, c + 2) ∧
     w = emit_world 1 (a + 1) (c + 1) ∧
-    ∃ sp wp, parent_post a b ctx c (some (), sp) wp ∧ wp ≠ w
+    ∃ sp wp, parent_post a b ctx c (some ⟨⟩, sp) wp ∧ wp ≠ w
 
-def sequence_post (a b : Nat) (ctx : Ctx) (c : Nat) : Option Unit × SSig → ObsWorld → Prop :=
-  fun r w => r.1 = some () ∧ workers_post a b ctx c (⟨⟩, r.2) w
+def sequence_post (a b : Nat) (ctx : Ctx) (c : Nat) : Option PUnit.{v+1} × SSig → ObsWorld.{v} → Prop :=
+  fun r w => r.1 = some ⟨⟩ ∧ workers_post a b ctx c (⟨⟩, r.2) w
 
 /-- Consume Child's post while retaining the actual obtained Parent proof. -/
-private theorem child_keeps_parent (a b : Nat) (ctx : Ctx) (c : Nat) (sp : SSig) (wp : ObsWorld)
-    (s : SSig) (r : Option Unit) (w : ObsWorld) :
-    parent_post a b ctx c (some (), sp) wp →
+private theorem child_keeps_parent (a b : Nat) (ctx : Ctx) (c : Nat) (sp : SSig) (wp : ObsWorld.{v})
+    (s : SSig) (r : Option PUnit.{v+1}) (w : ObsWorld.{v}) :
+    parent_post a b ctx c (some ⟨⟩, sp) wp →
     frame_post (region 2 (b + 1)) (Qwork 1 a ctx (c + 1)) (r, s) w →
     sequence_post a b ctx c (r, s) w := by
   intro HP HC
@@ -86,8 +87,8 @@ theorem bind_keeps_parent_post (a b : Nat) (ctx : Ctx) (c : Nat) :
 
 /-- Parent has already returned: its obtained proof remains a hypothesis while the unfocused
 singleton Child is selected and performs its work. -/
-private theorem nd_tail_work1_ret (a b : Nat) (ctx : Ctx) (c : Nat) (sp : SSig) (wp : ObsWorld) :
-    parent_post a b ctx c (some (), sp) wp →
+private theorem nd_tail_work1_ret (a b : Nat) (ctx : Ctx) (c : Nat) (sp : SSig) (wp : ObsWorld.{1}) :
+    parent_post a b ctx c (some ⟨⟩, sp) wp →
     entails (AF (.ret (workers_post a b ctx c)))
       (interp_schedule_nd sh 1 #v[denote_flow (proc 1) >>= fun _ => pure ⟨⟩] none sp) wp := by
   intro HP
@@ -104,10 +105,10 @@ private theorem nd_tail_work1_ret (a b : Nat) (ctx : Ctx) (c : Nat) (sp : SSig) 
       fun _ => pure ⟨⟩)) (some 0) sp) _
   rw [interp_nd_source_bind]
   refine (proper_entails_meq _ (run_nd_prefix 0 _ 0 _ _ _ (work_yield_fork_free 1))).2 ?_
-  refine u_bind_r (q := .A) (work_af_framed_ret 1 2 a (b + 1) ctx (c + 1) _ _ (.obs _ _)
+  refine u_bind_r (q := .A) (work_af_framed_ret_lift 1 2 a (b + 1) ctx (c + 1) _ _ (.obs _ _)
     (frame_rel_both_1 _ _ _ _ _ HM' HS)) ?_
-  rintro ⟨r, s⟩ w HC
-  obtain ⟨rfl, HB⟩ := child_keeps_parent a b ctx c sp _ s r w HP HC
+  rintro ⟨⟨r, s⟩⟩ w ⟨HC, rfl⟩
+  obtain ⟨-, HB⟩ := child_keeps_parent a b ctx c sp _ s _ w HP HC
   have Hlive : NotDone w := by rw [HB.2.2.1]; exact .obs _ _
   dsimp only
   rw [interp_nd_source_bind]
@@ -128,10 +129,10 @@ theorem asep_two_procs_nd_ret (a b : Nat) (ctx : Ctx) (c : Nat) :
       (denote_flow (proc 2) >>= fun _ => pure ⟨⟩) from rfl]
   rw [show proc 2 = .bind (work 2) _ from rfl, interp_nd_source_bind]
   refine (proper_entails_meq _ (run_nd_prefix 1 _ 1 _ _ _ (work_yield_fork_free 2))).2 ?_
-  refine u_bind_r (q := .A) (R := parent_post a b ctx c)
-    (work_af_framed_ret 2 1 b a ctx c _ _ .pure (frame_rel_shared_2 a b ctx c)) ?_
-  rintro ⟨r, sp⟩ wp HP
-  obtain ⟨rfl, HM, HS, Hwp⟩ := frame_post_work _ _ _ _ _ _ _ _ _ HP
+  refine u_bind_r (q := .A)
+    (work_af_framed_ret_lift 2 1 b a ctx c _ _ .pure (frame_rel_shared_2 a b ctx c)) ?_
+  rintro ⟨⟨r, sp⟩⟩ wp ⟨HP, rfl⟩
+  obtain ⟨-, HM, HS, Hwp⟩ := frame_post_work _ _ _ _ _ _ _ _ _ HP
   have HM' : csl_memory sp ≈ region 1 a ⊎ region 2 (b + 1) :=
     peq_trans _ _ _ HM (pop_comm _ _ (region_disj _ _ _ _ (by decide)))
   dsimp only
@@ -151,10 +152,10 @@ theorem asep_two_procs_nd_ret (a b : Nat) (ctx : Ctx) (c : Nat) :
         (some 0) sp) _
     rw [interp_nd_source_bind]
     refine (proper_entails_meq _ (run_nd_prefix 1 _ 0 _ _ _ (work_yield_fork_free 1))).2 ?_
-    refine u_bind_r (q := .A) (work_af_framed_ret 1 2 a (b + 1) ctx (c + 1) _ _
+    refine u_bind_r (q := .A) (work_af_framed_ret_lift 1 2 a (b + 1) ctx (c + 1) _ _
       (Hwp ▸ .obs _ _) (frame_rel_both_1 _ _ _ _ _ HM' HS)) ?_
-    rintro ⟨r, s⟩ w HC
-    obtain ⟨rfl, HB⟩ := child_keeps_parent a b ctx c sp wp s r w HP HC
+    rintro ⟨⟨r, s⟩⟩ w ⟨HC, rfl⟩
+    obtain ⟨-, HB⟩ := child_keeps_parent a b ctx c sp wp s _ w HP HC
     have Hlive : NotDone w := by rw [HB.2.2.1]; exact .obs _ _
     dsimp only
     rw [interp_nd_source_bind]
@@ -177,10 +178,10 @@ theorem asep_two_procs_nd_ret (a b : Nat) (ctx : Ctx) (c : Nat) :
     exact nd_tail_work1_ret a b ctx c sp wp HP
 
 theorem asep_two_procs_nd_3_5 (ctx : Ctx) :
-    entails (AF (.ret fun (r : PUnit × SSig) w =>
+    entails (AF (.ret fun (r : PUnit.{2} × SSig) w =>
       (csl_memory r.2).1 1 = some 4 ∧ (csl_memory r.2).1 2 = some 6 ∧
       r.2.2 = (ctx, 2) ∧ w = emit_world 1 4 1 ∧
-      ∃ sp wp, parent_post 3 5 ctx 0 (some (), sp) wp ∧ wp = emit_world 2 6 0 ∧ wp ≠ w))
+      ∃ sp wp, parent_post 3 5 ctx 0 (some ⟨⟩, sp) wp ∧ wp = emit_world 2 6 0 ∧ wp ≠ w))
       (run_nd (fork2 (proc 1) (proc 2)) (shared 3 5 ctx 0)) .pure := by
   refine aur_ret_mono _ _ _ _ _ (fun r w H => ?_) (asep_two_procs_nd_ret 3 5 ctx 0)
   obtain ⟨HM, HS, Hw, sp, wp, HP, Hne⟩ := H
@@ -199,7 +200,7 @@ def heap_01 : CSLObs (Nat × Nat) → Prop
 def one_write_obs (o : CSLObs (Nat × Nat)) : Prop := heap_10 o ∨ heap_01 o
 
 /-- Weaken the observed payload of an `AX visW` fact. -/
-private theorem ax_visW_mono {P Q : CSLObs (Nat × Nat) → Prop} {t : ctreeW _ Bn (PUnit × SSig)}
+private theorem ax_visW_mono {P Q : CSLObs (Nat × Nat) → Prop} {t : ctreeW.{0,1} _ Bn (PUnit.{2} × SSig)}
     {w : ObsWorld} (hPQ : ∀ o, P o → Q o) :
     entails (AX (visWₜ P)) t w → entails (AX (visWₜ Q)) t w :=
   fun ⟨h1, h2, h3⟩ => ⟨h1, h2, fun t' w' tr =>
@@ -216,9 +217,9 @@ private theorem focused_write_child (ctx : Ctx) (c : Nat) :
       (denote_flow (.write 1 1) >>= fun _ => pure ⟨⟩) from
     Vector.ext fun i hi => by match i, hi with | 0, _ | 1, _ => simp [csl_pool, denote]]
   refine (proper_entails_meq _ (run_nd_prefix 1 _ 0 _ _ _ (write_yield_fork_free 1))).2 ?_
-  refine an_bind_l (write_ax_ret_framed 1 2 0 0 ctx c _ _ .pure
+  refine an_bind_l (write_ax_ret_framed_lift 1 2 0 0 ctx c _ _ .pure
     (frame_rel_both_1 _ _ _ _ _ (peq_refl _) rfl)) ?_
-  rintro ⟨r, s⟩ w HP
+  rintro ⟨⟨r, s⟩⟩ w ⟨HP, rfl⟩
   obtain ⟨-, HM, -, rfl⟩ := frame_post_write _ _ _ _ _ _ _ _ HP
   exact ⟨.obs _ _ ((split_cells_iff_both _ _ _).2 HM), .obs _ _⟩
 
@@ -231,8 +232,8 @@ private theorem focused_write_parent (ctx : Ctx) (c : Nat) :
       (denote_flow (.write 2 1) >>= fun _ => pure ⟨⟩) from
     Vector.ext fun i hi => by match i, hi with | 0, _ | 1, _ => simp [csl_pool, denote]]
   refine (proper_entails_meq _ (run_nd_prefix 1 _ 1 _ _ _ (write_yield_fork_free 2))).2 ?_
-  refine an_bind_l (write_ax_ret_framed 2 1 0 0 ctx c _ _ .pure (frame_rel_shared_2 _ _ _ _)) ?_
-  rintro ⟨r, s⟩ w HP
+  refine an_bind_l (write_ax_ret_framed_lift 2 1 0 0 ctx c _ _ .pure (frame_rel_shared_2 _ _ _ _)) ?_
+  rintro ⟨⟨r, s⟩⟩ w ⟨HP, rfl⟩
   obtain ⟨-, HM, -, rfl⟩ := frame_post_write _ _ _ _ _ _ _ _ HP
   refine ⟨.obs _ _ ((split_cells_iff_both _ _ _).2 ?_), .obs _ _⟩
   exact peq_trans _ _ _ HM (pop_comm _ _ (region_disj _ _ _ _ (by decide)))
