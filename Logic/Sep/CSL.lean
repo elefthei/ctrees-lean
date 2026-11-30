@@ -63,16 +63,16 @@ def csl_index {A : Type} : CSLObs A → Nat
   | _ => 0
 
 /-- Payload-only matching on actual labels; stamps remain internal data. -/
-def csl_label_emits {A : Type} (P : A → Prop) : Label (writerE (CSLObs A)) → Prop :=
+def csl_label_emits {A : Type} (P : A → Prop) : Label.{0,v} (writerE (CSLObs A)) → Prop :=
   log_label (csl_indexed fun emission => P emission.value)
 
 theorem csl_label_emits_emit {A : Type} (P : A → Prop) (a : A) (j : Nat) :
-    csl_label_emits P (.obs (E := writerE (CSLObs A)) (.emit (stamp a j)) ⟨⟩) ↔ P a := Iff.rfl
+    csl_label_emits.{v} P (.obs (E := writerE (CSLObs A)) (.emit (stamp a j)) ⟨⟩) ↔ P a := Iff.rfl
 
 /-- Fresh emissions above every bound force a recurrently taken emission label. -/
-theorem csl_fresh_implies_recurrent_emission {A X : Type} {B : Effect.{0}} (P : A → Prop)
-    (P_dec : ∀ a, Decidable (P a)) (t : ctreeW (CSLObs A) B X)
-    (w : World (writerE (CSLObs A))) :
+theorem csl_fresh_implies_recurrent_emission {A : Type} {X : Type v} {B : Effect.{0}} (P : A → Prop)
+    (P_dec : ∀ a, Decidable (P a)) (t : ctreeW.{0,v} (CSLObs A) B X)
+    (w : World.{0,v} (writerE (CSLObs A))) :
     (∀ k, entails (AG (AF (visWₜ (csl_indexed (indexed_after P k))))) t w) →
     RecurrentLabel (csl_label_emits P) t := by
   refine agaf_family_recurrent_label _ (fun k => csl_indexed (indexed_after P k)) ?_ ?_ ?_ t w
@@ -90,17 +90,17 @@ theorem csl_fresh_implies_recurrent_emission {A X : Type} {B : Effect.{0}} (P : 
     · exact ⟨e.index + 1, fun h => Nat.not_succ_le_self _ h.2⟩
 
 /-- Payload matching on instrumented runs ignores scheduling labels. -/
-def csl_label_emitsW {A : Type} (P : A → Prop) : Label (writerE (CSLObs A ⊕ Nat)) → Prop :=
+def csl_label_emitsW {A : Type} (P : A → Prop) : Label.{0,v} (writerE (CSLObs A ⊕ Nat)) → Prop :=
   log_label (fair_obs (csl_indexed fun emission => P emission.value))
 
 theorem csl_label_emitsW_emit {A : Type} (P : A → Prop) (a : A) (j : Nat) :
-    csl_label_emitsW P (.obs (E := writerE (CSLObs A ⊕ Nat)) (.inl (.emit (stamp a j))) ⟨⟩) ↔
+    csl_label_emitsW.{v} P (.obs (E := writerE (CSLObs A ⊕ Nat)) (.inl (.emit (stamp a j))) ⟨⟩) ↔
       P a := Iff.rfl
 
 /-- `csl_fresh_implies_recurrent_emission` on instrumented runs. -/
-theorem csl_fresh_implies_recurrent_emissionW {A X : Type} {B : Effect.{0}} (P : A → Prop)
-    (P_dec : ∀ a, Decidable (P a)) (t : ctreeW (CSLObs A ⊕ Nat) B X)
-    (w : World (writerE (CSLObs A ⊕ Nat))) :
+theorem csl_fresh_implies_recurrent_emissionW {A : Type} {X : Type v} {B : Effect.{0}} (P : A → Prop)
+    (P_dec : ∀ a, Decidable (P a)) (t : ctreeW.{0,v} (CSLObs A ⊕ Nat) B X)
+    (w : World.{0,v} (writerE (CSLObs A ⊕ Nat))) :
     (∀ k, entails (AG (AF (visWₜ (fair_obs (csl_indexed (indexed_after P k)))))) t w) →
     RecurrentLabel (csl_label_emitsW P) t := by
   refine agaf_family_recurrent_label _ (fun k => fair_obs (csl_indexed (indexed_after P k)))
@@ -145,33 +145,33 @@ theorem csl_emissions_heaps {A : Type} (heaps : List ManagedHeap) :
   | nil => rfl
   | cons _ _ ih => exact ih
 
-def semit (q v : Nat) : CTree sE Bn PUnit :=
+def semit (q v : Nat) : CTree.{0,0} sE Bn PUnit :=
   CTree.trigger (E := sE) (.inr (.inr (q, v)))
 
 /-- `get` is silent; `put` logs the new context; memory and counter are untouched. -/
 def csl_context_handler {A : Type} :
-    (e : (stateE Ctx).I) → StateT SSig (ctreeW (CSLObs A) Bn) ((stateE Ctx).O e)
+    (e : (stateE Ctx).I) → StateT SSig (ctreeW.{0,0} (CSLObs A) Bn) ((stateE Ctx).O e)
   | .get => fun s => pure (csl_context s, s)
   | .put ctx' => fun s =>
     log (CSLObs.ctx ctx' : CSLObs A) >>= fun _ => pure (⟨⟩, csl_set_context s ctx')
 
 /-- Every log emits exactly one `emit` stamp and advances only the counter. -/
 def csl_emit_handler {A : Type} :
-    (e : (writerE A).I) → StateT SSig (ctreeW (CSLObs A) Bn) ((writerE A).O e) :=
+    (e : (writerE A).I) → StateT SSig (ctreeW.{0,0} (CSLObs A) Bn) ((writerE A).O e) :=
   fun a s =>
     log (CSLObs.emit (stamp a (csl_counter s))) >>= fun _ =>
       pure (⟨⟩, (csl_memory s, (csl_context s, csl_counter s + 1)))
 
 /-- The one CSL handler, polymorphic in the observation payload. -/
 def sh {A : Type} : (e : (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A).I) →
-    StateT SSig (ctreeW (CSLObs A) Bn) ((heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A).O e) :=
+    StateT SSig (ctreeW.{0,0} (CSLObs A) Bn) ((heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A).O e) :=
   h_sum (heap_handlerW CSLObs.heap) (h_sum csl_context_handler csl_emit_handler)
 
 /-! ### Raw handler equations -/
 
 @[simp] theorem csl_context_handler_get {A : Type} (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     csl_context_handler (A := A) StateOp.get (memory, (ctx, c)) =
-      (pure (ctx, (memory, (ctx, c))) : ctreeW (CSLObs A) Bn (Ctx × SSig)) := rfl
+      (pure (ctx, (memory, (ctx, c))) : ctreeW.{0,0} (CSLObs A) Bn (Ctx × SSig)) := rfl
 
 @[simp] theorem csl_context_handler_put {A : Type} (ctx' : Ctx) (memory : ManagedHeap)
     (ctx : Ctx) (c : Nat) :
@@ -257,7 +257,7 @@ pass an instance to `grind [sh_alloc_first ...]`. -/
 theorem sh_alloc_first (h allocs : Heap) (size base : Nat) (aux : Ctx × Nat) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
-    @Eq _ (sh (A := A) (.inl (.alloc size)) ((h, allocs), aux))
+    sh (A := A) (.inl (.alloc size)) ((h, allocs), aux) ≅
       (guards (base - 1) (Functor.mapConst (base, (managed_alloc (h, allocs) base size, aux))
         (log (CSLObs.heap (managed_alloc (h, allocs) base size))))) :=
   heap_handlerW_alloc_first_guards CSLObs.heap h allocs size base aux
@@ -266,7 +266,7 @@ end ShGrind
 
 /-- Interpretation-level emission: exactly one `emit` stamp. -/
 theorem interp_csl_emit {A X : Type} (a : A) (memory : ManagedHeap) (ctx : Ctx) (c : Nat)
-    (k : PUnit → CTree (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) Bn X) :
     interp_state sh
       (CTree.trigger (E := heapE ⊕ₑ stateE Ctx ⊕ₑ writerE A) (.inr (.inr a)) >>= k)
       (memory, (ctx, c)) ~
@@ -275,24 +275,33 @@ theorem interp_csl_emit {A X : Type} (a : A) (memory : ManagedHeap) (ctx : Ctx) 
 
 /-! ## Thread effects -/
 
-def source_yield : CTree CEff Bn PUnit := .vis (.inl ⟨⟩) fun _ => pure ⟨⟩
-def source_fork : CTree CEff Bn Bool := .vis (.inr (.inl ⟨⟩)) fun b => pure b
-def source_get : CTree CEff Bn Ctx := CTree.trigger (E := CEff) (.inr (.inr (.inr (.inl .get))))
-def source_put (ctx : Ctx) : CTree CEff Bn PUnit :=
+def source_yield : CTree.{0,0} CEff Bn PUnit := .vis (.inl ⟨⟩) fun _ => pure ⟨⟩
+def source_fork : CTree.{0,0} CEff Bn Bool := .vis (.inr (.inl ⟨⟩)) fun b => pure b
+def source_get : CTree.{0,0} CEff Bn Ctx := CTree.trigger (E := CEff) (.inr (.inr (.inr (.inl .get))))
+def source_put (ctx : Ctx) : CTree.{0,0} CEff Bn PUnit :=
   CTree.trigger (E := CEff) (.inr (.inr (.inr (.inl (.put ctx)))))
 
 /-! ## The two response-relation instances of the generic segment theory -/
 
-abbrev csl_sb : (X : Type) → ctreeW (CSLObs (Nat × Nat)) Bn X →
-    ctreeW (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t ~ u
-abbrev csl_equ : (X : Type) → ctreeW (CSLObs (Nat × Nat)) Bn X →
-    ctreeW (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t = u
+abbrev csl_sb : (X : Type) → ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X →
+    ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t ~ u
+abbrev csl_equ : (X : Type) → ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X →
+    ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t ≅ u
 
 /-! ## Raw physical free through the shared heap event -/
 
 @[grind =] theorem raw_heap_free_head (a : Nat) (K : PUnit → Thread sE Bn) :
     (heap_free (E := CEff) a >>= K) = .vis (E := CEff) (.inr (.inr (.inl (.free a)))) K := by
   rw [heap_free, bind_trigger']; rfl
+
+private theorem nd_user (n : Nat) (ts : Pool sE Bn (n+1)) (i : Fin (n+1))
+    (e : sE.I) (k : sE.O e → Thread sE Bn) (s : SSig) :
+    interp_schedule_nd sh (n+1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) s ~
+      (CTree.lift (sh e s) >>= fun p =>
+        interp_schedule_nd sh (n+1) (ts.set i (k p.down.1)) (some i) p.down.2) := by
+  let t : Thread sE Bn := .vis (.inr (.inr e)) k
+  have hr := interp_schedule_nd_user sh n (ts.set i t) i e k s (by simp [t])
+  simpa only [Vector.set_set (xs := ts) t i.isLt] using hr
 
 theorem interp_rr_heap_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (base : Nat)
     (K : PUnit → Thread sE Bn) (m : Nat) (memory memory' : ManagedHeap) (ctx : Ctx) (c : Nat) :
@@ -304,7 +313,10 @@ theorem interp_rr_heap_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)
     | _ + 1 => log (.inl (CSLObs.heap memory')) >>= fun _ =>
         interp_schedule_rr sh (n + 1) (ts.set i (K ⟨⟩)) (some i) m (memory', (ctx, c)) := by
   intro hfree
-  cases base <;> grind
+  have h := interp_schedule_rr_user_bind sh n ts i _ (.inl (.free base)) K m
+    (memory, (ctx, c)) (raw_heap_free_head base K)
+  rw [sh_free, hfree] at h
+  cases base <;> exact h
 
 theorem interp_rr_heap_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (base : Nat) (K : PUnit → Thread sE Bn) (m : Nat) (memory : ManagedHeap) (ctx : Ctx)
@@ -312,8 +324,12 @@ theorem interp_rr_heap_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin
     managed_free memory base = none →
     interp_schedule_rr sh (n + 1) (ts.set i (heap_free base >>= K)) (some i) m
       (memory, (ctx, c)) ~
-    (.stuck : ctreeW (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit × SSig)) := by
-  grind
+    (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) := by
+  intro hfree
+  have h := interp_schedule_rr_user_bind sh n ts i _ (.inl (.free base)) K m
+    (memory, (ctx, c)) (raw_heap_free_head base K)
+  rw [sh_free, hfree] at h
+  exact h
 
 theorem interp_nd_heap_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (base : Nat)
     (K : PUnit → Thread sE Bn) (memory memory' : ManagedHeap) (ctx : Ctx) (c : Nat) :
@@ -325,26 +341,33 @@ theorem interp_nd_heap_free (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)
     | _ + 1 => log (CSLObs.heap memory') >>= fun _ =>
         interp_schedule_nd sh (n + 1) (ts.set i (K ⟨⟩)) (some i) (memory', (ctx, c)) := by
   intro hfree
-  cases base <;> grind
+  rw [raw_heap_free_head]
+  have h := nd_user n ts i (.inl (.free base)) K (memory, (ctx, c))
+  rw [sh_free, hfree] at h
+  cases base <;> exact h
 
 theorem interp_nd_heap_free_invalid (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (base : Nat) (K : PUnit → Thread sE Bn) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
     managed_free memory base = none →
     interp_schedule_nd sh (n + 1) (ts.set i (heap_free base >>= K)) (some i)
       (memory, (ctx, c)) ~
-    (.stuck : ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)) := by
-  grind
+    (.stuck : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
+  intro hfree
+  rw [raw_heap_free_head]
+  have h := nd_user n ts i (.inl (.free base)) K (memory, (ctx, c))
+  rw [sh_free, hfree] at h
+  exact h
 
 /-! ## Shared-context access through the scheduler
 
 `get` substitutes the current context silently; `put` emits exactly the new context. Neither
 changes focus or the RR cursor, nor touches memory or the indexed counter. -/
 
-@[grind =] theorem raw_source_get_head {X : Type} (K : Ctx → CTree CEff Bn X) :
+@[grind =] theorem raw_source_get_head {X : Type} (K : Ctx → CTree.{0,0} CEff Bn X) :
     (source_get >>= K) = .vis (E := CEff) (.inr (.inr (.inr (.inl .get)))) K :=
   bind_trigger _ _
 
-@[grind =] theorem raw_source_put_head {X : Type} (ctx' : Ctx) (K : PUnit → CTree CEff Bn X) :
+@[grind =] theorem raw_source_put_head {X : Type} (ctx' : Ctx) (K : PUnit → CTree.{0,0} CEff Bn X) :
     (source_put ctx' >>= K) = .vis (E := CEff) (.inr (.inr (.inr (.inl (.put ctx'))))) K :=
   bind_trigger _ _
 
@@ -352,20 +375,22 @@ theorem interp_nd_get_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (K : Ctx → Thread sE Bn) (s : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (source_get >>= K)) (some i) s ~
       interp_schedule_nd sh (n + 1) (ts.set i (K (csl_context s))) (some i) s := by
-  grind
+  rw [raw_source_get_head K]
+  exact nd_user n ts i (.inr (.inl .get)) K s
 
 theorem interp_rr_get_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (K : Ctx → Thread sE Bn) (cursor : Nat) (s : SSig) :
     interp_schedule_rr sh (n + 1) (ts.set i (source_get >>= K)) (some i) cursor s ~
       interp_schedule_rr sh (n + 1) (ts.set i (K (csl_context s))) (some i) cursor s := by
-  grind
+  exact interp_schedule_rr_user_bind sh n ts i _ (.inr (.inl .get)) K cursor s (raw_source_get_head K)
 
 theorem interp_nd_put_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (ctx' : Ctx)
     (K : PUnit → Thread sE Bn) (s : SSig) :
     interp_schedule_nd sh (n + 1) (ts.set i (source_put ctx' >>= K)) (some i) s ~
       (log (CSLObs.ctx ctx' : CSLObs (Nat × Nat)) >>= fun _ =>
         interp_schedule_nd sh (n + 1) (ts.set i (K ⟨⟩)) (some i) (csl_set_context s ctx')) := by
-  grind
+  rw [raw_source_put_head ctx' K]
+  exact nd_user n ts i (.inr (.inl (.put ctx'))) K s
 
 theorem interp_rr_put_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (ctx' : Ctx)
     (K : PUnit → Thread sE Bn) (cursor : Nat) (s : SSig) :
@@ -373,19 +398,19 @@ theorem interp_rr_put_ctx (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) 
       (log (.inl (CSLObs.ctx ctx') : CSLObs (Nat × Nat) ⊕ Nat) >>= fun _ =>
         interp_schedule_rr sh (n + 1) (ts.set i (K ⟨⟩)) (some i) cursor
           (csl_set_context s ctx')) := by
-  grind
+  exact interp_schedule_rr_user_bind sh n ts i _ (.inr (.inl (.put ctx'))) K cursor s (raw_source_put_head ctx' K)
 
 /-! ## Standalone erased threads over the CSL handler
 
 `Fork` resolves to the parent branch and `Yield` is erased; context access behaves exactly as
 under the schedulers. -/
 
-theorem interp_thread_get_ctx {X : Type} (K : Ctx → CTree CEff Bn X) (s : SSig) :
+theorem interp_thread_get_ctx {X : Type} (K : Ctx → CTree.{0,0} CEff Bn X) (s : SSig) :
     interp_state sh (interp_thread (source_get >>= K)) s ~
       interp_state sh (interp_thread (K (csl_context s))) s := by
   grind
 
-theorem interp_thread_put_ctx {X : Type} (ctx' : Ctx) (K : PUnit → CTree CEff Bn X) (s : SSig) :
+theorem interp_thread_put_ctx {X : Type} (ctx' : Ctx) (K : PUnit → CTree.{0,0} CEff Bn X) (s : SSig) :
     interp_state sh (interp_thread (source_put ctx' >>= K)) s ~
       (log (CSLObs.ctx ctx' : CSLObs (Nat × Nat)) >>= fun _ =>
         interp_state sh (interp_thread (K ⟨⟩)) (csl_set_context s ctx')) := by
@@ -397,7 +422,7 @@ theorem interp_thread_ctx_update {X : Type} (f : Ctx → Ctx) (r : X) (s : SSig)
       (source_get >>= fun ctx => source_put (f ctx) >>= fun _ => pure r)) s ~
     (log (CSLObs.ctx (f (csl_context s)) : CSLObs (Nat × Nat)) >>= fun _ =>
       pure (r, csl_set_context s (f (csl_context s))) :
-      ctreeW (CSLObs (Nat × Nat)) Bn (X × SSig)) := by
+      ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn (X × SSig)) := by
   refine sbisim_trans (interp_thread_get_ctx _ s) ?_
   refine sbisim_trans (interp_thread_put_ctx _ _ s) ?_
   simp only [interp_state_thread_ret]
@@ -409,11 +434,11 @@ The non-deterministic scheduler picks with one visible branch (`brSn`); round ro
 one logged scheduling slot. -/
 
 section Select
-variable (n : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) {i : Option Type}
+variable (n : Nat) (memory : ManagedHeap) (ctx : Ctx) (c : Nat) {i : Option (Type 1)}
 
 section ND
-variable (ts : Pool sE Bn (n + 1)) (w : World (writerE (CSLObs (Nat × Nat))))
-  (φ : TiclL (writerE (CSLObs (Nat × Nat)))) (ψ : Ticl (writerE (CSLObs (Nat × Nat))) i)
+variable (ts : Pool sE Bn (n + 1)) (w : World.{0,1} (writerE (CSLObs (Nat × Nat))))
+  (φ : TiclL.{0,1} (writerE (CSLObs (Nat × Nat)))) (ψ : Ticl.{0,1} (writerE (CSLObs (Nat × Nat))) i)
 
 theorem an_csl_nd_select :
     entails (φ AN ψ) (interp_schedule_nd sh (n + 1) ts none (memory, (ctx, c))) w ↔
@@ -483,7 +508,7 @@ end ND
 
 section RR
 local notation "WR" => writerE (CSLObs (Nat × Nat) ⊕ Nat)
-variable (ts : Pool sE Bn (n + 1)) (m : Nat) (w : World WR) (φ : TiclL WR) (ψ : Ticl WR i)
+variable (ts : Pool sE Bn (n + 1)) (m : Nat) (w : World.{0,1} WR) (φ : TiclL.{0,1} WR) (ψ : Ticl.{0,1} WR i)
 
 theorem an_csl_rr_select :
     entails (φ AN ψ) (interp_schedule_rr sh (n + 1) ts none m (memory, (ctx, c))) w ↔

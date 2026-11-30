@@ -17,30 +17,32 @@ every target transition backward; it is a shallow Kripke simulation in the sense
 -/
 
 @[expose] public section
+universe u v
+
 namespace Tisl
 open CTree Coinduction
 open ITree (Effect)
 
 section ConditionalSimulation
-variable {E B : Effect.{u}} {X : Type u}
+variable {E B : Effect.{u}} {X : Type (max u v)}
 
 /-- Labels preserve responses (`HEq`); observations follow `ER` and returns `RV`. -/
-inductive simL (ER : event_rel E) (RV : X → X → Prop) : Label.{u,0} E → Label.{u,0} E → Prop
+inductive simL (ER : event_rel E) (RV : X → X → Prop) : Label.{u,v} E → Label.{u,v} E → Prop
   | tau : simL ER RV .tau .tau
   | obs (e e' : E.I) (v : E.O e) (v' : E.O e') :
       ER e e' → HEq v v' → simL ER RV (.obs e v) (.obs e' v')
   | val (x x' : X) : RV x x' → simL ER RV (.val x) (.val x')
 
 /-- A tree can make an LTS transition. -/
-def can_trans (t : CTree.{u,0} E B X) : Prop := ∃ l t', trans l t t'
+def can_trans (t : CTree.{u,v} E B X) : Prop := ∃ l t', trans l t t'
 
-private theorem can_trans_toTree (t : CTree.{u,0} E B X) :
+private theorem can_trans_toTree (t : CTree.{u,v} E B X) :
     can_trans t.observe.toTree ↔ can_trans t := by
   simp only [can_trans, CTree.trans, observe_toTree]
 
 /-- Conditional LTS simulation: forward always, backward only from a tree that can transition. -/
 def csimF (ER : event_rel E) (RV : X → X → Prop) :
-    Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X) →o Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X) where
+    Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X) →o Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X) where
   toFun R t t' :=
     (∀ l t1, trans l t t1 → ∃ l' t1', trans l' t' t1' ∧ simL ER RV l l' ∧ R t1 t1') ∧
     (can_trans t → ∀ l' t1', trans l' t' t1' →
@@ -51,22 +53,24 @@ def csimF (ER : event_rel E) (RV : X → X → Prop) :
       let ⟨l, t1, ht, hl, hr⟩ := H.2 hc l' t1' ht'; ⟨l, t1, ht, hl, h _ _ hr⟩⟩
 
 /-- Greatest fixed point of conditional simulation, matching the hypotheses of `ticl_sim`. -/
-def csim (ER : event_rel E) (RV : X → X → Prop) : Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X) :=
+def csim (ER : event_rel E) (RV : X → X → Prop) : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X) :=
   (csimF ER RV).gfp
 
 /-- A stuck source conditionally simulates every target. -/
-theorem csim_stuck_l (ER : event_rel E) (RV : X → X → Prop) {R : Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X)}
-    (hR : Chain (csimF ER RV) R) (t' : CTree.{u,0} E B X) : R .stuck t' :=
+theorem csim_stuck_l (ER : event_rel E) (RV : X → X → Prop)
+    {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)}
+    (hR : Chain (csimF ER RV) R) (t' : CTree.{u,v} E B X) : R .stuck t' :=
   b_chain hR _ _ ⟨fun _ _ ht => (trans_stuck_inv ht).elim,
     fun ⟨_, _, ht⟩ => (trans_stuck_inv ht).elim⟩
 
 /-- Leading silent guards preserve transition availability. -/
-theorem can_trans_guard (t : CTree.{u,0} E B X) : can_trans (.guard t) ↔ can_trans t :=
+theorem can_trans_guard (t : CTree.{u,v} E B X) : can_trans (.guard t) ↔ can_trans t :=
   ⟨fun ⟨l, u, ht⟩ => ⟨l, u, trans_guard_inv ht⟩, fun ⟨l, u, ht⟩ => ⟨l, u, trans_guard ht⟩⟩
 
 /-- Forward matching starts from a related, not necessarily equal, world. -/
-theorem csim_ktrans_l (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{u,0} E B X)
-    (w w' : World E) (u : CTree.{u,0} E B X) (z : World E) (hS : csim ER RV t t')
+theorem csim_ktrans_l (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{u,v} E B X)
+    (w w' : World.{u,max u v} E) (u : CTree.{u,v} E B X) (z : World.{u,max u v} E)
+    (hS : csim ER RV t t')
     (hW : simW ER RV w w') (hT : ktrans t w u z) :
     ∃ u' z', ktrans t' w' u' z' ∧ csim ER RV u u' ∧ simW ER RV z z' := by
   have hnd' := (simW_not_done_iff ER RV hW).1 (Kripke.ktrans_not_done hT)
@@ -92,8 +96,9 @@ theorem csim_ktrans_l (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{
         exact ⟨u', .finish e' v' x', .finish e' v' x' ht', hR, .finish e e' v v' x x' he hv hx⟩
 
 /-- Backward matching remains conditional on source progress. -/
-theorem csim_ktrans_r (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{u,0} E B X)
-    (w w' : World E) (u' : CTree.{u,0} E B X) (z' : World E) (hS : csim ER RV t t')
+theorem csim_ktrans_r (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{u,v} E B X)
+    (w w' : World.{u,max u v} E) (u' : CTree.{u,v} E B X) (z' : World.{u,max u v} E)
+    (hS : csim ER RV t t')
     (hW : simW ER RV w w') (hc : can_step t w) (hT : ktrans t' w' u' z') :
     ∃ u z, ktrans t w u z ∧ csim ER RV u u' ∧ simW ER RV z z' := by
   have hnd := can_step_not_done hc
@@ -121,17 +126,18 @@ theorem csim_ktrans_r (ER : event_rel E) (RV : X → X → Prop) (t t' : CTree.{
         exact ⟨u, .finish e v x, .finish e v x ht, hR, .finish e e' v v' x x' he hv hx⟩
 
 /-- Conditional simulation transports every formula along `framer`. -/
-theorem ticl_csim (b : Bool) (ER : event_rel E) (RV : X → X → Prop) (p : TiclAt E X b)
-    (hu : sim_unique b ER RV) (t t' : CTree.{u,0} E B X) (w w' : World E) (hS : csim ER RV t t')
+theorem ticl_csim (b : Bool) (ER : event_rel E) (RV : X → X → Prop)
+    (p : TiclAt.{u,max u v} E X b) (hu : sim_unique b ER RV) (t t' : CTree.{u,v} E B X)
+    (w w' : World.{u,max u v} E) (hS : csim ER RV t t')
     (hW : simW ER RV w w') (h : entails p t w) : entails (framer X b ER RV p) t' w' :=
-  ticl_sim (M := CTree.{u,0}) ER RV (csim ER RV) (csim_ktrans_l ER RV) (csim_ktrans_r ER RV) b p hu
+  ticl_sim (M := CTree.{u,v}) ER RV (csim ER RV) (csim_ktrans_l ER RV) (csim_ktrans_r ER RV) b p hu
     t t' w w' hS hW h
 
 end ConditionalSimulation
 
 /-- Unconditional bisimulation supplies both conditional simulation matches. -/
-theorem sbisim_csim {E B : Effect.{u}} {X : Type u} (ER : event_rel E) (RV : X → X → Prop)
-    (t u : CTree.{u,0} E B X) : sbisim (simL ER RV) t u → csim ER RV t u := by
+theorem sbisim_csim {E B : Effect.{u}} {X : Type (max u v)} (ER : event_rel E) (RV : X → X → Prop)
+    (t u : CTree.{u,v} E B X) : sbisim (simL ER RV) t u → csim ER RV t u := by
   refine gfp_prop (b := csimF ER RV) (P := fun R => ∀ t u, sbisim (simL ER RV) t u → R t u)
     (tower (fun T hT t u h => Rel.sInf_apply.2 fun R hR => hT R hR t u h) ?_) t u
   intro R _ IH t u h
@@ -141,15 +147,15 @@ theorem sbisim_csim {E B : Effect.{u}} {X : Type u} (ER : event_rel E) (RV : X �
   · obtain ⟨l, t', ht, hR, hL⟩ := hb l' u' hu; exact ⟨l, t', ht, hL, IH _ _ hR⟩
 
 section GuardsToStep
-variable {E B : Effect.{u}} {X Y : Type u}
+variable {E B : Effect.{u}} {X Y : Type (max u v)}
 
 /-- A finite chain of `guard`s ending in a visible `step`: a hidden branch visible to `trans`. -/
-inductive guards_to_step : CTree.{u,0} E B X → Prop
-  | step (t u : CTree.{u,0} E B X) : t.observe = .step u → guards_to_step t
-  | guard (t u : CTree.{u,0} E B X) : t.observe = .guard u → guards_to_step u → guards_to_step t
+inductive guards_to_step : CTree.{u,v} E B X → Prop
+  | step (t u : CTree.{u,v} E B X) : t.observe = .step u → guards_to_step t
+  | guard (t u : CTree.{u,v} E B X) : t.observe = .guard u → guards_to_step u → guards_to_step t
 
 /-- A guarded-step prefix can transition. -/
-theorem guards_to_step_can_trans (t : CTree.{u,0} E B X) (h : guards_to_step t) : can_trans t := by
+theorem guards_to_step_can_trans (t : CTree.{u,v} E B X) (h : guards_to_step t) : can_trans t := by
   induction h with
   | step t u H => exact ⟨.tau, u, show Trans_ _ t.observe _ by rw [H]; exact .step⟩
   | guard t u H _ ih =>
@@ -157,12 +163,12 @@ theorem guards_to_step_can_trans (t : CTree.{u,0} E B X) (h : guards_to_step t) 
     exact ⟨l, v, show Trans_ _ t.observe _ by rw [H]; exact .guard ht⟩
 
 /-- A leading guard preserves a guarded-step prefix. -/
-theorem guards_to_step_guard (t : CTree.{u,0} E B X) (h : guards_to_step t) :
+theorem guards_to_step_guard (t : CTree.{u,v} E B X) (h : guards_to_step t) :
     guards_to_step (.guard t) :=
   .guard _ t (observe_guard t) h
 
 /-- Binding preserves a guarded-step prefix. -/
-theorem guards_to_step_bind (t : CTree.{u,0} E B X) (k : X → CTree.{u,0} E B Y) (h : guards_to_step t) :
+theorem guards_to_step_bind (t : CTree.{u,v} E B X) (k : X → CTree.{u,v} E B Y) (h : guards_to_step t) :
     guards_to_step (t >>= k) := by
   induction h with
   | step t u H => exact .step _ (u >>= k) (by rw [observe_bind, H]; rfl)
@@ -174,18 +180,19 @@ section Framable
 variable {E B : Effect.{u}} (okE : E.I → Prop)
 
 /-- One framable node: events satisfy `okE` and hidden children are guarded-step prefixes. -/
-inductive framableF {A : Type u} (R : CTree.{u,0} E B A → Prop) : CTreeF.{u,0,_} E B A (CTree.{u,0} E B A) → Prop
+inductive framableF {A : Type (max u v)} (R : CTree.{u,v} E B A → Prop) :
+    CTreeF.{u,v,_} E B A (CTree.{u,v} E B A) → Prop
   | ret (x : A) : framableF R (.ret x)
   | stuck : framableF R .stuck
-  | step (t : CTree.{u,0} E B A) : R t → framableF R (.step t)
-  | guard (t : CTree.{u,0} E B A) : R t → framableF R (.guard t)
-  | vis (e : E.I) (k : E.O e → CTree.{u,0} E B A) : okE e → (∀ x, R (k x)) → framableF R (.vis e k)
-  | br (c : B.I) (k : B.O c → CTree.{u,0} E B A) : (∀ y, guards_to_step (k y)) → (∀ y, R (k y)) →
+  | step (t : CTree.{u,v} E B A) : R t → framableF R (.step t)
+  | guard (t : CTree.{u,v} E B A) : R t → framableF R (.guard t)
+  | vis (e : E.I) (k : E.O e → CTree.{u,v} E B A) : okE e → (∀ x, R (k x)) → framableF R (.vis e k)
+  | br (c : B.I) (k : B.O c → CTree.{u,v} E B A) : (∀ y, guards_to_step (k y)) → (∀ y, R (k y)) →
       framableF R (.br c k)
 
 /-- `framableF` is monotone in the continuation predicate. -/
-theorem framableF_mono {A : Type u} {R S : CTree.{u,0} E B A → Prop} (h : ∀ t, R t → S t)
-    {ot : CTreeF.{u,0,_} E B A (CTree.{u,0} E B A)} (H : framableF okE R ot) : framableF okE S ot := by
+theorem framableF_mono {A : Type (max u v)} {R S : CTree.{u,v} E B A → Prop} (h : ∀ t, R t → S t)
+    {ot : CTreeF.{u,v,_} E B A (CTree.{u,v} E B A)} (H : framableF okE R ot) : framableF okE S ot := by
   cases H with
   | ret x => exact .ret x
   | stuck => exact .stuck
@@ -195,41 +202,42 @@ theorem framableF_mono {A : Type u} {R S : CTree.{u,0} E B A → Prop} (h : ∀ 
   | br c k hg hk => exact .br c k hg fun y => h _ (hk y)
 
 /-- Monotone observation operator for framability. -/
-def fframable {A : Type u} : Pred (CTree.{u,0} E B A) →o Pred (CTree.{u,0} E B A) where
+def fframable {A : Type (max u v)} : Pred (CTree.{u,v} E B A) →o Pred (CTree.{u,v} E B A) where
   toFun R t := framableF okE R t.observe
   monotone' _ _ h _ H := framableF_mono okE h H
 
 /-- Trees with admissible events and guarded hidden branches; closed under bind and iteration. -/
-def Framable {A : Type u} : CTree.{u,0} E B A → Prop := (fframable okE).gfp
+def Framable {A : Type (max u v)} : CTree.{u,v} E B A → Prop := (fframable okE).gfp
 
 /-- Expose exactly one framable node. -/
-theorem framable_unfold {A : Type u} (t : CTree.{u,0} E B A) :
+theorem framable_unfold {A : Type (max u v)} (t : CTree.{u,v} E B A) :
     Framable okE t ↔ framableF okE (Framable okE) t.observe :=
   ⟨fun h => gfp_pfp (b := fframable okE) t h, fun h => b_chain (gfp_chain (fframable okE)) t h⟩
 
 /-- Returns are framable. -/
-theorem fr_ret {A : Type u} (x : A) : Framable okE (pure x : CTree.{u,0} E B A) :=
+theorem fr_ret {A : Type (max u v)} (x : A) : Framable okE (pure x : CTree.{u,v} E B A) :=
   (framable_unfold okE _).2 (by rw [observe_pure]; exact .ret x)
 
 /-- Stuck trees are framable. -/
-theorem fr_stuck {A : Type u} : Framable okE (.stuck : CTree.{u,0} E B A) :=
+theorem fr_stuck {A : Type (max u v)} : Framable okE (.stuck : CTree.{u,v} E B A) :=
   (framable_unfold okE _).2 (by rw [observe_stuck]; exact .stuck)
 
 /-- A leading guard preserves framability. -/
-theorem fr_guard {A : Type u} (t : CTree.{u,0} E B A) (h : Framable okE t) : Framable okE (.guard t) :=
+theorem fr_guard {A : Type (max u v)} (t : CTree.{u,v} E B A) (h : Framable okE t) :
+    Framable okE (.guard t) :=
   (framable_unfold okE _).2 (by rw [observe_guard]; exact .guard t h)
 
 /-- An admissible event with framable continuations is framable. -/
-theorem fr_vis {A : Type u} (e : E.I) (k : E.O e → CTree.{u,0} E B A) (he : okE e)
+theorem fr_vis {A : Type (max u v)} (e : E.I) (k : E.O e → CTree.{u,v} E B A) (he : okE e)
     (hk : ∀ x, Framable okE (k x)) : Framable okE (.vis e k) :=
   (framable_unfold okE _).2 (by rw [observe_vis]; exact .vis e k he hk)
 
 /-- Bind preserves framability into every chain stage. -/
-theorem framable_bind_chain {X A : Type u} {R : Pred (CTree.{u,0} E B A)}
+theorem framable_bind_chain {X A : Type (max u v)} {R : Pred (CTree.{u,v} E B A)}
     (hR : Chain (fframable okE) R) :
-    ∀ (t : CTree.{u,0} E B X) (k : X → CTree.{u,0} E B A), Framable okE t → (∀ x, R (k x)) → R (t >>= k) := by
-  refine tower (P := fun R : Pred (CTree.{u,0} E B A) =>
-    ∀ (t : CTree.{u,0} E B X) (k : X → CTree.{u,0} E B A), Framable okE t → (∀ x, R (k x)) → R (t >>= k))
+    ∀ (t : CTree.{u,v} E B X) (k : X → CTree.{u,v} E B A), Framable okE t → (∀ x, R (k x)) → R (t >>= k) := by
+  refine tower (P := fun R : Pred (CTree.{u,v} E B A) =>
+    ∀ (t : CTree.{u,v} E B X) (k : X → CTree.{u,v} E B A), Framable okE t → (∀ x, R (k x)) → R (t >>= k))
     (fun T hT t k ht hk => Pred.sInf_apply.2 fun R hR =>
       hT R hR t k ht fun x => Pred.sInf_apply.1 (hk x) R hR) ?_ R hR
   intro R hR IH t k ht hk
@@ -248,12 +256,12 @@ theorem framable_bind_chain {X A : Type u} {R : Pred (CTree.{u,0} E B A)}
     exact .br c _ (fun y => guards_to_step_bind _ k (hg y)) fun y => IH _ k (hk'' y) hk'
 
 /-- Bind preserves framability. -/
-theorem framable_bind {X A : Type u} (t : CTree.{u,0} E B X) (k : X → CTree.{u,0} E B A)
+theorem framable_bind {X A : Type (max u v)} (t : CTree.{u,v} E B X) (k : X → CTree.{u,v} E B A)
     (ht : Framable okE t) (hk : ∀ x, Framable okE (k x)) : Framable okE (t >>= k) :=
   framable_bind_chain okE (gfp_chain _) t k ht hk
 
 /-- Iteration of framable bodies is framable. -/
-theorem framable_iter {I A : Type u} (body : I → CTree.{u,0} E B (I ⊕ A))
+theorem framable_iter {I A : Type (max u v)} (body : I → CTree.{u,v} E B (I ⊕ A))
     (h : ∀ i, Framable okE (body i)) : ∀ i, Framable okE (CTree.iter i body) := by
     coinduction R hR IH
     intro i
@@ -263,36 +271,36 @@ theorem framable_iter {I A : Type u} (body : I → CTree.{u,0} E B (I ⊕ A))
     rintro (i' | a)
     · show framableF okE R (CTree.guard _).observe
       rw [observe_guard]; exact .guard _ (IH i')
-    · show framableF okE R (pure a : CTree.{u,0} E B A).observe
+    · show framableF okE R (pure a : CTree.{u,v} E B A).observe
       rw [observe_pure]; exact .ret a
 
 end Framable
 
 /-- One-node simulation shape up to `S`, avoiding coinduction through silent guards. Related
 events have the same answer type; their continuations are related on `HEq` answers. -/
-inductive csim_shape {E B : Effect.{u}} {X : Type u} (ER : event_rel E) (RV : X → X → Prop)
-    (S : CTree.{u,0} E B X → CTree.{u,0} E B X → Prop) :
-    CTreeF.{u,0,_} E B X (CTree.{u,0} E B X) → CTreeF.{u,0,_} E B X (CTree.{u,0} E B X) → Prop
-  | stuck (v : CTreeF.{u,0,_} E B X (CTree.{u,0} E B X)) : csim_shape ER RV S .stuck v
+inductive csim_shape {E B : Effect.{u}} {X : Type (max u v)} (ER : event_rel E) (RV : X → X → Prop)
+    (S : CTree.{u,v} E B X → CTree.{u,v} E B X → Prop) :
+    CTreeF.{u,v,_} E B X (CTree.{u,v} E B X) → CTreeF.{u,v,_} E B X (CTree.{u,v} E B X) → Prop
+  | stuck (v : CTreeF.{u,v,_} E B X (CTree.{u,v} E B X)) : csim_shape ER RV S .stuck v
   | ret (x x' : X) : RV x x' → csim_shape ER RV S (.ret x) (.ret x')
-  | step (t t' : CTree.{u,0} E B X) : S t t' → csim_shape ER RV S (.step t) (.step t')
-  | guard (t t' : CTree.{u,0} E B X) : S t t' → csim_shape ER RV S (.guard t) (.guard t')
-  | vis (e e' : E.I) (k : E.O e → CTree.{u,0} E B X) (k' : E.O e' → CTree.{u,0} E B X) :
+  | step (t t' : CTree.{u,v} E B X) : S t t' → csim_shape ER RV S (.step t) (.step t')
+  | guard (t t' : CTree.{u,v} E B X) : S t t' → csim_shape ER RV S (.guard t) (.guard t')
+  | vis (e e' : E.I) (k : E.O e → CTree.{u,v} E B X) (k' : E.O e' → CTree.{u,v} E B X) :
       ER e e' → E.O e = E.O e' → (∀ y y', HEq y y' → S (k y) (k' y')) →
       csim_shape ER RV S (.vis e k) (.vis e' k')
-  | br (c : B.I) (k k' : B.O c → CTree.{u,0} E B X) :
+  | br (c : B.I) (k k' : B.O c → CTree.{u,v} E B X) :
       (∀ y, can_trans (k y)) → (∀ y, S (k y) (k' y)) → csim_shape ER RV S (.br c k) (.br c k')
 
 section StructuralSimulation
-variable {E B : Effect.{u}} {X : Type u} (ER : event_rel E) (RV : X → X → Prop)
-  (S : CTree.{u,0} E B X → CTree.{u,0} E B X → Prop)
+variable {E B : Effect.{u}} {X : Type (max u v)} (ER : event_rel E) (RV : X → X → Prop)
+  (S : CTree.{u,v} E B X → CTree.{u,v} E B X → Prop)
   (Hshape : ∀ t t', S t t' → csim_shape ER RV S t.observe t'.observe)
 include Hshape
 
 /-- Structural matching transports a transition forward by finite induction on `Trans_`. -/
-theorem csim_shape_trans_l {R : Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X)} (hR : Chain (csimF ER RV) R)
+theorem csim_shape_trans_l {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR : Chain (csimF ER RV) R)
     (HS : ∀ t t', S t t' → R t t') :
-    ∀ l ot (u : CTree.{u,0} E B X), Trans_ l ot u → ∀ ot', csim_shape ER RV S ot ot' →
+    ∀ l ot (u : CTree.{u,v} E B X), Trans_ l ot u → ∀ ot', csim_shape ER RV S ot ot' →
       ∃ l' u', Trans_ l' ot' u' ∧ simL ER RV l l' ∧ R u u' := by
   intro l ot u ht
   induction ht with
@@ -324,11 +332,11 @@ theorem csim_shape_trans_l {R : Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X)} (hR
     | ret _ x' hx => exact ⟨.val x', .stuck, .val, .val _ _ hx, csim_stuck_l ER RV hR _⟩
 
 /-- Structural matching transports a transition backward when the source can transition. -/
-theorem csim_shape_trans_r {R : Rel (CTree.{u,0} E B X) (CTree.{u,0} E B X)} (hR : Chain (csimF ER RV) R)
+theorem csim_shape_trans_r {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR : Chain (csimF ER RV) R)
     (HS : ∀ t t', S t t' → R t t') :
-    ∀ l' ot' (u' : CTree.{u,0} E B X), Trans_ l' ot' u' → ∀ ot, csim_shape ER RV S ot ot' →
+    ∀ l' ot' (u' : CTree.{u,v} E B X), Trans_ l' ot' u' → ∀ ot, csim_shape ER RV S ot ot' →
       can_trans ot.toTree → ∃ l u, Trans_ l ot u ∧ simL ER RV l l' ∧ R u u' := by
-  have hstuck : ¬ can_trans (.stuck : CTree.{u,0} E B X) :=
+  have hstuck : ¬ can_trans (.stuck : CTree.{u,v} E B X) :=
     fun ⟨_, _, h⟩ => trans_stuck_inv h
   intro l' ot' u' ht
   induction ht with

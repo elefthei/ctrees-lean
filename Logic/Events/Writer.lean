@@ -37,13 +37,15 @@ def indexed_after {A : Type u} (P : A → Prop) (lower : Nat) (o : Indexed A) : 
   P o.value ∧ lower ≤ o.index
 
 /-- Log `s`. -/
-def log {S : Type u} {B : Effect.{u}} (s : S) : CTree (writerE S) B PUnit :=
+def log.{u,v} {S : Type u} {B : Effect.{u}} (s : S) :
+    CTree.{u,v} (writerE S) B PUnit.{max u v + 1} :=
   .vis (E := writerE S) s fun _ => pure ⟨⟩
 
-abbrev ctreeW (W : Type u) (B : Effect.{u}) := CTree.{u,0} (writerE W) B
-abbrev InstrM (W : Type u) (B : Effect.{u}) (St : Type u) := StateT St (ctreeW W B)
+abbrev ctreeW.{u,v} (W : Type u) (B : Effect.{u}) := CTree.{u,v} (writerE W) B
+abbrev InstrM (W : Type u) (B : Effect.{u}) (St : Type u) := StateT St (ctreeW.{u,0} W B)
 
-theorem log_vis {W : Type u} {B : Effect.{u}} {X : Type u} (o : W) (t : ctreeW W B X) :
+theorem log_vis.{u,v} {W : Type u} {B : Effect.{u}} {X : Type (max u v)}
+    (o : W) (t : ctreeW.{u,v} W B X) :
     (log o >>= fun _ => t) = .vis (E := writerE W) o fun _ => t := by
   simp [log]
 
@@ -67,7 +69,7 @@ def h_stateW {S : Type u} : (e : (stateE S).I) → InstrM S B S ((stateE S).O e)
 /-- The shared indexing handler: every log emits one indexed observation and increments the
 counter; the auxiliary state is passed through. -/
 def h_indexed {A Sg : Type u} :
-    (e : (writerE A).I) → StateT (Sg × Nat) (ctreeW (Indexed A) B) ((writerE A).O e) :=
+    (e : (writerE A).I) → StateT (Sg × Nat) (ctreeW.{u,0} (Indexed A) B) ((writerE A).O e) :=
   fun a sc => log (stamp a sc.2) >>= fun _ => pure (⟨⟩, (sc.1, sc.2 + 1))
 
 theorem h_indexed_log {A Sg : Type u} (a : A) (s : Sg) (c : Nat) :

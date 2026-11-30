@@ -21,10 +21,10 @@ open ITree (Effect)
 
 /-! ## Worlds, trees and state assertions -/
 
-abbrev AsepWorld := World (writerE (CSLObs (Nat × Nat)))
-abbrev AsepTree := ctreeW (CSLObs (Nat × Nat)) Bn (PUnit × SSig)
+abbrev AsepWorld := World.{0,1} (writerE (CSLObs (Nat × Nat)))
+abbrev AsepTree := ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)
 abbrev AsepPred := AsepTree → AsepWorld → Prop
-abbrev AsepRet := PUnit × SSig → AsepWorld → Prop
+abbrev AsepRet := PUnit.{2} × SSig → AsepWorld → Prop
 
 def state_sat (I : OwnedCfg → assn ManagedHeap) : OwnedCfg → Prop :=
   fun c => owned_wf c ∧ I c (joined_heap c)
@@ -171,7 +171,7 @@ theorem asep_sat_mono (I J : AsepState → Prop) (P P' Q Q' : AsepPred) (HI : �
   obtain ⟨s, Et, Ew, Hok, -, Hinv, HC, HPar⟩ := asep_sat_inv I P Q t w H
   exact ⟨s, Et, Ew, asep_at_intro J P' Q' s Hok (HI _ Hinv) (HP _ _ HC) (HQ _ _ HPar)⟩
 
-theorem asep_pred_ok_entails {i : Option Type} (p : Ticl (writerE (CSLObs (Nat × Nat))) i) :
+theorem asep_pred_ok_entails {i : Option (Type 1)} (p : Ticl (writerE (CSLObs (Nat × Nat))) i) :
     asep_pred_ok (entails p) :=
   ⟨fun _ _ H => ticl_not_done p H, fun _ E => proper_entails_meq p E⟩
 
@@ -402,7 +402,7 @@ theorem asep_local_terminal_lift (s : AsepState) (i : Side) (d : OwnedCfg)
   exact ⟨s', Hsil, Eg, El, H0, owned_side_ready_empty i _ Hready H0, Eforeign⟩
 
 /-- A returning tree in a live world reaches a terminal world. -/
-private theorem ret_ktrans_dead (x : PUnit × SSig) (w : AsepWorld) (Hw : NotDone w) :
+private theorem ret_ktrans_dead (x : PUnit.{2} × SSig) (w : AsepWorld) (Hw : NotDone w) :
     ∃ t' w', ktrans (pure x : AsepTree) w t' w' ∧ ¬ NotDone w' := by
   cases Hw with
   | pure => exact ⟨_, _, ktrans_done.2 ⟨rfl, rfl⟩, nofun⟩

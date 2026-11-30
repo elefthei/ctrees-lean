@@ -31,7 +31,7 @@ theorem managed_heap_ext (m m' : ManagedHeap) : m ≈ m' → m = m' := by
 /-- First-fit search on an immutable snapshot: every rejected candidate is a silent guard; only
 success changes the heap. Returns `(base, (heap', aux))`. -/
 def alloc_search {F B : Effect.{0}} {Sig : Type} (h : Heap) (size candidate : Nat) (aux : Sig) :
-    CTree F B (Nat × (Heap × Sig)) :=
+    CTree.{0,0} F B (Nat × (Heap × Sig)) :=
   match size with
   | 0 => .stuck
   | _ + 1 => .iter candidate fun c =>
@@ -41,7 +41,7 @@ def alloc_search {F B : Effect.{0}} {Sig : Type} (h : Heap) (size candidate : Na
 /-- The checked heap handler. The state is `((h, allocs), aux)`: data heap, live extents and
 auxiliary state. Allocation reuses the searched heap and records the extent. -/
 def heap_handler {F B : Effect.{0}} {Sig : Type} :
-    (e : heapE.I) → StateT (ManagedHeap × Sig) (CTree F B) (heapE.O e)
+    (e : heapE.I) → StateT (ManagedHeap × Sig) (CTree.{0,0} F B) (heapE.O e)
   | .read a => fun s =>
     match s.1.1 a with
     | some v => pure (v, s)
@@ -79,7 +79,7 @@ def heap_mutation_obs {Sig : Type} :
 
 /-- The instrumented heap handler: logs a snapshot of the memory after each successful mutation. -/
 def heap_handlerW {W : Type} {B : Effect.{0}} {Sig : Type} (snapshot : ManagedHeap → W) :
-    (e : heapE.I) → StateT (ManagedHeap × Sig) (ctreeW W B) (heapE.O e) :=
+    (e : heapE.I) → StateT (ManagedHeap × Sig) (ctreeW.{0,0} W B) (heapE.O e) :=
   h_instr (heap_handler (F := void1)) fun e r post => (heap_mutation_obs e r post).map snapshot
 
 /-! ## Raw handler equations -/
@@ -185,7 +185,7 @@ theorem alloc_search_first (h : Heap) (size start base : Nat) (aux : Sig) :
     0 < size → start ≤ base → block_free h base size →
     (∀ j, start ≤ j → j < base → ¬ block_free h j size) →
     alloc_search (F := F) (B := B) h size start aux ~
-      (pure (base, (hunion (hblock base size) h, aux)) : CTree F B _) := by
+      (pure (base, (hunion (hblock base size) h, aux)) : CTree.{0,0} F B _) := by
   intro Pos L Free First
   exact sbisim_equ_l (alloc_search_guards h size start base aux Pos L Free First) (guards_sbisim _ _)
 
@@ -227,7 +227,7 @@ theorem heap_handler_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig)
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
     heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ~
-      (pure (base, (managed_alloc (h, allocs) base size, aux)) : CTree F B _) := by
+      (pure (base, (managed_alloc (h, allocs) base size, aux)) : CTree.{0,0} F B _) := by
   intro Pos B' Free First
   exact sbisim_equ_l (heap_handler_alloc_first_guards h allocs size base aux Pos B' Free First)
     (guards_sbisim _ _)
@@ -238,7 +238,7 @@ theorem heap_handler_alloc_finite (h allocs : Heap) (size : Nat) (aux : Sig) :
     ∃ base, 0 < base ∧ block_free h base size ∧
       (∀ j, 0 < j → j < base → ¬ block_free h j size) ∧
       heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ~
-        (pure (base, (managed_alloc (h, allocs) base size, aux)) : CTree F B _) := by
+        (pure (base, (managed_alloc (h, allocs) base size, aux)) : CTree.{0,0} F B _) := by
   rintro ⟨B', Bound⟩ Pos
   have Search : ∀ distance start, max 1 B' = start + distance →
       ∃ base, start ≤ base ∧ block_free h base size ∧
@@ -273,7 +273,7 @@ theorem heap_handler_alloc_no_space (h allocs : Heap) (size : Nat) (aux : Sig) :
 
 /-- The search followed by a continuation: `base - start` guards, then the continuation. -/
 theorem alloc_search_bind_guards {X : Type} (h : Heap) (size start base : Nat) (aux : Sig)
-    (k : Nat × (Heap × Sig) → CTree F B X) :
+    (k : Nat × (Heap × Sig) → CTree.{0,0} F B X) :
     0 < size → start ≤ base → block_free h base size →
     (∀ j, start ≤ j → j < base → ¬ block_free h j size) →
     (alloc_search h size start aux >>= k) ≅
@@ -287,15 +287,15 @@ end AllocSearch
 /-- One heap event under `interp_state` with a summed handler: the handler answers and the
 continuation resumes behind one guard. -/
 private theorem interp_heap_vis' {F G B : Effect.{0}} {S X : Type}
-    (hh : (e : heapE.I) → StateT S (CTree F B) (heapE.O e))
-    (other : (e : G.I) → StateT S (CTree F B) (G.O e)) (e : heapE.I)
-    (k : heapE.O e → CTree (heapE ⊕ₑ G) B X) (s : S) :
+    (hh : (e : heapE.I) → StateT S (CTree.{0,0} F B) (heapE.O e))
+    (other : (e : G.I) → StateT S (CTree.{0,0} F B) (G.O e)) (e : heapE.I)
+    (k : heapE.O e → CTree.{0,0} (heapE ⊕ₑ G) B X) (s : S) :
     interp_state (h_sum hh other) (CTree.vis' (E₁ := heapE) e k) s =
       hh e s >>= fun xs => .guard (interp_state (h_sum hh other) (k xs.1) xs.2) :=
   interp_state_vis (h_sum hh other) (.inl e) k s
 
 private theorem heap_trigger_bind {G B : Effect.{0}} {X : Type} (e : heapE.I)
-    (k : heapE.O e → CTree (heapE ⊕ₑ G) B X) :
+    (k : heapE.O e → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     (CTree.trigger' heapE e >>= k) = CTree.vis' (E₁ := heapE) e k := by
   simp [CTree.trigger']
 
@@ -305,10 +305,10 @@ Adding another effect handler leaves the checked memory paths unchanged; `other`
 
 section HeapInterp
 variable {F G B : Effect.{0}} {Sig : Type}
-  (other : (e : G.I) → StateT (ManagedHeap × Sig) (CTree F B) (G.O e))
+  (other : (e : G.I) → StateT (ManagedHeap × Sig) (CTree.{0,0} F B) (G.O e))
 
 theorem interp_heap_rd {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some v →
     interp_state (h_sum heap_handler other) (heap_read a >>= k) ((h, allocs), aux) ~
       interp_state (h_sum heap_handler other) (k v) ((h, allocs), aux) := by
@@ -318,7 +318,7 @@ theorem interp_heap_rd {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : N
   exact sb_guard _
 
 theorem interp_heap_wr {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v w : Nat)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some w →
     interp_state (h_sum heap_handler other) (heap_write a v >>= k) ((h, allocs), aux) ~
       interp_state (h_sum heap_handler other) (k ⟨⟩) ((upd h a v, allocs), aux) := by
@@ -328,7 +328,7 @@ theorem interp_heap_wr {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v w :
   exact sb_guard _
 
 theorem interp_heap_wr_present {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a ≠ none →
     interp_state (h_sum heap_handler other) (heap_write a v >>= k) ((h, allocs), aux) ~
       interp_state (h_sum heap_handler other) (k ⟨⟩) ((upd h a v, allocs), aux) := by
@@ -353,7 +353,7 @@ theorem interp_heap_wr_stuck (a v : Nat) (h allocs : Heap) (aux : Sig) :
     stuck_bind]
 
 theorem interp_heap_cas_success {X : Type} (a expected desired : Nat) (h allocs : Heap) (aux : Sig)
-    (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some expected →
     interp_state (h_sum heap_handler other) (heap_cas a expected desired >>= k)
       ((h, allocs), aux) ~
@@ -364,7 +364,7 @@ theorem interp_heap_cas_success {X : Type} (a expected desired : Nat) (h allocs 
   exact sb_guard _
 
 theorem interp_heap_cas_failure {X : Type} (a expected desired current : Nat) (h allocs : Heap)
-    (aux : Sig) (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (aux : Sig) (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some current → current ≠ expected →
     interp_state (h_sum heap_handler other) (heap_cas a expected desired >>= k)
       ((h, allocs), aux) ~
@@ -375,10 +375,10 @@ theorem interp_heap_cas_failure {X : Type} (a expected desired current : Nat) (h
   exact sb_guard _
 
 theorem interp_heap_cas_missing {X : Type} (a expected desired : Nat) (h allocs : Heap) (aux : Sig)
-    (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = none →
     interp_state (h_sum heap_handler other) (heap_cas a expected desired >>= k)
-      ((h, allocs), aux) ~ (CTree.stuck : CTree F B (X × (ManagedHeap × Sig))) := by
+      ((h, allocs), aux) ~ (CTree.stuck : CTree.{0,0} F B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_cas, heap_trigger_bind, interp_heap_vis',
     heap_handler_cas_missing a expected desired h allocs aux H, stuck_bind]
@@ -391,7 +391,7 @@ theorem interp_heap_alloc_zero (h allocs : Heap) (aux : Sig) :
     stuck_bind]
 
 theorem interp_heap_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) (aux : Sig)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
     interp_state (h_sum heap_handler other) (heap_alloc size >>= k) ((h, allocs), aux) ~
@@ -405,7 +405,7 @@ theorem interp_heap_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) (
 
 /-- A valid free continues with the released memory. -/
 theorem interp_heap_free {X : Type} (base : Nat) (memory memory' : ManagedHeap) (aux : Sig)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     managed_free memory base = some memory' →
     interp_state (h_sum heap_handler other) (heap_free base >>= k) (memory, aux) ~
       interp_state (h_sum heap_handler other) (k ⟨⟩) (memory', aux) := by
@@ -416,10 +416,10 @@ theorem interp_heap_free {X : Type} (base : Nat) (memory memory' : ManagedHeap) 
 
 /-- An invalid free never runs its continuation. -/
 theorem interp_heap_free_invalid {X : Type} (base : Nat) (memory : ManagedHeap) (aux : Sig)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     managed_free memory base = none →
     interp_state (h_sum heap_handler other) (heap_free base >>= k) (memory, aux) ~
-      (CTree.stuck : CTree F B (X × (ManagedHeap × Sig))) := by
+      (CTree.stuck : CTree.{0,0} F B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_free, heap_trigger_bind, interp_heap_vis', heap_handler_free_invalid base memory aux H,
     stuck_bind]
@@ -435,13 +435,13 @@ variable {W : Type} {B : Effect.{0}} {Sig : Type} (snapshot : ManagedHeap → W)
 theorem heap_handlerW_rd_some (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat) :
     h a = some v →
     heap_handlerW (B := B) snapshot (.read a) ((h, allocs), aux) =
-      (pure (v, ((h, allocs), aux)) : ctreeW W B _) := by
+      (pure (v, ((h, allocs), aux)) : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_rd_some a h allocs aux v H, heap_mutation_obs]
 
 theorem heap_handlerW_rd_none (a : Nat) (h allocs : Heap) (aux : Sig) :
     h a = none →
-    heap_handlerW (B := B) snapshot (.read a) ((h, allocs), aux) = (.stuck : ctreeW W B _) := by
+    heap_handlerW (B := B) snapshot (.read a) ((h, allocs), aux) = (.stuck : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_rd_none a h allocs aux H]
 
@@ -449,14 +449,14 @@ theorem heap_handlerW_wr_some (a : Nat) (h allocs : Heap) (aux : Sig) (v old : N
     h a = some old →
     heap_handlerW (B := B) snapshot (.write a v) ((h, allocs), aux) =
       (log (snapshot (upd h a v, allocs)) >>= fun _ => pure (⟨⟩, ((upd h a v, allocs), aux)) :
-        ctreeW W B _) := by
+        ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_wr_some a h allocs aux v old H, heap_mutation_obs,
     log]
 
 theorem heap_handlerW_wr_none (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat) :
     h a = none →
-    heap_handlerW (B := B) snapshot (.write a v) ((h, allocs), aux) = (.stuck : ctreeW W B _) := by
+    heap_handlerW (B := B) snapshot (.write a v) ((h, allocs), aux) = (.stuck : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_wr_none a h allocs aux v H]
 
@@ -464,7 +464,7 @@ theorem heap_handlerW_cas_success (a expected desired : Nat) (h allocs : Heap) (
     h a = some expected →
     heap_handlerW (B := B) snapshot (.cas a expected desired) ((h, allocs), aux) =
       (log (snapshot (upd h a desired, allocs)) >>= fun _ =>
-        pure (true, ((upd h a desired, allocs), aux)) : ctreeW W B _) := by
+        pure (true, ((upd h a desired, allocs), aux)) : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_cas_success a expected desired h allocs aux H,
     heap_mutation_obs, log]
@@ -473,7 +473,7 @@ theorem heap_handlerW_cas_failure (a expected desired current : Nat) (h allocs :
     (aux : Sig) :
     h a = some current → current ≠ expected →
     heap_handlerW (B := B) snapshot (.cas a expected desired) ((h, allocs), aux) =
-      (pure (false, ((h, allocs), aux)) : ctreeW W B _) := by
+      (pure (false, ((h, allocs), aux)) : ctreeW.{0,0} W B _) := by
   intro H N
   simp [heap_handlerW, h_instr, heap_mutation_obs,
     heap_handler_cas_failure a expected desired current h allocs aux H N]
@@ -481,7 +481,7 @@ theorem heap_handlerW_cas_failure (a expected desired current : Nat) (h allocs :
 theorem heap_handlerW_cas_missing (a expected desired : Nat) (h allocs : Heap) (aux : Sig) :
     h a = none →
     heap_handlerW (B := B) snapshot (.cas a expected desired) ((h, allocs), aux) =
-      (.stuck : ctreeW W B _) := by
+      (.stuck : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_cas_missing a expected desired h allocs aux H]
 
@@ -491,19 +491,19 @@ theorem heap_handlerW_free (base : Nat) (memory memory' : ManagedHeap) (aux : Si
       (match base with
        | 0 => pure (⟨⟩, (memory', aux))
        | _ + 1 => log (snapshot memory') >>= fun _ => pure (⟨⟩, (memory', aux)) :
-        ctreeW W B _) := by
+        ctreeW.{0,0} W B _) := by
   intro H
   cases base <;>
     simp [heap_handlerW, h_instr, heap_handler_free _ memory memory' aux H, heap_mutation_obs, log]
 
 theorem heap_handlerW_free_invalid (base : Nat) (memory : ManagedHeap) (aux : Sig) :
     managed_free memory base = none →
-    heap_handlerW (B := B) snapshot (.free base) (memory, aux) = (.stuck : ctreeW W B _) := by
+    heap_handlerW (B := B) snapshot (.free base) (memory, aux) = (.stuck : ctreeW.{0,0} W B _) := by
   intro H
   simp [heap_handlerW, h_instr, heap_handler_free_invalid base memory aux H]
 
 theorem heap_handlerW_alloc_zero (h allocs : Heap) (aux : Sig) :
-    heap_handlerW (B := B) snapshot (.alloc 0) ((h, allocs), aux) = (.stuck : ctreeW W B _) := by
+    heap_handlerW (B := B) snapshot (.alloc 0) ((h, allocs), aux) = (.stuck : ctreeW.{0,0} W B _) := by
   simp [heap_handlerW, h_instr, heap_handler_alloc_zero h allocs aux]
 
 theorem heap_handlerW_alloc_first_guards (h allocs : Heap) (size base : Nat) (aux : Sig) :
@@ -512,7 +512,7 @@ theorem heap_handlerW_alloc_first_guards (h allocs : Heap) (size base : Nat) (au
     heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux) ≅
       (guards (base - 1)
         (log (snapshot (managed_alloc (h, allocs) base size)) >>= fun _ =>
-          pure (base, (managed_alloc (h, allocs) base size, aux))) : ctreeW W B _) := by
+          pure (base, (managed_alloc (h, allocs) base size, aux))) : ctreeW.{0,0} W B _) := by
   intro Pos Base Free First
   simp only [heap_handlerW, h_instr]
   apply equ_trans (bind_equ_l (translate_equ _
@@ -525,7 +525,7 @@ theorem heap_handlerW_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
     heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux) ~
       (log (snapshot (managed_alloc (h, allocs) base size)) >>= fun _ =>
-        pure (base, (managed_alloc (h, allocs) base size, aux)) : ctreeW W B _) := by
+        pure (base, (managed_alloc (h, allocs) base size, aux)) : ctreeW.{0,0} W B _) := by
   intro Pos Base Free First
   exact sbisim_equ_l (heap_handlerW_alloc_first_guards snapshot h allocs size base aux Pos Base Free First)
     (guards_sbisim _ _)
@@ -544,10 +544,10 @@ end HandlerWEquations
 
 section HeapWInterp
 variable {W : Type} {G B : Effect.{0}} {Sig : Type} (snapshot : ManagedHeap → W)
-  (other : (e : G.I) → StateT (ManagedHeap × Sig) (ctreeW W B) (G.O e))
+  (other : (e : G.I) → StateT (ManagedHeap × Sig) (ctreeW.{0,0} W B) (G.O e))
 
 theorem interp_heapW_rd {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some v →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_read a >>= k) ((h, allocs), aux) ~
       interp_state (h_sum (heap_handlerW snapshot) other) (k v) ((h, allocs), aux) := by
@@ -557,7 +557,7 @@ theorem interp_heapW_rd {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : 
   exact sb_guard _
 
 theorem interp_heapW_wr {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v old : Nat)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some old →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_write a v >>= k)
       ((h, allocs), aux) ~
@@ -570,7 +570,7 @@ theorem interp_heapW_wr {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v ol
   exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard _, rfl⟩
 
 theorem interp_heapW_wr_present {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig) (v : Nat)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a ≠ none →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_write a v >>= k)
       ((h, allocs), aux) ~
@@ -581,7 +581,7 @@ theorem interp_heapW_wr_present {X : Type} (a : Nat) (h allocs : Heap) (aux : Si
   exact interp_heapW_wr snapshot other a h allocs aux v old k Hold
 
 theorem interp_heapW_cas_success {X : Type} (a expected desired : Nat) (h allocs : Heap)
-    (aux : Sig) (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (aux : Sig) (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some expected →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_cas a expected desired >>= k)
       ((h, allocs), aux) ~
@@ -595,7 +595,7 @@ theorem interp_heapW_cas_success {X : Type} (a expected desired : Nat) (h allocs
   exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard _, rfl⟩
 
 theorem interp_heapW_cas_failure {X : Type} (a expected desired current : Nat) (h allocs : Heap)
-    (aux : Sig) (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (aux : Sig) (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = some current → current ≠ expected →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_cas a expected desired >>= k)
       ((h, allocs), aux) ~
@@ -606,7 +606,7 @@ theorem interp_heapW_cas_failure {X : Type} (a expected desired current : Nat) (
   exact sb_guard _
 
 theorem interp_heapW_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) (aux : Sig)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_alloc size >>= k)
@@ -624,7 +624,7 @@ theorem interp_heapW_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) 
   exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard _, rfl⟩
 
 theorem interp_heapW_free {X : Type} (base : Nat) (memory memory' : ManagedHeap) (aux : Sig)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     managed_free memory base = some memory' →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_free base >>= k) (memory, aux) ~
       match base with
@@ -641,48 +641,48 @@ theorem interp_heapW_free {X : Type} (base : Nat) (memory memory' : ManagedHeap)
     exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard _, rfl⟩
 
 theorem interp_heapW_rd_missing {X : Type} (a : Nat) (h allocs : Heap) (aux : Sig)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = none →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_read a >>= k) ((h, allocs), aux) ~
-      (CTree.stuck : ctreeW W B (X × (ManagedHeap × Sig))) := by
+      (CTree.stuck : ctreeW.{0,0} W B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_read, heap_trigger_bind, interp_heap_vis',
     heap_handlerW_rd_none snapshot a h allocs aux H, stuck_bind]
   exact sbisim_refl _
 
 theorem interp_heapW_wr_missing {X : Type} (a v : Nat) (h allocs : Heap) (aux : Sig)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = none →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_write a v >>= k)
-      ((h, allocs), aux) ~ (CTree.stuck : ctreeW W B (X × (ManagedHeap × Sig))) := by
+      ((h, allocs), aux) ~ (CTree.stuck : ctreeW.{0,0} W B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_write, heap_trigger_bind, interp_heap_vis',
     heap_handlerW_wr_none snapshot a h allocs aux v H, stuck_bind]
   exact sbisim_refl _
 
 theorem interp_heapW_cas_missing {X : Type} (a expected desired : Nat) (h allocs : Heap)
-    (aux : Sig) (k : Bool → CTree (heapE ⊕ₑ G) B X) :
+    (aux : Sig) (k : Bool → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     h a = none →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_cas a expected desired >>= k)
-      ((h, allocs), aux) ~ (CTree.stuck : ctreeW W B (X × (ManagedHeap × Sig))) := by
+      ((h, allocs), aux) ~ (CTree.stuck : ctreeW.{0,0} W B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_cas, heap_trigger_bind, interp_heap_vis',
     heap_handlerW_cas_missing snapshot a expected desired h allocs aux H, stuck_bind]
   exact sbisim_refl _
 
 theorem interp_heapW_alloc_zero {X : Type} (h allocs : Heap) (aux : Sig)
-    (k : Nat → CTree (heapE ⊕ₑ G) B X) :
+    (k : Nat → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_alloc 0 >>= k) ((h, allocs), aux) ~
-      (CTree.stuck : ctreeW W B (X × (ManagedHeap × Sig))) := by
+      (CTree.stuck : ctreeW.{0,0} W B (X × (ManagedHeap × Sig))) := by
   rw [heap_alloc, heap_trigger_bind, interp_heap_vis',
     heap_handlerW_alloc_zero snapshot h allocs aux, stuck_bind]
   exact sbisim_refl _
 
 theorem interp_heapW_free_invalid {X : Type} (base : Nat) (memory : ManagedHeap) (aux : Sig)
-    (k : PUnit → CTree (heapE ⊕ₑ G) B X) :
+    (k : PUnit → CTree.{0,0} (heapE ⊕ₑ G) B X) :
     managed_free memory base = none →
     interp_state (h_sum (heap_handlerW snapshot) other) (heap_free base >>= k) (memory, aux) ~
-      (CTree.stuck : ctreeW W B (X × (ManagedHeap × Sig))) := by
+      (CTree.stuck : ctreeW.{0,0} W B (X × (ManagedHeap × Sig))) := by
   intro H
   rw [heap_free, heap_trigger_bind, interp_heap_vis',
     heap_handlerW_free_invalid snapshot base memory aux H, stuck_bind]

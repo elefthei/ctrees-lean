@@ -32,19 +32,19 @@ unif_hint (x : schedE.I) where |- schedE.O x ≟ PUnit
 variable {E B : Effect.{0}}
 
 /-- A `yield` event node. -/
-def yield [yieldE -< E] : CTree E B PUnit := CTree.trigger' yieldE ⟨⟩
+def yield [yieldE -< E] : CTree.{0,0} E B PUnit := CTree.trigger' yieldE ⟨⟩
 
 /-- A `fork` event node. -/
-def fork [forkE -< E] : CTree E B Bool := CTree.trigger' forkE ⟨⟩
+def fork [forkE -< E] : CTree.{0,0} E B Bool := CTree.trigger' forkE ⟨⟩
 
 /-- A runnable source thread may yield, fork, or perform user effects. -/
-abbrev Thread (E B : Effect.{0}) := CTree (yieldE ⊕ₑ forkE ⊕ₑ E) B PUnit
+abbrev Thread (E B : Effect.{0}) := CTree.{0,0} (yieldE ⊕ₑ forkE ⊕ₑ E) B PUnit.{1}
 
 /-- A scheduled computation exposes user effects and selected pool slots. -/
-abbrev Completed (E B : Effect.{0}) := CTree (E ⊕ₑ schedE) B PUnit
+abbrev Completed (E B : Effect.{0}) := CTree.{0,1} (E ⊕ₑ schedE) B PUnit.{2}
 
 /-- A policy-scheduled pool exposes scheduling decisions and user events. -/
-abbrev Scheduled (E B : Effect.{0}) := CTree (schedE ⊕ₑ E) B PUnit
+abbrev Scheduled (E B : Effect.{0}) := CTree.{0,1} (schedE ⊕ₑ E) B PUnit.{2}
 
 /-- Finite thread pools. -/
 abbrev Pool (E B : Effect.{0}) (n : Nat) := Vector (Thread E B) n

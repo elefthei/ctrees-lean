@@ -54,14 +54,16 @@ Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to large
 
 ## Migration status
 
-`CTree` exports structural `translate`, `interp`, and `interp_state`. The state interpreter
-threads `(value, state)` pairs; its bind equation is syntactic equality and its loop unfolding
-is structural equality (`≅`). The generic fold, head, and handler-refinement APIs were removed.
+`CTree` exports structural `translate`, `interp`, and `interp_state`. For native high returns,
+`interpL` and `interp_stateL` lift only the small handler responses. The state interpreter threads
+native `(value, state)` pairs; its bind equation is syntactic equality and its loop unfolding is
+structural equivalence (`≅`). The generic fold, head, and handler-refinement APIs were removed.
 When applying `interp_state_unfold_iter` to a concrete sum type, Lean 4.36 can leave the
 generic and specialized match expressions stuck. `set_option smartUnfolding false in` on the
 consumer lets Lean compare their recursors without changing the statement.
 
-The scheduler-free TICL modules build individually. To check the Phase 2a gate in Bash:
+`lake build Logic Test.Scheduler && lake build` checks the complete TICL port, the scheduler
+regressions, and the default libraries. The scheduler-free subset can also be checked in Bash:
 
 ```sh
 lake build Logic.Utils.{Utils,Relations,Lists,Maps,Vectors,Execution} \
@@ -71,17 +73,16 @@ lake build Logic.Utils.{Utils,Relations,Lists,Maps,Vectors,Execution} \
   Logic.Yield.Scheduler Logic.Interp.{State,Refine,Heap}
 ```
 
-`Logic.lean`, the scheduler-dependent modules, `Lang`, `Examples`, and `Test/Logic.lean`
-remain outside the default build. `Logic.Yield.Scheduler` contains only the policy and
-finite-alternative helpers, not the pool interpreter.
+The cooperative schedulers run low threads in `CTree.{0,1}`. Their worlds store native results;
+event indices and answers remain small. A selection is a scheduler event: projection turns it into
+one step, while instrumentation logs the selected slot. `Test/Scheduler.lean` checks the guards on
+the actual successors as well as the decoded event sequences.
 
-When porting them, drop imports of removed modules. Case-split on `observe t` for transition
-proofs, use `≅` for behavioural unfoldings and `~` to discard guards. Use structural recursion
-for syntax traversals; express program loops with `iter` instead of `partial_fixpoint`.
+`Lang`, `Examples`, and `Test/Logic.lean` (which imports `Lang`) remain outside the default build.
 
 ## TISL
 
-The following layout describes the detached port of [vellvm/ticl](https://github.com/vellvm/ticl)
+The following layout describes the port of [vellvm/ticl](https://github.com/vellvm/ticl)
 (branch `lang/yield` @ `3235488`; `theories/` minus the old languages, and `examples/`).
 
 - `Logic` (namespace `Tisl`; `Tisl.Yield` for schedulers, `Tisl.CSL`/`Tisl.Pcm`/`Tisl.Heap` for
@@ -132,8 +133,8 @@ These extend the ctrees conventions above.
 
 - State pairs follow Lean's `StateT`: Rocq `(σ, x)` is `(x, σ)`, and formulas over `Σ * X` are over
   `X × Σ`.
-- Formulas are `Ticl E i` with `i : Option (Type u)` (`TiclL E` for prefix formulas, `TiclR E X` for
-  postconditions), and `entails φ t w` is defined for every index. Notations are scoped in
+- Formulas are `Ticl.{e,r} E i` with `i : Option (Type r)` (`TiclL E` for prefix formulas,
+  `TiclR E X` for postconditions). `entails φ t w` is defined for every index. Notations are scoped in
   `Tisl.Notation`: `AX`, `AF`, `AG`, `AN`, `AU`, their `E` duals, `∧ₜ`, `∨ₜ`, `visWₜ`.
 - The until modalities are the inductives `Auc`/`Euc`, inlined because Lean rejects the nested
   occurrence through `anc`; `auc_unfold` recovers the Rocq shape. `agc`/`egc` are `gfp`s.
@@ -144,7 +145,8 @@ These extend the ctrees conventions above.
   `Lang/CoCSL/Runners{,Fair}.lean` are `by grind`. `grind` cannot rewrite under binders: a
   continuation that must reduce inside `fun _ => …` still needs `simp`.
 - Vectors are core `Vector` (`v[i]`, `v.set i x`, `Vector.cons`); `Fin.F1`/`Fin.FS i` are `0`/`i.succ`.
-- The detached `CoFixpoint` translations still use `partial_fixpoint` and must migrate to `iter`.
+- `Logic` expresses program loops with `iter`. Detached language and example code still needs
+  migration where it relies on `partial_fixpoint` or syntactic loop unfoldings.
 - Prop-valued inductives are UpperCamel (`NotDone`, `ReclaimCredit`); theorem names are verbatim.
 - Rocq `Let`s and section helpers that public statements mention are public `def`s.
 

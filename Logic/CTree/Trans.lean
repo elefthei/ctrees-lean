@@ -19,23 +19,25 @@ open CTree Coinduction
 open ITree (Effect)
 open Yield (br_alts)
 
-variable {E B : Effect.{u}} {X Y : Type u}
+variable {E B : Effect.{u}} {X Y : Type (max u v)}
 
 /-- The world transitions of ctrees (Rocq `ktrans_`). -/
-inductive Ktrans {X : Type u} : CTree.{_,0} E B X → World E → CTree.{_,0} E B X → World E → Prop
-  | tau {t t' : CTree.{_,0} E B X} {w : World E} : NotDone w → trans .tau t t' → Ktrans t w t' w
-  | obs {t t' : CTree.{_,0} E B X} {w : World E} (e : E.I) (v : E.O e) :
+inductive Ktrans {X : Type (max u v)} :
+    CTree.{u,v} E B X → World.{u,max u v} E → CTree.{u,v} E B X → World.{u,max u v} E → Prop
+  | tau {t t' : CTree.{u,v} E B X} {w : World.{u,max u v} E} :
+      NotDone w → trans .tau t t' → Ktrans t w t' w
+  | obs {t t' : CTree.{u,v} E B X} {w : World.{u,max u v} E} (e : E.I) (v : E.O e) :
       NotDone w → trans (.obs e v) t t' → Ktrans t w t' (.obs e v)
-  | done {t t' : CTree.{_,0} E B X} (x : X) : trans (.val x) t t' → Ktrans t .pure t' (.done x)
-  | finish {t t' : CTree.{_,0} E B X} (e : E.I) (v : E.O e) (x : X) :
+  | done {t t' : CTree.{u,v} E B X} (x : X) : trans (.val x) t t' → Ktrans t .pure t' (.done x)
+  | finish {t t' : CTree.{u,v} E B X} (e : E.I) (v : E.O e) (x : X) :
       trans (.val x) t t' → Ktrans t (.obs e v) t' (.finish e v x)
 
 /-- `Ktrans` is a Kripke transition system for ctrees. -/
-instance ctree_kripke : Kripke CTree.{_,0} E B where
+instance ctree_kripke : Kripke CTree.{u,v} E B where
   ktrans := Ktrans
   ktrans_not_done h := by cases h <;> first | assumption | constructor
 
-variable {t t' u : CTree.{_,0} E B X} {w w' : World E}
+variable {t t' u : CTree.{u,v} E B X} {w w' : World.{u,max u v} E}
 
 /-- Characterization of `ktrans` in terms of the labelled `trans`. -/
 theorem ktrans_trans :
@@ -60,7 +62,7 @@ theorem ktrans_trans :
     · exact .finish e v x tr
 
 /-- `ktrans` only depends on the labelled transitions of the source. -/
-private theorem ktrans_of_trans {s : CTree.{_,0} E B X} (h : ∀ l, trans l t t' → trans l s t')
+private theorem ktrans_of_trans {s : CTree.{u,v} E B X} (h : ∀ l, trans l t t' → trans l s t')
     (tr : ktrans t w t' w') : ktrans s w t' w' := by
   cases tr with
   | tau hd tr => exact .tau hd (h _ tr)
@@ -73,7 +75,7 @@ theorem ktrans_guard : ktrans (.guard t) w t' w' ↔ ktrans t w t' w' :=
   ⟨ktrans_of_trans fun _ => trans_guard_inv, ktrans_of_trans fun _ => trans_guard⟩
 
 /-- A hidden branch steps iff one of its branches steps. -/
-theorem ktrans_br {c : B.I} {k : B.O c → CTree.{_,0} E B X} :
+theorem ktrans_br {c : B.I} {k : B.O c → CTree.{u,v} E B X} :
     ktrans (.br c k) w t w' ↔ ∃ i, ktrans (k i) w t w' := by
   constructor
   · intro tr
@@ -85,7 +87,7 @@ theorem ktrans_br {c : B.I} {k : B.O c → CTree.{_,0} E B X} :
 
 /-- A step of `br_alts` is a step of one alternative. -/
 theorem ktrans_br_alts [Bn -< B] [LawfulSubeffect Bn B] {m : Nat}
-    {k : Fin (m + 1) → CTree.{_,0} E B X} :
+    {k : Fin (m + 1) → CTree.{u,v} E B X} :
     ktrans (br_alts m k) w t w' ↔ ∃ a, ktrans (k a) w t w' := by
   constructor
   · intro tr
@@ -104,13 +106,13 @@ theorem ktrans_step : ktrans (.step t) w t' w' ↔ t' = t ∧ w = w' ∧ NotDone
     exact .tau hd (trans_step _)
 
 /-- A visible branch is a single `tau` step choosing a branch. -/
-theorem ktrans_brS {c : B.I} {k : B.O c → CTree.{_,0} E B X} :
+theorem ktrans_brS {c : B.I} {k : B.O c → CTree.{u,v} E B X} :
     ktrans (.brS c k) w t w' ↔ ∃ i, t = k i ∧ w = w' ∧ NotDone w := by
   simp only [CTree.brS, ktrans_br (E := E), ktrans_step]
 
 /-- `pure x` from `pure` is a single step to `done x`. -/
 theorem ktrans_done {x : X} :
-    ktrans (pure x : CTree.{_,0} E B X) .pure t w' ↔ w' = .done x ∧ t = .stuck := by
+    ktrans (pure x : CTree.{u,v} E B X) .pure t w' ↔ w' = .done x ∧ t = .stuck := by
   constructor
   · intro h
     cases h with
@@ -122,7 +124,7 @@ theorem ktrans_done {x : X} :
 
 /-- `pure x` from `obs e v` is a single step to `finish e v x`. -/
 theorem ktrans_finish {e : E.I} {v : E.O e} {x : X} :
-    ktrans (pure x : CTree.{_,0} E B X) (.obs e v) t w' ↔ w' = .finish e v x ∧ t = .stuck := by
+    ktrans (pure x : CTree.{u,v} E B X) (.obs e v) t w' ↔ w' = .finish e v x ∧ t = .stuck := by
   constructor
   · intro h
     cases h with
@@ -133,7 +135,7 @@ theorem ktrans_finish {e : E.I} {v : E.O e} {x : X} :
     exact .finish e v x (trans_ret x)
 
 /-- `vis e k` is a single step observing `e`. -/
-theorem ktrans_vis {e : E.I} {k : E.O e → CTree.{_,0} E B X} :
+theorem ktrans_vis {e : E.I} {k : E.O e → CTree.{u,v} E B X} :
     ktrans (.vis e k) w t w' ↔ ∃ x, w' = .obs e x ∧ k x = t ∧ NotDone w := by
   constructor
   · rintro (⟨_, tr⟩ | ⟨_, _, hd, tr⟩ | ⟨_, tr⟩ | ⟨_, _, _, tr⟩) <;>
@@ -147,7 +149,7 @@ theorem ktrans_pure_pred (h : ktrans t w t' .pure) : w = .pure := by
   cases h; rfl
 
 /-- `stuck` does not step. -/
-theorem ktrans_stuck : ¬ ktrans (.stuck : CTree.{_,0} E B X) w t w' := by
+theorem ktrans_stuck : ¬ ktrans (.stuck : CTree.{u,v} E B X) w t w' := by
   rintro (⟨_, tr⟩ | ⟨_, _, _, tr⟩ | ⟨_, tr⟩ | ⟨_, _, _, tr⟩) <;> exact trans_stuck_inv tr
 
 /-- Nothing steps from a done world. -/
@@ -189,7 +191,7 @@ theorem ktrans_done_eq_inv {x : X} (h : ktrans t w t' w') (hd : done_eq x w') :
     | tau hd => cases hd
     | finish _ _ _ tr => exact ⟨trans_val_inv tr ▸ tr, .obs e v, .obs e v⟩
 
-variable {t₀ t₀' : CTree.{_,0} E B Y} {k : Y → CTree.{_,0} E B X}
+variable {t₀ t₀' : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X}
 
 /-- If `t` steps to `t'` without terminating, `t >>= k` steps to `t' >>= k`. -/
 theorem ktrans_bind_l (h : ktrans t₀ w t₀' w') (hd : NotDone w') :
@@ -201,7 +203,7 @@ theorem ktrans_bind_l (h : ktrans t₀ w t₀' w') (hd : NotDone w') :
   | finish => cases hd
 
 /-- If `t` returns `y` and `k y` steps, then `t >>= k` steps. -/
-theorem ktrans_bind_r {y : Y} {w₀ : World E} (ht : ktrans t₀ w .stuck w₀) (hd : done_eq y w₀)
+theorem ktrans_bind_r {y : Y} {w₀ : World.{u,max u v} E} (ht : ktrans t₀ w .stuck w₀) (hd : done_eq y w₀)
     (hk : ktrans (k y) w u w') : ktrans (t₀ >>= k) w u w' :=
   ktrans_of_trans (fun _ => trans_bind_r (ktrans_done_eq_inv ht hd).1) hk
 
@@ -223,7 +225,7 @@ theorem ktrans_bind_inv (h : ktrans (t₀ >>= k) w u w') :
     | obs e v => exact ⟨y, _, .finish e v y trv, .finish e v y rfl, hk⟩
 
 /-- `ktrans_semiproper` for strong bisimilarity. -/
-private theorem ktrans_sbisim {s s' : CTree.{_,0} E B X} (hsb : s ~ t) (tr : ktrans s w s' w') :
+private theorem ktrans_sbisim {s s' : CTree.{u,v} E B X} (hsb : s ~ t) (tr : ktrans s w s' w') :
     ∃ t', ktrans t w t' w' ∧ s' ~ t' := by
   have hf := (sbisim_unfold.1 hsb).1
   cases tr with
@@ -241,12 +243,12 @@ private theorem ktrans_sbisim {s s' : CTree.{_,0} E B X} (hsb : s ~ t) (tr : ktr
     exact ⟨t', .finish e v x tr', h⟩
 
 /-- Strong bisimilarity is a Kripke setoid: bisimilar trees match every world transition. -/
-instance KripkeSetoidSBisim : KripkeSetoid CTree.{_,0} E B X (sbisim Eq) where
+instance KripkeSetoidSBisim : KripkeSetoid CTree.{u,v} E B X (sbisim Eq) where
   equiv := sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩
   ktrans_semiproper := ktrans_sbisim
 
 /-- Entailment depends on observed behavior, not on loop syntax. -/
-theorem entails_equ {i} (φ : Ticl E i) (h : t ≅ u) : entails φ t w ↔ entails φ u w :=
+theorem entails_equ {i} (φ : Ticl.{u,max u v} E i) (h : t ≅ u) : entails φ t w ↔ entails φ u w :=
   proper_entails_meq φ (equ_sbisim h)
 
 theorem ktrans_equ_l (h : t ≅ u) (tr : ktrans t w t' w') :
@@ -281,11 +283,11 @@ theorem can_step_equ (h : t ≅ u) : can_step t w ↔ can_step u w := by
 
 /-- `P` respects strong bisimulation in its tree argument
 (Rocq `Proper (sbisim eq ==> eq ==> iff) P`). -/
-abbrev SbProper (P : CTree.{_,0} E B X → World E → Prop) : Prop :=
-  ∀ {t u : CTree.{_,0} E B X} w, t ~ u → (P t w ↔ P u w)
+abbrev SbProper (P : CTree.{u,v} E B X → World.{u,max u v} E → Prop) : Prop :=
+  ∀ {t u : CTree.{u,v} E B X} w, t ~ u → (P t w ↔ P u w)
 
 /-- A tree bisimilar to `pure x` behaves like a return in a bind. -/
-theorem ktrans_sbisim_ret {x : Y} (hsb : t₀ ~ (pure x : CTree.{_,0} E B Y))
+theorem ktrans_sbisim_ret {x : Y} (hsb : t₀ ~ (pure x : CTree.{u,v} E B Y))
     (h : ktrans (t₀ >>= k) w u w') : ktrans (k x) w u w' := by
   have hf := (sbisim_unfold.1 hsb).1
   rcases ktrans_bind_inv h with ⟨t', tr, hd, -⟩ | ⟨y, w₀, tr, hd, hk⟩
@@ -301,8 +303,5 @@ theorem ktrans_sbisim_ret {x : Y} (hsb : t₀ ~ (pure x : CTree.{_,0} E B Y))
     obtain ⟨-, h⟩ := trans_ret_inv tr'
     cases val_eq_inv h
     exact hk
-
--- Not ported: `ktrans_equ_proper` and `KripkeSetoidEqu` (`equ eq` is `=`); the `Hint Extern`
--- instance-resolution hints (Lean infers `CTree` from the tree's type).
 
 end Tisl

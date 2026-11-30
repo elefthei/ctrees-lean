@@ -11,7 +11,7 @@ public import Logic.Utils.Vectors
 
 One finite derivation `ThreadSegment handler R t σ logs t' σ'` runs a thread up to its first source
 `yield`. The user-event premise relates the handler's actual response to a finite emission prefix
-by an arbitrary `R` (used at `~` and at `=`; `ThreadSegment_mono` transports between them). Also:
+by an arbitrary `R` (used at `~` and at `≅`; `ThreadSegment_mono` transports between them). Also:
 inversion, determinism, and the scheduler laws turning a focused segment into its logs
 (← `CTree/Interp/Yield/Segments.v`).
 -/
@@ -22,7 +22,7 @@ open CTree
 open ITree (Effect)
 
 /-- Raw equivalence is bisimilarity. -/
-theorem equ_sbisim {E B : Effect.{u}} {X : Type u} (t u : CTree E B X) (h : t = u) : t ~ u :=
+theorem equ_sbisim {E B : Effect.{u}} {X : Type u} (t u : CTree.{u,0} E B X) (h : t = u) : t ~ u :=
   h ▸ sbisim_refl t
 
 /-- `Fork` answers in `Bool`, `Yield` in `Unit`: the two answer types differ. -/
@@ -36,9 +36,9 @@ variable {E B : Effect.{0}} {W Sg : Type}
 
 /-- First-yield segments: a finite derivation that stops at the first source `yield`. The
 handler premise of `user` is the handler's actual effect, related to a finite emission prefix by
-`R`; raw thread endpoints are taken up to `=` (`equ`). -/
-inductive ThreadSegment (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
-    (R : (Y : Type) → ctreeW W B Y → ctreeW W B Y → Prop) :
+`R`; the closure preserves the observed input layer and the exact residual. -/
+inductive ThreadSegment (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
+    (R : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop) :
     Thread E B → Sg → List W → Thread E B → Sg → Prop
   | yield (k : PUnit → Thread E B) (σ : Sg) :
       ThreadSegment handler R (.vis (.inl ⟨⟩) k) σ [] (k ⟨⟩) σ
@@ -50,16 +50,16 @@ inductive ThreadSegment (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
       ThreadSegment handler R (k result) σ1 after t' σ' →
       ThreadSegment handler R (.vis (.inr (.inr e)) k) σ (before ++ after) t' σ'
   | equ {t u : Thread E B} {σ : Sg} {logs : List W} {u' t' : Thread E B} {σ' : Sg} :
-      t = u → ThreadSegment handler R u σ logs u' σ' → u' = t' →
+      t.observe = u.observe → ThreadSegment handler R u σ logs u' σ' → u' = t' →
       ThreadSegment handler R t σ logs t' σ'
 
-variable (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
-  (R : (Y : Type) → ctreeW W B Y → ctreeW W B Y → Prop)
+variable (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
+  (R : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop)
 
 theorem ThreadSegment_equ_input (t u : Thread E B) (σ : Sg) (xs : List W) (residual : Thread E B)
-    (σ' : Sg) (heq : t = u) (h : ThreadSegment handler R t σ xs residual σ') :
+    (σ' : Sg) (heq : t.observe = u.observe) (h : ThreadSegment handler R t σ xs residual σ') :
     ThreadSegment handler R u σ xs residual σ' :=
-  heq ▸ h
+  .equ heq.symm h rfl
 
 theorem ThreadSegment_equ_output (t : Thread E B) (σ : Sg) (xs : List W)
     (residual residual' : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ')
@@ -68,15 +68,15 @@ theorem ThreadSegment_equ_output (t : Thread E B) (σ : Sg) (xs : List W)
 
 theorem ThreadSegment_yield_inv_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ k : PUnit → Thread E B, t = .vis (.inl ⟨⟩) k → xs = [] ∧ σ' = σ ∧ k ⟨⟩ = residual := by
+    ∀ k : PUnit → Thread E B, t.observe = .vis (.inl ⟨⟩) k → xs = [] ∧ σ' = σ ∧ k ⟨⟩ = residual := by
   induction h with
   | yield =>
     intro k heq
-    cases (vis_eq_vis_iff'.1 heq).2
+    cases (CTreeF.vis.inj heq).2
     exact ⟨rfl, rfl, rfl⟩
   | guard => intro k heq; simp at heq
-  | user => intro k heq; simp [vis_eq_vis_iff'] at heq
-  | equ htu _ hout ih => intro k heq; subst htu hout; exact ih k heq
+  | user => intro k heq; simp [CTreeF.vis.injEq] at heq
+  | equ htu _ hout ih => intro k heq; subst hout; exact ih k (htu.symm.trans heq)
 
 theorem ThreadSegment_yield_inv (k : PUnit → Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg)
@@ -86,12 +86,12 @@ theorem ThreadSegment_yield_inv (k : PUnit → Thread E B) (σ : Sg) (xs : List 
 
 theorem ThreadSegment_guard_inv_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ u, t = .guard u → ThreadSegment handler R u σ xs residual σ' := by
+    ∀ u, t.observe = .guard u → ThreadSegment handler R u σ xs residual σ' := by
   induction h with
   | yield => intro u heq; simp at heq
-  | guard h _ => intro u heq; cases guard_eq_guard_iff.1 heq; exact h
+  | guard h _ => intro u heq; cases CTreeF.guard.inj heq; exact h
   | user => intro u heq; simp at heq
-  | equ htu _ hout ih => intro u heq; subst htu hout; exact ih u heq
+  | equ htu _ hout ih => intro u heq; subst hout; exact ih u (htu.symm.trans heq)
 
 theorem ThreadSegment_guard_inv (t : Thread E B) (σ : Sg) (xs : List W) (residual : Thread E B)
     (σ' : Sg) (h : ThreadSegment handler R (.guard t) σ xs residual σ') :
@@ -100,20 +100,20 @@ theorem ThreadSegment_guard_inv (t : Thread E B) (σ : Sg) (xs : List W) (residu
 
 theorem ThreadSegment_user_inv_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ (e : E.I) (k : E.O e → Thread E B), t = .vis (.inr (.inr e)) k →
+    ∀ (e : E.I) (k : E.O e → Thread E B), t.observe = .vis (.inr (.inr e)) k →
       ∃ result σ1 before after, xs = before ++ after ∧
         R _ (handler e σ) (emit_list before (pure (result, σ1))) ∧
         ThreadSegment handler R (k result) σ1 after residual σ' := by
   induction h with
-  | yield => intro e k heq; simp [vis_eq_vis_iff'] at heq
+  | yield => intro e k heq; simp [CTreeF.vis.injEq] at heq
   | guard => intro e k heq; simp at heq
   | user e0 k0 σ0 result σ1 before after t' σ'' hR hseg =>
     intro e k heq
-    obtain ⟨he, hk⟩ := vis_eq_vis_iff'.1 heq
-    cases he
+    obtain ⟨he, hk⟩ := CTreeF.vis.inj heq
+    cases Sum.inr.inj (Sum.inr.inj he)
     cases hk
     exact ⟨result, σ1, before, after, rfl, hR, hseg⟩
-  | equ htu _ hout ih => intro e k heq; subst htu hout; exact ih e k heq
+  | equ htu _ hout ih => intro e k heq; subst hout; exact ih e k (htu.symm.trans heq)
 
 theorem ThreadSegment_user_inv (e : E.I) (k : E.O e → Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg)
@@ -126,23 +126,23 @@ theorem ThreadSegment_user_inv (e : E.I) (k : E.O e → Thread E B) (σ : Sg) (x
 /-- A derivation starts at a yield, a guard or a user event. -/
 theorem ThreadSegment_head (t : Thread E B) (σ : Sg) (xs : List W) (residual : Thread E B)
     (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    (∃ k : PUnit → Thread E B, t = .vis (.inl ⟨⟩) k) ∨ (∃ u, t = .guard u) ∨
-      (∃ (e : E.I) (k : E.O e → Thread E B), t = .vis (.inr (.inr e)) k) := by
+    (∃ k : PUnit → Thread E B, t.observe = .vis (.inl ⟨⟩) k) ∨ (∃ u, t.observe = .guard u) ∨
+      (∃ (e : E.I) (k : E.O e → Thread E B), t.observe = .vis (.inr (.inr e)) k) := by
   induction h with
   | yield k => exact .inl ⟨k, rfl⟩
   | guard => exact .inr (.inl ⟨_, rfl⟩)
   | user e k => exact .inr (.inr ⟨e, k, rfl⟩)
-  | equ htu _ _ ih => subst htu; exact ih
+  | equ htu _ _ ih => rwa [htu]
 
 /-! Hence a derivation never starts at a return, a fork, a branch, a visible step or a stuck
 node. -/
 
 theorem ThreadSegment_ret_absurd_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ¬ t = pure ⟨⟩ := by
-  intro heq; subst heq
+    ¬ t.observe = .ret ⟨⟩ := by
+  intro heq
   rcases ThreadSegment_head handler R _ _ _ _ _ h with ⟨_, h'⟩ | ⟨_, h'⟩ | ⟨_, _, h'⟩ <;>
-    simp at h'
+    simp [heq] at h'
 
 theorem ThreadSegment_ret_absurd (σ : Sg) (xs : List W) (residual : Thread E B) (σ' : Sg) :
     ¬ ThreadSegment handler R (pure ⟨⟩) σ xs residual σ' :=
@@ -150,10 +150,11 @@ theorem ThreadSegment_ret_absurd (σ : Sg) (xs : List W) (residual : Thread E B)
 
 theorem ThreadSegment_fork_absurd_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ k : Bool → Thread E B, ¬ t = .vis (.inr (.inl ⟨⟩)) k := by
-  intro k heq; subst heq
+    ∀ k : Bool → Thread E B, ¬ t.observe = .vis (.inr (.inl ⟨⟩)) k := by
+  intro k heq
   rcases ThreadSegment_head handler R _ _ _ _ _ h with ⟨_, h'⟩ | ⟨_, h'⟩ | ⟨_, _, h'⟩ <;>
-    first | simp at h' | (obtain ⟨he, -⟩ := vis_eq_vis_iff'.1 h'; cases he)
+    simp [heq, CTreeF.vis.injEq] at h'
+  cases Sum.inr.inj h'.1
 
 theorem ThreadSegment_fork_absurd (k : Bool → Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) :
@@ -162,10 +163,10 @@ theorem ThreadSegment_fork_absurd (k : Bool → Thread E B) (σ : Sg) (xs : List
 
 theorem ThreadSegment_br_absurd_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ (c : B.I) (k : B.O c → Thread E B), ¬ t = .br c k := by
-  intro c k heq; subst heq
+    ∀ (c : B.I) (k : B.O c → Thread E B), ¬ t.observe = .br c k := by
+  intro c k heq
   rcases ThreadSegment_head handler R _ _ _ _ _ h with ⟨_, h'⟩ | ⟨_, h'⟩ | ⟨_, _, h'⟩ <;>
-    simp at h'
+    simp [heq] at h'
 
 theorem ThreadSegment_br_absurd (c : B.I) (k : B.O c → Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) : ¬ ThreadSegment handler R (.br c k) σ xs residual σ' :=
@@ -173,10 +174,10 @@ theorem ThreadSegment_br_absurd (c : B.I) (k : B.O c → Thread E B) (σ : Sg) (
 
 theorem ThreadSegment_step_absurd_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ∀ u, ¬ t = .step u := by
-  intro u heq; subst heq
+    ∀ u, ¬ t.observe = .step u := by
+  intro u heq
   rcases ThreadSegment_head handler R _ _ _ _ _ h with ⟨_, h'⟩ | ⟨_, h'⟩ | ⟨_, _, h'⟩ <;>
-    simp at h'
+    simp [heq] at h'
 
 theorem ThreadSegment_step_absurd (u : Thread E B) (σ : Sg) (xs : List W) (residual : Thread E B)
     (σ' : Sg) : ¬ ThreadSegment handler R (.step u) σ xs residual σ' :=
@@ -184,10 +185,10 @@ theorem ThreadSegment_step_absurd (u : Thread E B) (σ : Sg) (xs : List W) (resi
 
 theorem ThreadSegment_stuck_absurd_equ (t : Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ xs residual σ') :
-    ¬ t = .stuck := by
-  intro heq; subst heq
+    ¬ t.observe = .stuck := by
+  intro heq
   rcases ThreadSegment_head handler R _ _ _ _ _ h with ⟨_, h'⟩ | ⟨_, h'⟩ | ⟨_, _, h'⟩ <;>
-    simp at h'
+    simp [heq] at h'
 
 theorem ThreadSegment_stuck_absurd (σ : Sg) (xs : List W) (residual : Thread E B) (σ' : Sg) :
     ¬ ThreadSegment handler R (.stuck : Thread E B) σ xs residual σ' :=
@@ -203,7 +204,9 @@ theorem ThreadSegment_can_step (t : Thread E B) (σ : Sg) (xs : List W) (residua
   | guard _ ih => obtain ⟨l, u, tr⟩ := ih; exact ⟨l, u, trans_guard tr⟩
   | user e k _ result =>
     exact ⟨_, _, trans_vis (E := yieldE ⊕ₑ forkE ⊕ₑ E) (e := .inr (.inr e)) result k⟩
-  | equ htu _ _ ih => subst htu; exact ih
+  | equ htu _ _ ih =>
+    obtain ⟨l, u, tr⟩ := ih
+    exact ⟨l, u, show Trans_ l _ u from htu.symm ▸ (show Trans_ l _ u from tr)⟩
 
 /-- A divergent guard cannot be unfolded into a finite derivation. -/
 theorem ThreadSegment_divergent_absurd (t : Thread E B) (σ : Sg) (xs : List W)
@@ -214,22 +217,29 @@ theorem ThreadSegment_divergent_absurd (t : Thread E B) (σ : Sg) (xs : List W)
 
 theorem ThreadSegment_spin_absurd (σ : Sg) (xs : List W) (residual : Thread E B) (σ' : Sg) :
     ¬ ThreadSegment handler R (CTree.spinS : Thread E B) σ xs residual σ' :=
-  fun h => ThreadSegment_step_absurd_equ handler R _ σ xs residual σ' h _ unfold_spinS
+  fun h => ThreadSegment_step_absurd_equ handler R _ σ xs residual σ' h _ observe_spinS
+
+theorem ThreadSegment_guard_spin_absurd (σ : Sg) (xs : List W) (residual : Thread E B) (σ' : Sg) :
+    ¬ ThreadSegment handler R (CTree.spin : Thread E B) σ xs residual σ' :=
+  ThreadSegment_divergent_absurd handler R _ _ _ _ _ spin_isStuck
 
 theorem ThreadSegment_branchfree (t : Thread E B) (σ : Sg) (logs : List W)
     (residual : Thread E B) (σ' : Sg) (h : ThreadSegment handler R t σ logs residual σ')
     (hbf : BranchFree t) : BranchFree residual := by
   induction h with
   | yield =>
-    rw [branchfree_unfold, unfold_vis] at hbf
+    rw [branchfree_unfold, observe_vis] at hbf
     cases hbf with | vis _ _ hk => exact hk ⟨⟩
   | guard _ ih =>
-    rw [branchfree_unfold, unfold_guard] at hbf
+    rw [branchfree_unfold, observe_guard] at hbf
     cases hbf with | guard _ ht => exact ih ht
   | user e k _ result _ _ _ _ _ _ _ ih =>
-    rw [branchfree_unfold, unfold_vis] at hbf
+    rw [branchfree_unfold, observe_vis] at hbf
     cases hbf with | vis _ _ hk => exact ih (hk result)
-  | equ htu _ hout ih => subst htu hout; exact ih hbf
+  | equ htu _ hout ih =>
+    subst hout
+    apply ih
+    rwa [branchfree_unfold, ← htu, ← branchfree_unfold]
 
 /-- Guard transport: forgetting finitely many leading guards preserves segments in both
 directions (both directions proved together). -/
@@ -239,9 +249,11 @@ theorem guard_equ_segment_iff (t u : Thread E B) (h : guard_equ t u) :
   unfold guard_equ at h
   induction h with
   | rel h =>
-    rcases h with rfl | rfl
-    · exact fun _ _ _ _ => Iff.rfl
-    · exact fun σ xs r σ' => ⟨ThreadSegment_guard_inv handler R _ σ xs r σ', .guard⟩
+    intro σ xs r σ'
+    rcases h with ho | hg
+    · exact ⟨fun hs => .equ ho.symm hs rfl, fun hs => .equ ho hs rfl⟩
+    · exact ⟨fun hs => ThreadSegment_guard_inv_equ handler R _ σ xs r σ' hs _ hg,
+        fun hs => .equ (hg.trans (observe_guard _).symm) (.guard hs) rfl⟩
   | refl => exact fun _ _ _ _ => Iff.rfl
   | symm _ ih => exact fun σ xs r σ' => (ih σ xs r σ').symm
   | trans _ _ ih₁ ih₂ => exact fun σ xs r σ' => (ih₁ σ xs r σ').trans (ih₂ σ xs r σ')
@@ -267,8 +279,8 @@ end ThreadSegments
 /-- Weakening the response relation weakens the segment: an exact segment becomes a
 bisimulation-mode one (`equ_sbisim` supplies the premise). -/
 theorem ThreadSegment_mono {E B : Effect.{0}} {W Sg : Type}
-    (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
-    (R R' : (Y : Type) → ctreeW W B Y → ctreeW W B Y → Prop)
+    (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
+    (R R' : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop)
     (hmono : ∀ X t u, R X t u → R' X t u) :
     ∀ t σ logs residual σ', ThreadSegment handler R t σ logs residual σ' →
       ThreadSegment handler R' t σ logs residual σ' := by
@@ -287,9 +299,9 @@ strong bisimulation. -/
 
 section SegmentScheduling
 variable {E B : Effect.{0}} {W Sg : Type}
-  (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
-  (R : (Y : Type) → ctreeW W B Y → ctreeW W B Y → Prop)
-  (HR : ∀ X (t u : ctreeW W B X), R X t u → t ~ u)
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
+  (R : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop)
+  (HR : ∀ X (t u : ctreeW.{0,0} W B X), R X t u → t ~ u)
 include HR
 
 theorem handler_response_unique (e : E.I) (σ : Sg) (result : E.O e) (σ1 : Sg) (before : List W)
@@ -304,7 +316,7 @@ theorem handler_response_unique (e : E.I) (σ : Sg) (result : E.O e) (σ1 : Sg) 
 
 theorem ThreadSegment_fault_absurd (e : E.I) (k : E.O e → Thread E B) (σ : Sg) (xs : List W)
     (residual : Thread E B) (σ' : Sg)
-    (hf : handler e σ ~ (.stuck : ctreeW W B (E.O e × Sg))) :
+    (hf : handler e σ ~ (.stuck : ctreeW.{0,0} W B (E.O e × Sg))) :
     ¬ ThreadSegment handler R (.vis (.inr (.inr e)) k) σ xs residual σ' := fun h => by
   obtain ⟨result, σ1, before, after, -, Eh, -⟩ :=
     ThreadSegment_user_inv handler R e k σ xs residual σ' h
@@ -327,7 +339,7 @@ theorem ThreadSegment_deterministic (t : Thread E B) (σ : Sg) (xs : List W) (u 
       handler_response_unique handler R HR e σ0 result σ1' before r σ0' before' Eh Eh'
     obtain ⟨rfl, rfl, rfl⟩ := ih after' v σ2 ht
     exact ⟨rfl, rfl, rfl⟩
-  | equ htu _ hout ih => subst htu hout; exact ih ys v σ2 h2
+  | equ htu _ hout ih => subst hout; exact ih ys v σ2 (.equ htu.symm h2 rfl)
 
 end SegmentScheduling
 
@@ -337,7 +349,7 @@ Pool equivalence is used only for raw `=`; guard removal is restricted to the fo
 
 section FocusedCongruenceND
 variable {E B : Effect.{0}} [Bn -< B] {W Sg : Type}
-  (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
 
 theorem segment_nd_replace_equ (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (t u : Thread E B) (focus : Option (Fin (n + 1))) (σ : Sg) (heq : t = u) :
@@ -355,31 +367,45 @@ theorem segment_nd_focused_guard (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n +
 theorem segment_nd_focused_user (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (e : E.I)
     (k : E.O e → Thread E B) (σ : Sg) :
     interp_schedule_nd handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) σ ~
-      (handler e σ >>= fun p =>
-        interp_schedule_nd handler (n + 1) (ts.set i (k p.1)) (some i) p.2) := by
+      (CTree.lift (handler e σ) >>= fun p =>
+        interp_schedule_nd handler (n + 1) (ts.set i (k p.down.1)) (some i) p.down.2) := by
   have := interp_schedule_nd_user handler n (ts.set i (.vis (.inr (.inr e)) k)) i e k σ (by simp)
   simpa only [Vector.set_set] using this
+
+private theorem segment_nd_focus_observe {n : Nat} (ts : Pool E B (n + 1)) (i : Fin (n + 1))
+    (σ : Sg) {t u : Thread E B} (ho : t.observe = u.observe) :
+    interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ ≅
+      interp_schedule_nd handler (n + 1) (ts.set i u) (some i) σ :=
+  equ_of_observe_eq (interp_stateL_observe_eq handler (project_scheduled_observe_eq
+    (schedule_policy_focus_set_observe_eq nd_scheduler n ts i _ ho)) σ)
 
 end FocusedCongruenceND
 
 section FocusedCongruencePolicy
 variable {E : Effect.{0}} {W Sg : Type} (sch : Scheduler)
-  (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
 
 theorem exact_fair_user_replaced (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (e : E.I)
     (k : E.O e → Thread E Bn) (st : sch.sched_state) (σ : Sg) :
-    interp_schedule_fair sch handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) st σ =
-      (translate relabel_log (handler e σ) >>= fun p =>
-        rr_guards 1
-          (interp_schedule_fair sch handler (n + 1) (ts.set i (k p.1)) (some i) st p.2)) := by
-  rw [interp_schedule_fair_user_exact sch handler n _ i e k st σ (by simp)]
-  simp only [Vector.set_set]
-  rfl
+    interp_schedule_fair sch handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) st σ ≅
+      (CTree.lift (translate relabel_log (handler e σ)) >>= fun p =>
+        guards 2
+          (interp_schedule_fair sch handler (n + 1) (ts.set i (k p.down.1)) (some i) st p.down.2)) := by
+  simpa only [Vector.set_set (xs := ts) _ i.isLt] using
+    interp_schedule_fair_user_exact sch handler n (ts.set i (.vis (.inr (.inr e)) k)) i e k st σ
+      (by simp)
+
+private theorem segment_fair_focus_observe {n : Nat} (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (st : sch.sched_state) (σ : Sg) {t u : Thread E Bn} (ho : t.observe = u.observe) :
+    interp_schedule_fair sch handler (n + 1) (ts.set i t) (some i) st σ ≅
+      interp_schedule_fair sch handler (n + 1) (ts.set i u) (some i) st σ :=
+  equ_of_observe_eq (interp_stateL_observe_eq (policy_handler handler)
+    (schedule_policy_focus_set_observe_eq sch n ts i st ho) σ)
 
 end FocusedCongruencePolicy
 
 section FocusedCongruenceRR
-variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
 
 theorem segment_rr_replace_equ (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (t u : Thread E Bn) (focus : Option (Fin (n + 1))) (m : Nat) (σ : Sg) (heq : t = u) :
@@ -396,53 +422,53 @@ theorem segment_rr_focused_guard (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n 
 theorem segment_rr_focused_user (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (e : E.I)
     (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg) :
     interp_schedule_rr handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) m σ ~
-      (translate relabel_log (handler e σ) >>= fun p =>
-        interp_schedule_rr handler (n + 1) (ts.set i (k p.1)) (some i) m p.2) :=
+      (CTree.lift (translate relabel_log (handler e σ)) >>= fun p =>
+        interp_schedule_rr handler (n + 1) (ts.set i (k p.down.1)) (some i) m p.down.2) :=
   interp_schedule_rr_user_bind handler n ts i _ e k m σ rfl
 
 theorem segment_rr_ret_exact (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (m : Nat)
-    (σ : Sg) (hobs : ts[i].unfold = .ret ⟨⟩) :
-    interp_schedule_rr handler (n + 1) ts (some i) m σ =
+    (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
+    interp_schedule_rr handler (n + 1) ts (some i) m σ ≅
       .guard (interp_schedule_rr handler n (ts.eraseIdx i) none m σ) :=
   interp_schedule_fair_ret_exact rr_scheduler handler n ts i m σ hobs
 
 theorem segment_rr_guard_exact (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].unfold = .guard t) :
-    interp_schedule_rr handler (n + 1) ts (some i) m σ =
+    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .guard t) :
+    interp_schedule_rr handler (n + 1) ts (some i) m σ ≅
       .guard (interp_schedule_rr handler (n + 1) (ts.set i t) (some i) m σ) :=
   interp_schedule_fair_guard_exact rr_scheduler handler n ts i t m σ hobs
 
 theorem segment_rr_yield_exact (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].unfold = .vis (.inl ⟨⟩) k) :
-    interp_schedule_rr handler (n + 1) ts (some i) m σ =
+    (k : PUnit → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
+    interp_schedule_rr handler (n + 1) ts (some i) m σ ≅
       .guard (interp_schedule_rr handler (n + 1) (ts.set i (k ⟨⟩)) none m σ) :=
   interp_schedule_fair_yield_exact rr_scheduler handler n ts i k m σ hobs
 
 theorem segment_rr_fork_exact (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].unfold = .vis (.inr (.inl ⟨⟩)) k) :
-    interp_schedule_rr handler (n + 1) ts (some i) m σ =
+    (k : Bool → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    interp_schedule_rr handler (n + 1) ts (some i) m σ ≅
       .guard (interp_schedule_rr handler (n + 2) (Vector.cons (k true) (ts.set i (k false)))
         (some i.succ) m σ) :=
   interp_schedule_fair_fork_exact rr_scheduler handler n ts i k m σ hobs
 
 theorem segment_rr_user_exact (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (e : E.I)
-    (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].unfold = .vis (.inr (.inr e)) k) :
-    interp_schedule_rr handler (n + 1) ts (some i) m σ =
-      (translate relabel_log (handler e σ) >>= fun p =>
-        rr_guards 1 (interp_schedule_rr handler (n + 1) (ts.set i (k p.1)) (some i) m p.2)) :=
+    (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
+    interp_schedule_rr handler (n + 1) ts (some i) m σ ≅
+      (CTree.lift (translate relabel_log (handler e σ)) >>= fun p =>
+        guards 2 (interp_schedule_rr handler (n + 1) (ts.set i (k p.down.1)) (some i) m p.down.2)) :=
   interp_schedule_fair_user_exact rr_scheduler handler n ts i e k m σ hobs
 
 theorem segment_rr_select_exact (n : Nat) (ts : Pool E Bn (n + 1)) (m : Nat) (σ : Sg) :
-    interp_schedule_rr handler (n + 1) ts none m σ =
+    interp_schedule_rr handler (n + 1) ts none m σ ≅
       .vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n m))) fun _ =>
-        .guard (interp_schedule_rr handler (n + 1) ts (some (rr_pick n m)) (m + 1) σ) :=
+        guards 2 (interp_schedule_rr handler (n + 1) ts (some (rr_pick n m)) (m + 1) σ) :=
   interp_schedule_rr_select_exact handler n ts m σ
 
 theorem exact_rr_user_replaced (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (e : E.I)
     (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg) :
-    interp_schedule_rr handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) m σ =
-      (translate relabel_log (handler e σ) >>= fun p =>
-        rr_guards 1 (interp_schedule_rr handler (n + 1) (ts.set i (k p.1)) (some i) m p.2)) :=
+    interp_schedule_rr handler (n + 1) (ts.set i (.vis (.inr (.inr e)) k)) (some i) m σ ≅
+      (CTree.lift (translate relabel_log (handler e σ)) >>= fun p =>
+        guards 2 (interp_schedule_rr handler (n + 1) (ts.set i (k p.down.1)) (some i) m p.down.2)) :=
   exact_fair_user_replaced rr_scheduler handler n ts i e k m σ
 
 end FocusedCongruenceRR
@@ -451,9 +477,9 @@ end FocusedCongruenceRR
 
 section SegmentInterpretationND
 variable {E B : Effect.{0}} [Bn -< B] {W Sg : Type}
-  (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
-  (R : (Y : Type) → ctreeW W B Y → ctreeW W B Y → Prop)
-  (HR : ∀ X (t u : ctreeW W B X), R X t u → t ~ u)
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
+  (R : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop)
+  (HR : ∀ X (t u : ctreeW.{0,0} W B X), R X t u → t ~ u)
 include HR
 
 theorem segment_interp_nd (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (σ : Sg)
@@ -476,10 +502,12 @@ theorem segment_interp_nd (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (�
     | user e k σ0 result σ1 before after _ _ Eh _ ih =>
       intro p us j
       refine sbisim_trans (segment_nd_focused_user handler p us j e k σ0) ?_
-      refine sbisim_trans (sbisim_clo_bind_eq (HR _ _ _ Eh) fun _ => sbisim_refl _) ?_
-      rw [emit_list_ret_bind, emit_list_app]
+      refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (HR _ _ _ Eh)) fun _ => sbisim_refl _) ?_
+      rw [lift_emit_list, emit_list_bind, emit_list_app]
       exact emit_list_sbisim _ (ih p us j)
-    | equ htu _ hout ih => subst htu hout; exact ih
+    | equ htu _ hout ih =>
+      subst hout
+      exact fun _ us j => sbisim_equ_l (segment_nd_focus_observe handler us j _ htu) (ih _ us j)
   have := gen _ _ _ _ _ hseg n ts i
   rwa [interp_schedule_nd_equ handler _ _ _ _ _ (pool_replace_current ts i)] at this
 
@@ -510,9 +538,9 @@ end SegmentInterpretationND
 
 section SegmentInterpretationPolicy
 variable {E : Effect.{0}} {W Sg : Type} (sch : Scheduler)
-  (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
-  (R : (Y : Type) → ctreeW W Bn Y → ctreeW W Bn Y → Prop)
-  (HR : ∀ X (t u : ctreeW W Bn X), R X t u →
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
+  (R : (Y : Type) → ctreeW.{0,0} W Bn Y → ctreeW.{0,0} W Bn Y → Prop)
+  (HR : ∀ X (t u : ctreeW.{0,0} W Bn X), R X t u →
     translate relabel_log t ~ translate relabel_log u)
 include HR
 
@@ -540,19 +568,23 @@ theorem segment_interp_fair (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     | user e k σ0 result σ1 before after _ _ Eh _ ih =>
       intro p us j
       refine sbisim_trans (interp_schedule_fair_user_bind sch handler p us j _ e k st σ0 rfl) ?_
-      refine sbisim_trans (sbisim_clo_bind_eq (HR _ _ _ Eh) fun _ => sbisim_refl _) ?_
-      rw [translate_emit_list, translate_ret, emit_list_ret_bind, List.map_append, emit_list_app]
+      refine sbisim_trans (sbisim_clo_bind_eq (lift_sbisim (HR _ _ _ Eh)) fun _ => sbisim_refl _) ?_
+      rw [translate_emit_list, translate_ret, lift_emit_list, emit_list_bind, List.map_append,
+        emit_list_app]
       exact emit_list_sbisim _ (ih p us j)
-    | equ htu _ hout ih => subst htu hout; exact ih
+    | equ htu _ hout ih =>
+      subst hout
+      exact fun _ us j => sbisim_equ_l (segment_fair_focus_observe sch handler us j st _ htu)
+        (ih _ us j)
   have := gen _ _ _ _ _ hseg n ts i
   rwa [interp_schedule_fair_equ sch handler _ _ _ _ _ _ (pool_replace_current ts i)] at this
 
 end SegmentInterpretationPolicy
 
 section SegmentInterpretationRR
-variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
-  (R : (Y : Type) → ctreeW W Bn Y → ctreeW W Bn Y → Prop)
-  (HR : ∀ X (t u : ctreeW W Bn X), R X t u → t ~ u)
+variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
+  (R : (Y : Type) → ctreeW.{0,0} W Bn Y → ctreeW.{0,0} W Bn Y → Prop)
+  (HR : ∀ X (t u : ctreeW.{0,0} W Bn X), R X t u → t ~ u)
 include HR
 
 theorem segment_interp_rr (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (m : Nat)
@@ -569,47 +601,59 @@ end SegmentInterpretationRR
 
 section ExactPolicyPrefix
 variable {E : Effect.{0}} {W Sg : Type} (sch : Scheduler)
-  (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
+
+private theorem emit_list_congr_prefix {V : Type} {X : Type 1} (xs : List V)
+    {t u : ctreeW.{0,1} V Bn X} (h : t ≅ u) : emit_list xs t ≅ emit_list xs u := by
+  induction xs with
+  | nil => exact h
+  | cons o xs ih => simpa only [emit_list_cons] using CTree.vis_equ (e := o) (fun _ => ih)
 
 theorem exact_segment_fair_prefix (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (t : Thread E Bn) (m : sch.sched_state) (σ : Sg) (logs : List W) (residual : Thread E Bn)
-    (σ' : Sg) (h : ThreadSegment handler (fun _ t u => t = u) t σ logs residual σ') :
+    (σ' : Sg) (h : ThreadSegment handler (fun _ t u => t ≅ u) t σ logs residual σ') :
     ∃ word : List (RRToken (W ⊕ Nat)), rr_prefix_events word = logs.map .inl ∧
-      interp_schedule_fair sch handler (n + 1) (ts.set i t) (some i) m σ =
+      interp_schedule_fair sch handler (n + 1) (ts.set i t) (some i) m σ ≅
         rr_prefix word
           (.guard (interp_schedule_fair sch handler (n + 1) (ts.set i residual) none m σ')) := by
   induction h with
   | yield k σ0 =>
     refine ⟨[], rfl, ?_⟩
-    rw [interp_schedule_fair_yield_exact sch handler n _ i k m σ0 (by simp), Vector.set_set]
-    rfl
+    simpa only [rr_prefix, Vector.set_set (xs := ts) _ i.isLt] using
+      interp_schedule_fair_yield_exact sch handler n (ts.set i (.vis (.inl ⟨⟩) k)) i k m σ0
+        (by simp)
   | @guard t0 _ _ _ _ _ ih =>
     obtain ⟨word, hw, ht⟩ := ih
     refine ⟨.guard :: word, hw, ?_⟩
-    rw [interp_schedule_fair_guard_exact sch handler n _ i t0 m _ (by simp), Vector.set_set, ht]
-    rfl
+    apply equ_trans _ (CTree.guard_equ ht)
+    simpa only [Vector.set_set (xs := ts) _ i.isLt] using
+      interp_schedule_fair_guard_exact sch handler n (ts.set i (.guard t0)) i t0 m _ (by simp)
   | user e k σ0 result σ1 before after _ _ Eh _ ih =>
     obtain ⟨word, hw, ht⟩ := ih
-    refine ⟨(before.map Sum.inl).map RRToken.log ++ .guard :: word, ?_, ?_⟩
+    refine ⟨(before.map Sum.inl).map RRToken.log ++ .guard :: .guard :: word, ?_, ?_⟩
     · rw [rr_prefix_events_app, rr_prefix_events_logs]
       simp [rr_prefix_events, hw]
-    · have Eh : handler e σ0 = emit_list before (pure (result, σ1)) := Eh
-      rw [exact_fair_user_replaced, Eh, translate_emit_list, translate_ret, emit_list_ret_bind]
-      simp only [rr_guards, guards_succ, guards_zero]
-      rw [ht, rr_prefix_app, rr_prefix_emit]
-      rfl
-  | equ htu _ hout ih => subst htu hout; exact ih
+    · refine equ_trans (exact_fair_user_replaced sch handler n ts i e k m σ0) ?_
+      refine equ_trans (bind_equ_l (lift_equ (translate_equ relabel_log Eh))) ?_
+      rw [translate_emit_list, translate_ret, lift_emit_list, emit_list_bind,
+        rr_prefix_app, rr_prefix_emit]
+      apply emit_list_congr_prefix
+      exact CTree.guard_equ (CTree.guard_equ ht)
+  | equ htu _ hout ih =>
+    subst hout
+    obtain ⟨word, hw, ht⟩ := ih
+    exact ⟨word, hw, equ_trans (segment_fair_focus_observe sch handler ts i m _ htu) ht⟩
 
 end ExactPolicyPrefix
 
 section ExactRoundRobinPrefix
-variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
 
 theorem exact_segment_rr_prefix (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (t : Thread E Bn) (m : Nat) (σ : Sg) (logs : List W) (residual : Thread E Bn) (σ' : Sg)
-    (h : ThreadSegment handler (fun _ t u => t = u) t σ logs residual σ') :
+    (h : ThreadSegment handler (fun _ t u => t ≅ u) t σ logs residual σ') :
     ∃ word : List (RRToken (W ⊕ Nat)), rr_prefix_events word = logs.map .inl ∧
-      interp_schedule_rr handler (n + 1) (ts.set i t) (some i) m σ =
+      interp_schedule_rr handler (n + 1) (ts.set i t) (some i) m σ ≅
         rr_prefix word
           (.guard (interp_schedule_rr handler (n + 1) (ts.set i residual) none m σ')) :=
   exact_segment_fair_prefix rr_scheduler handler n ts i t m σ logs residual σ' h
@@ -632,17 +676,16 @@ theorem closed_pool_guard_equ {E B : Effect.{0}} {n : Nat} (ts : Pool E B n) (i 
 
 section SegmentPoolLoopND
 variable {E B : Effect.{0}} [Bn -< B] {W Sg : Type}
-  (handler : (e : E.I) → StateT Sg (ctreeW W B) (E.O e))
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
 
 theorem segment_pool_nd_loop (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (σ : Sg)
     (logs : List W) (σ' : Sg)
-    (h : segment_to handler (fun _ t u => t = u) ts[i] σ logs ts[i] σ') :
+    (h : segment_to handler (fun _ t u => t ≅ u) ts[i] σ logs ts[i] σ') :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       emit_list logs (interp_schedule_nd handler (n + 1) ts none σ') := by
   obtain ⟨residual, hseg, htail⟩ := h
-  refine sbisim_trans (segment_interp_nd handler (fun _ t u => t ~ u) (fun _ _ _ h => h) n ts i
-    σ logs residual σ' (ThreadSegment_mono handler _ _ (fun _ t u h => equ_sbisim t u h) _ _ _ _ _
-      hseg)) ?_
+  refine sbisim_trans (segment_interp_nd handler _ (fun _ _ _ h => CTree.equ_sbisim h) n ts i
+    σ logs residual σ' hseg) ?_
   exact emit_list_sbisim _
     (interp_schedule_nd_guard_equ handler _ _ _ _ _ (closed_pool_guard_equ ts i residual htail))
 
@@ -650,35 +693,31 @@ end SegmentPoolLoopND
 
 section SegmentPoolLoopPolicy
 variable {E : Effect.{0}} {W Sg : Type} (sch : Scheduler)
-  (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+  (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
 
 theorem segment_pool_fair_loop (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (st : sch.sched_state) (σ : Sg) (logs : List W) (σ' : Sg)
-    (h : segment_to handler (fun _ t u => t = u) ts[i] σ logs ts[i] σ') :
+    (h : segment_to handler (fun _ t u => t ≅ u) ts[i] σ logs ts[i] σ') :
     interp_schedule_fair sch handler (n + 1) ts (some i) st σ ~
       emit_list (logs.map .inl) (interp_schedule_fair sch handler (n + 1) ts none st σ') := by
   obtain ⟨residual, hseg, htail⟩ := h
   refine sbisim_trans (segment_interp_fair sch handler _
-    (fun _ t u (h : t = u) => h ▸ sbisim_refl _) n ts i st σ logs residual σ' hseg) ?_
+    (fun _ _ _ h => CTree.equ_sbisim (translate_equ relabel_log h)) n ts i st σ logs residual σ' hseg) ?_
   exact emit_list_sbisim _ (interp_schedule_fair_guard_equ sch handler _ _ _ _ _ _
     (closed_pool_guard_equ ts i residual htail))
 
 end SegmentPoolLoopPolicy
 
 section SegmentPoolLoopRR
-variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW W Bn) (E.O e))
+variable {E : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W Bn) (E.O e))
 
 theorem segment_pool_rr_loop (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (m : Nat)
     (σ : Sg) (logs : List W) (σ' : Sg)
-    (h : segment_to handler (fun _ t u => t = u) ts[i] σ logs ts[i] σ') :
+    (h : segment_to handler (fun _ t u => t ≅ u) ts[i] σ logs ts[i] σ') :
     interp_schedule_rr handler (n + 1) ts (some i) m σ ~
       emit_list (logs.map .inl) (interp_schedule_rr handler (n + 1) ts none m σ') :=
   segment_pool_fair_loop rr_scheduler handler n ts i m σ logs σ' h
 
 end SegmentPoolLoopRR
-
--- Not ported: `unfold_spinS` (already `CTree.unfold_spinS`); `step_equ_node` (`congrArg`);
--- Ltac `vis_mismatch`/`head_absurd` (inlined as `simp [vis_eq_vis_iff']`); the section-local
--- `Abbreviation`s `Rexact`/`Rsb` (written inline as `fun _ t u => t = u` / `t ~ u`).
 
 end Tisl.Yield

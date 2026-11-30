@@ -24,6 +24,8 @@ namespace Tisl.CSL
 open CTree Coinduction Notation Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
 open ITree (Effect)
 
+universe v
+
 /-! ## Frame relations -/
 
 /-- Admit all state events except deterministic absolute-heap allocation. -/
@@ -43,7 +45,7 @@ def frame_rel (fr : ManagedHeap) (s s' : SSig) : Prop :=
   frame_inv fr s ∧ s'.2 = s.2 ∧ csl_memory s' ≈ csl_memory s ⊎ fr
 
 /-- Frame-related results carry equal values and frame-related states. -/
-def frameRV {X : Type} (fr : ManagedHeap) : X × SSig → X × SSig → Prop :=
+def frameRV {X : Type v} (fr : ManagedHeap) : X × SSig → X × SSig → Prop :=
   fun r r' => r'.1 = r.1 ∧ frame_rel fr r.2 r'.2
 
 /-- Observation transport adds the passive frame only to heap snapshots. -/
@@ -68,8 +70,7 @@ theorem frameER_heap {A : Type} (fr : ManagedHeap) (s s' : SSig) (h : frame_rel 
 theorem frameER_right_unique {A : Type} (fr : ManagedHeap) :
     event_right_unique (frameER (A := A) fr) := by
   intro e e1 e2 h1 h2
-  cases e <;> cases e1 <;> cases e2 <;> simp only [frameER] at h1 h2 <;>
-    first | exact h1.elim | exact h2.elim | skip
+  cases e <;> cases e1 <;> cases e2 <;> simp only [frameER] at h1 h2
   · exact congrArg CSLObs.heap
       (managed_heap_ext _ _ (peq_trans _ _ _ h1.2.2 (peq_sym _ _ h2.2.2)))
   · exact congrArg CSLObs.ctx (h1.symm.trans h2)
@@ -86,8 +87,7 @@ def policyER {W : Type} (ER : event_rel (writerE W)) : event_rel (writerE (W ⊕
 theorem policyER_right_unique {W : Type} (ER : event_rel (writerE W)) :
     event_right_unique ER → event_right_unique (policyER ER) := by
   intro HU e e1 e2 h1 h2
-  cases e <;> cases e1 <;> cases e2 <;> simp only [policyER] at h1 h2 <;>
-    first | exact h1.elim | exact h2.elim | skip
+  cases e <;> cases e1 <;> cases e2 <;> simp only [policyER] at h1 h2
   · exact congrArg Sum.inl (HU _ _ _ h1 h2)
   · exact congrArg Sum.inr (h1.symm.trans h2)
 
@@ -113,7 +113,7 @@ theorem frameERW_right_unique {A : Type} (fr : ManagedHeap) :
   policyER_right_unique _ (frameER_right_unique fr)
 
 /-- Framing determines a unique target result, including both heap functions. -/
-theorem frameRV_right_unique {X : Type} (fr : ManagedHeap) (r r1 r2 : X × SSig) :
+theorem frameRV_right_unique {X : Type v} (fr : ManagedHeap) (r r1 r2 : X × SSig) :
     frameRV fr r r1 → frameRV fr r r2 → r1 = r2 := by
   obtain ⟨x1, m1, aux1⟩ := r1
   obtain ⟨x2, m2, aux2⟩ := r2
@@ -122,14 +122,15 @@ theorem frameRV_right_unique {X : Type} (fr : ManagedHeap) (r r1 r2 : X × SSig)
   rfl
 
 /-- Frame both the returned state/value and the preceding observation. -/
-def frame_post {A X : Type} (fr : ManagedHeap) (P : X × SSig → World (writerE (CSLObs A)) → Prop) :
-    X × SSig → World (writerE (CSLObs A)) → Prop :=
+def frame_post {A : Type} {X : Type v} (fr : ManagedHeap)
+    (P : X × SSig → World.{0,v} (writerE (CSLObs A)) → Prop) :
+    X × SSig → World.{0,v} (writerE (CSLObs A)) → Prop :=
   fun x' w' => ∃ x w, frameRV fr x x' ∧ simW (frameER fr) (frameRV (X := X) fr) w w' ∧ P x w
 
 /-- Logged runners retain transport of the preceding world, including picks. -/
-def frame_postW {A X : Type} (fr : ManagedHeap)
-    (P : X × SSig → World (writerE (CSLObs A ⊕ Nat)) → Prop) :
-    X × SSig → World (writerE (CSLObs A ⊕ Nat)) → Prop :=
+def frame_postW {A : Type} {X : Type v} (fr : ManagedHeap)
+    (P : X × SSig → World.{0,v} (writerE (CSLObs A ⊕ Nat)) → Prop) :
+    X × SSig → World.{0,v} (writerE (CSLObs A ⊕ Nat)) → Prop :=
   fun x' w' => ∃ x w, frameRV fr x x' ∧ simW (frameERW fr) (frameRV (X := X) fr) w w' ∧ P x w
 
 /-- A disjoint well-formed source is related to its explicitly framed state. -/
@@ -138,14 +139,20 @@ theorem frame_rel_state (fr : ManagedHeap) (s : SSig) (h : frame_inv fr s) :
   ⟨h, rfl, peq_refl _⟩
 
 /-- State interpretation preserves finite guarded-step prefixes. -/
-theorem guards_to_step_interp_state {E F B : Effect.{u}} {X S : Type u}
-    (h : (e : E.I) → StateT S (CTree F B) (E.O e)) (t : CTree E B X) (s : S)
-    (ht : guards_to_step t) : guards_to_step (interp_state h t s) := by
+theorem guards_to_step_interpStateWith {E F B : Effect.{u}} {X : Type (max u v)} {S : Type u}
+    {A : E.I → Type (max u v)} (h : (e : E.I) → S → CTree.{u,v} F B (A e))
+    (dec : ∀ e, A e → E.O e × S) (t : CTree.{u,v} E B X) (s : S) (ht : guards_to_step t) :
+    guards_to_step (interpStateWith h dec t s) := by
   induction ht with
   | step t u H =>
-    exact .step _ (.guard (interp_state h u s)) (by rw [unfold_interp_state, H, unfold_step])
+    exact .step _ _ (by rw [observe_interpStateWith, H])
   | guard t u H _ ih =>
-    exact .guard _ (interp_state h u s) (by rw [unfold_interp_state, H, unfold_guard]) ih
+    exact .guard _ _ (by rw [observe_interpStateWith, H]) ih
+
+theorem guards_to_step_interp_state {E F B : Effect.{u}} {X S : Type u}
+    (h : (e : E.I) → StateT S (CTree.{u,0} F B) (E.O e)) (t : CTree.{u,0} E B X) (s : S)
+    (ht : guards_to_step t) : guards_to_step (interp_state h t s) :=
+  guards_to_step_interpStateWith h (fun _ => id) t s ht
 
 /-- Reading an owned cell agrees in frame-related states. -/
 theorem frame_rel_read (fr : ManagedHeap) (s s' : SSig) (a v : Nat) (H : frame_rel fr s s')
@@ -175,17 +182,32 @@ A response is stuck, a related return, or related observations followed by relat
 Mutation snapshots change when a frame is added; contexts, indexed emissions and scheduling picks
 retain their payload. -/
 
-inductive frame_resp {Wo Y : Type} (ER : event_rel (writerE Wo)) (fr : ManagedHeap) :
-    ctreeW Wo Bn (Y × SSig) → ctreeW Wo Bn (Y × SSig) → Prop
-  | stuck (t t' : ctreeW Wo Bn (Y × SSig)) : t = .stuck → frame_resp ER fr t t'
-  | ret (t t' : ctreeW Wo Bn (Y × SSig)) (s : SSig) (x : Y) (s' : SSig) : frame_rel fr s s' →
-      t = pure (x, s) → t' = pure (x, s') → frame_resp ER fr t t'
-  | log (t t' : ctreeW Wo Bn (Y × SSig)) (o o' : Wo) (s : SSig) (x : Y) (s' : SSig) : ER o o' →
-      frame_rel fr s s' → t = .vis (E := writerE Wo) o (fun _ => pure (x, s)) →
-      t' = .vis (E := writerE Wo) o' (fun _ => pure (x, s')) → frame_resp ER fr t t'
+inductive frame_respWith {Wo Y : Type} {A : Type v} (pack : Y × SSig → A)
+    (ER : event_rel (writerE Wo)) (fr : ManagedHeap) :
+    ctreeW.{0,v} Wo Bn A → ctreeW.{0,v} Wo Bn A → Prop
+  | stuck (t t' : ctreeW Wo Bn A) : t = .stuck → frame_respWith pack ER fr t t'
+  | ret (t t' : ctreeW Wo Bn A) (s : SSig) (x : Y) (s' : SSig) : frame_rel fr s s' →
+      t = pure (pack (x, s)) → t' = pure (pack (x, s')) → frame_respWith pack ER fr t t'
+  | log (t t' : ctreeW Wo Bn A) (o o' : Wo) (s : SSig) (x : Y) (s' : SSig) : ER o o' →
+      frame_rel fr s s' → t = .vis (E := writerE Wo) o (fun _ => pure (pack (x, s))) →
+      t' = .vis (E := writerE Wo) o' (fun _ => pure (pack (x, s'))) → frame_respWith pack ER fr t t'
+
+abbrev frame_resp {Wo Y : Type} (ER : event_rel (writerE Wo)) (fr : ManagedHeap) :
+    ctreeW.{0,0} Wo Bn (Y × SSig) → ctreeW.{0,0} Wo Bn (Y × SSig) → Prop :=
+  frame_respWith id ER fr
+
+private theorem frame_resp_lift {W Y : Type} {ER : event_rel (writerE W)} {fr : ManagedHeap}
+    {t t' : ctreeW.{0,0} W Bn (Y × SSig)} (H : frame_resp ER fr t t') :
+    frame_respWith ULift.up.{v} ER fr (CTree.lift t) (CTree.lift t') := by
+  cases H with
+  | stuck E => exact .stuck _ _ (by rw [E]; rfl)
+  | ret s x s' HR E E' =>
+    exact .ret _ _ s x s' HR (by rw [E]; rfl) (by rw [E']; rfl)
+  | log o o' s x s' HE HR E E' =>
+    exact .log _ _ o o' s x s' HE HR (by rw [E]; rfl) (by rw [E']; rfl)
 
 def FrameHandler {Es : Effect.{0}} {Wo : Type}
-    (h : (e : Es.I) → StateT SSig (ctreeW Wo Bn) (Es.O e)) (okE : Es.I → Prop)
+    (h : (e : Es.I) → StateT SSig (ctreeW.{0,0} Wo Bn) (Es.O e)) (okE : Es.I → Prop)
     (ER : ManagedHeap → event_rel (writerE Wo)) : Prop :=
   ∀ fr (e : Es.I) s s', okE e → frame_rel fr s s' → frame_resp (ER fr) fr (h e s) (h e s')
 
@@ -198,8 +220,7 @@ theorem frame_resp_translate {W Y : Type} (ER : event_rel (writerE W)) (fr : Man
   | ret s x s' HR E E' =>
     exact .ret _ _ s x s' HR (by rw [E, translate_ret]) (by rw [E', translate_ret])
   | log o o' s x s' HE HR E E' =>
-    exact .log _ _ (.inl o) (.inl o') s x s' HE HR (by rw [E, translate_vis]; simp [relabel_log])
-      (by rw [E', translate_vis]; simp [relabel_log])
+    exact .log _ _ (.inl o) (.inl o') s x s' HE HR (by rw [E]; rfl) (by rw [E']; rfl)
 
 /-- A policy adds only equal scheduling observations and preserves state. -/
 theorem policy_handler_frame {E : Effect.{0}} {W : Type}
@@ -210,75 +231,94 @@ theorem policy_handler_frame {E : Effect.{0}} {W : Type}
   · exact frame_resp_translate _ fr _ _ (HH fr e s s' Hok HR)
   · exact .log _ _ (.inr i) (.inr i) s ⟨⟩ s' rfl HR rfl rfl
 
-section FrameCore
-variable {Es : Effect.{0}} {Wo : Type} (h : (e : Es.I) → StateT SSig (ctreeW Wo Bn) (Es.O e))
-  (okE : Es.I → Prop) (ER : ManagedHeap → event_rel (writerE Wo)) (HH : FrameHandler h okE ER)
+section FrameKernel
+variable {Es : Effect.{0}} {Wo : Type} {A : Es.I → Type v}
+  (h : (e : Es.I) → SSig → ctreeW.{0,v} Wo Bn (A e))
+  (dec : ∀ e, A e → Es.O e × SSig) (okE : Es.I → Prop)
 
 /-- Structural invariant: both trees interpret the same source under frame-related states. -/
-def frame_tree {X : Type} (fr : ManagedHeap) (t t' : ctreeW Wo Bn (X × SSig)) : Prop :=
-  ∃ (u : CTree Es Bn X) (s s' : SSig), Framable okE u ∧ frame_rel fr s s' ∧
-    t = interp_state h u s ∧ t' = interp_state h u s'
+def frame_tree {X : Type v} (fr : ManagedHeap) (t t' : ctreeW.{0,v} Wo Bn (X × SSig)) : Prop :=
+  ∃ (u : CTree.{0,v} Es Bn X) (s s' : SSig), Framable okE u ∧ frame_rel fr s s' ∧
+    t = interpStateWith h dec u s ∧ t' = interpStateWith h dec u s'
 
 /-- The same framable source in related states establishes the invariant. -/
-theorem frame_tree_intro {X : Type} (fr : ManagedHeap) (u : CTree Es Bn X) (s s' : SSig)
+theorem frame_tree_intro {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s s' : SSig)
     (HF : Framable okE u) (HR : frame_rel fr s s') :
-    frame_tree h okE fr (interp_state h u s) (interp_state h u s') :=
+    frame_tree h dec okE fr (interpStateWith h dec u s) (interpStateWith h dec u s') :=
   ⟨u, s, s', HF, HR, rfl, rfl⟩
 
 /-- Leading guards preserve the interpreter invariant. -/
-theorem frame_tree_guard {X : Type} (fr : ManagedHeap) (u : CTree Es Bn X) (s s' : SSig)
+theorem frame_tree_guard {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s s' : SSig)
     (HF : Framable okE u) (HR : frame_rel fr s s') :
-    frame_tree h okE fr (.guard (interp_state h u s)) (.guard (interp_state h u s')) := by
-  rw [← interp_state_guard, ← interp_state_guard]
-  exact frame_tree_intro h okE fr _ s s' (fr_guard okE u HF) HR
+    frame_tree h dec okE fr (.guard (interpStateWith h dec u s))
+      (.guard (interpStateWith h dec u s')) :=
+  frame_tree_intro h dec okE fr (.guard u) s s' (fr_guard okE u HF) HR
 
-include HH in
+variable (ER : ManagedHeap → event_rel (writerE Wo)) (pack : ∀ e, Es.O e × SSig → A e)
+  (split : ∀ e p, dec e (pack e p) = p)
+  (HH : ∀ fr e s s', okE e → frame_rel fr s s' →
+    frame_respWith (pack e) (ER fr) fr (h e s) (h e s'))
+include split HH
+
 /-- One interpreter step preserves `frame_tree`, by cases on the framable source node. -/
-theorem frame_shape {X : Type} (fr : ManagedHeap) (u : CTree Es Bn X) (s s' : SSig)
+theorem frame_shape {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s s' : SSig)
     (HF : Framable okE u) (HR : frame_rel fr s s') :
-    csim_shape (ER fr) (frameRV fr) (frame_tree h okE fr)
-      (interp_state h u s).unfold (interp_state h u s').unfold := by
+    csim_shape (ER fr) (frameRV fr) (frame_tree h dec okE fr)
+      (interpStateWith h dec u s).observe (interpStateWith h dec u s').observe := by
   have HF := (framable_unfold okE u).1 HF
-  rw [unfold_interp_state, unfold_interp_state]
-  generalize u.unfold = ou at HF ⊢
+  rw [observe_interpStateWith, observe_interpStateWith]
+  generalize u.observe = ou at HF ⊢
   cases HF with
-  | ret x => rw [unfold_pure, unfold_pure]; exact .ret _ _ ⟨rfl, HR⟩
-  | stuck => rw [unfold_stuck]; exact .stuck _
-  | step t ht =>
-    rw [unfold_step, unfold_step]; exact .step _ _ (frame_tree_guard h okE fr t s s' ht HR)
-  | guard t ht =>
-    rw [unfold_guard, unfold_guard]; exact .guard _ _ (frame_tree_intro h okE fr t s s' ht HR)
+  | ret x => exact .ret _ _ ⟨rfl, HR⟩
+  | stuck => exact .stuck _
+  | step t ht => exact .step _ _ (frame_tree_guard h dec okE fr t s s' ht HR)
+  | guard t ht => exact .guard _ _ (frame_tree_intro h dec okE fr t s s' ht HR)
   | vis e k he hk =>
     dsimp only
     cases HH fr e s s' he HR with
-    | stuck Er => rw [Er, stuck_bind, unfold_stuck]; exact .stuck _
-    | ret s0 x s0' HR0 Er Er' =>
-      rw [Er, Er', pure_bind', pure_bind', unfold_guard, unfold_guard]
-      exact .guard _ _ (frame_tree_intro h okE fr _ s0 s0' (hk x) HR0)
-    | log o o' s0 x s0' HE HR0 Er Er' =>
-      rw [Er, Er', vis_bind, vis_bind, unfold_vis, unfold_vis]
-      refine .vis _ _ _ _ HE rfl fun _ _ _ => ?_
-      simp only [pure_bind']
-      exact frame_tree_guard h okE fr _ s0 s0' (hk x) HR0
+    | stuck Er => rw [Er, stuck_bind, observe_stuck]; exact .stuck _
+    | ret s₀ x s₁ HR₀ Er Er' =>
+      simp only [Er, Er', pure_bind', split, observe_guard]
+      exact .guard _ _ (frame_tree_intro h dec okE fr _ s₀ s₁ (hk x) HR₀)
+    | log o o' s₀ x s₁ HE HR₀ Er Er' =>
+      simp only [Er, Er', vis_bind, pure_bind', split, observe_vis]
+      exact .vis _ _ _ _ HE rfl fun _ _ _ => frame_tree_guard h dec okE fr _ s₀ s₁ (hk x) HR₀
   | br c k hg hk =>
-    dsimp only
-    simp only [mbr, CTree.branch', CTree.br', br_bind, pure_bind', unfold_br]
     exact .br _ _ _ (fun y => guards_to_step_can_trans _ (guards_to_step_guard _
-      (guards_to_step_interp_state h _ s (hg y))))
-      fun y => frame_tree_guard h okE fr _ s s' (hk y) HR
+      (guards_to_step_interpStateWith h dec _ s (hg y))))
+      fun y => frame_tree_guard h dec okE fr _ s s' (hk y) HR
+
+private theorem csim_interp_frameWith {X : Type v} (fr : ManagedHeap)
+    (u : CTree.{0,v} Es Bn X) (s s' : SSig) (HF : Framable okE u) (HR : frame_rel fr s s') :
+    csim (ER fr) (frameRV fr) (interpStateWith h dec u s) (interpStateWith h dec u s') :=
+  csim_structural (ER fr) (frameRV fr) (frame_tree h dec okE fr)
+    (fun _ _ ⟨v, σ, σ', HV, Hσ, HE, HE'⟩ => by
+      subst HE HE'; exact frame_shape h dec okE ER pack split HH fr v σ σ' HV Hσ)
+    _ _ (frame_tree_intro h dec okE fr u s s' HF HR)
+
+end FrameKernel
+
+section FrameCore
+variable {Es : Effect.{0}} {Wo : Type} (h : (e : Es.I) → StateT SSig (ctreeW.{0,0} Wo Bn) (Es.O e))
+  (okE : Es.I → Prop) (ER : ManagedHeap → event_rel (writerE Wo)) (HH : FrameHandler h okE ER)
 
 include HH in
 /-- Interpreting a framable source in related states gives a conditional simulation. -/
 theorem csim_interp_frame {X : Type} (fr : ManagedHeap) (u : CTree Es Bn X) (s s' : SSig)
     (HF : Framable okE u) (HR : frame_rel fr s s') :
     csim (ER fr) (frameRV fr) (interp_state h u s) (interp_state h u s') :=
-  csim_structural (ER fr) (frameRV fr) (frame_tree h okE fr)
-    (fun _ _ ⟨v, σ, σ', HV, Hσ, HE, HE'⟩ => by
-      subst HE HE'; exact frame_shape h okE ER HH fr v σ σ' HV Hσ)
-    _ _ (frame_tree_intro h okE fr u s s' HF HR)
+  csim_interp_frameWith h (fun _ => id) okE ER (fun _ => id) (fun _ _ => rfl) HH fr u s s' HF HR
+
+include HH in
+theorem csim_interp_frameL {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s s' : SSig)
+    (HF : Framable okE u) (HR : frame_rel fr s s') :
+    csim (ER fr) (frameRV fr) (interp_stateL h u s) (interp_stateL h u s') :=
+  csim_interp_frameWith (fun e s => CTree.lift (h e s)) (fun _ => ULift.down) okE ER
+    (fun _ => ULift.up) (fun _ _ => rfl) (fun fr e s s' he hr => frame_resp_lift (HH fr e s s' he hr))
+    fr u s s' HF HR
 
 /-- Uniqueness side condition of `ticl_csim` for the frame relations. -/
-private theorem frame_sim_unique {X : Type} (b : Bool) (fr : ManagedHeap)
+private theorem frame_sim_unique {X : Type v} (b : Bool) (fr : ManagedHeap)
     (HU : event_right_unique (ER fr)) : sim_unique b (ER fr) (frameRV (X := X) fr) := by
   cases b
   · trivial
@@ -294,6 +334,28 @@ theorem ticl_interp_frame {X : Type} {b : Bool} (fr : ManagedHeap) (u : CTree Es
     (csim_interp_frame h okE ER HH fr u s s' HF HR) HW HP
 
 include HH in
+theorem ticl_interp_frameL {X : Type v} {b : Bool} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X)
+    (s s' : SSig) (p : TiclAt (writerE Wo) (X × SSig) b) (w w' : World.{0,v} (writerE Wo))
+    (HU : event_right_unique (ER fr)) (HF : Framable okE u) (HR : frame_rel fr s s')
+    (HW : simW (ER fr) (frameRV (X := X) fr) w w') (HP : entails p (interp_stateL h u s) w) :
+    entails (framer (X × SSig) b (ER fr) (frameRV fr) p) (interp_stateL h u s') w' :=
+  ticl_csim b (ER fr) (frameRV fr) p (frame_sim_unique ER b fr HU) _ _ w w'
+    (csim_interp_frameL h okE ER HH fr u s s' HF HR) HW HP
+
+private theorem csim_frame_log {X : Type v} (fr : ManagedHeap) (o o' : Wo)
+    {t t' : ctreeW.{0,v} Wo Bn (X × SSig)} (HE : ER fr o o') (HC : csim (ER fr) (frameRV fr) t t') :
+    csim (ER fr) (frameRV fr) (log o >>= fun _ => t) (log o' >>= fun _ => t') := by
+  rw [log_vis, log_vis]
+  apply b_chain (gfp_chain (csimF (ER fr) (frameRV fr)))
+  refine ⟨fun l t1 ht => ?_, fun _ l' t1' ht' => ?_⟩
+  · obtain ⟨x, rfl, rfl⟩ := trans_vis_inv ht
+    exact ⟨_, _, trans_vis (E := writerE Wo) (e := o') x (fun _ => t'),
+      .obs _ _ _ _ HE HEq.rfl, HC⟩
+  · obtain ⟨x, rfl, rfl⟩ := trans_vis_inv ht'
+    exact ⟨_, _, trans_vis (E := writerE Wo) (e := o) x (fun _ => t),
+      .obs _ _ _ _ HE HEq.rfl, HC⟩
+
+include HH in
 /-- Related leading logs retain every atom, including nested formulas. -/
 theorem ticl_interp_frame_log {X : Type} {b : Bool} (fr : ManagedHeap) (u : CTree Es Bn X)
     (s s' : SSig) (o o' : Wo) (p : TiclAt (writerE Wo) (X × SSig) b) (w w' : World (writerE Wo))
@@ -301,16 +363,20 @@ theorem ticl_interp_frame_log {X : Type} {b : Bool} (fr : ManagedHeap) (u : CTre
     (HE : ER fr o o') (HW : simW (ER fr) (frameRV (X := X) fr) w w')
     (HP : entails p (log o >>= fun _ => interp_state h u s) w) :
     entails (framer (X × SSig) b (ER fr) (frameRV fr) p)
-      (log o' >>= fun _ => interp_state h u s') w' := by
-  have HC := csim_interp_frame h okE ER HH fr u s s' HF HR
-  refine ticl_csim b (ER fr) (frameRV fr) p (frame_sim_unique ER b fr HU) _ _ w w' ?_ HW HP
-  simp only [log, vis_bind, pure_bind']
-  step
-  refine ⟨fun l t1 ht => ?_, fun _ l' t1' ht' => ?_⟩
-  · obtain ⟨x, rfl, rfl⟩ := trans_vis_inv ht
-    exact ⟨_, _, trans_vis PUnit.unit _, .obs _ _ _ _ HE HEq.rfl, HC⟩
-  · obtain ⟨x, rfl, rfl⟩ := trans_vis_inv ht'
-    exact ⟨_, _, trans_vis PUnit.unit _, .obs _ _ _ _ HE HEq.rfl, HC⟩
+      (log o' >>= fun _ => interp_state h u s') w' :=
+  ticl_csim b (ER fr) (frameRV fr) p (frame_sim_unique ER b fr HU) _ _ w w'
+    (csim_frame_log ER fr o o' HE (csim_interp_frame h okE ER HH fr u s s' HF HR)) HW HP
+
+include HH in
+theorem ticl_interp_frame_logL {X : Type v} {b : Bool} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X)
+    (s s' : SSig) (o o' : Wo) (p : TiclAt (writerE Wo) (X × SSig) b) (w w' : World.{0,v} (writerE Wo))
+    (HU : event_right_unique (ER fr)) (HF : Framable okE u) (HR : frame_rel fr s s')
+    (HE : ER fr o o') (HW : simW (ER fr) (frameRV (X := X) fr) w w')
+    (HP : entails p (log o >>= fun _ => interp_stateL h u s) w) :
+    entails (framer (X × SSig) b (ER fr) (frameRV fr) p)
+      (log o' >>= fun _ => interp_stateL h u s') w' :=
+  ticl_csim b (ER fr) (frameRV fr) p (frame_sim_unique ER b fr HU) _ _ w w'
+    (csim_frame_log ER fr o o' HE (csim_interp_frameL h okE ER HH fr u s s' HF HR)) HW HP
 
 end FrameCore
 
@@ -408,37 +474,37 @@ theorem ticl_csl_frame_log {X : Type} {b : Bool} (fr : ManagedHeap) (u : CTree s
     (frameER_right_unique fr) HF HR HE HW HP
 
 /-- Any instrumented policy, including ordinary RR, shares this handler. -/
-theorem ticl_csl_frameW {X : Type} {b : Bool} (fr : ManagedHeap) (u : CTree (sE ⊕ₑ schedE) Bn X)
+theorem ticl_csl_frameW {X : Type v} {b : Bool} (fr : ManagedHeap) (u : CTree.{0,v} (sE ⊕ₑ schedE) Bn X)
     (s s' : SSig) (HF : Framable (okE_policy no_alloc_sE) u) (HR : frame_rel fr s s')
     (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (X × SSig) b) (w w' : World _)
     (HW : simW (frameERW fr) (frameRV (X := X) fr) w w')
-    (HP : entails p (interp_state (policy_handler sh) u s) w) :
+    (HP : entails p (interp_stateL (policy_handler sh) u s) w) :
     entails (framer (X × SSig) b (frameERW fr) (frameRV fr) p)
-      (interp_state (policy_handler sh) u s') w' :=
-  ticl_interp_frame (policy_handler sh) (okE_policy no_alloc_sE) frameERW
+      (interp_stateL (policy_handler sh) u s') w' :=
+  ticl_interp_frameL (policy_handler sh) (okE_policy no_alloc_sE) frameERW
     (policy_handler_frame sh no_alloc_sE frameER sh_frame_handler)
     fr u s s' p w w' (frameERW_right_unique fr) HF HR HW HP
 
-theorem ticl_csl_frameW_log {X : Type} {b : Bool} (fr : ManagedHeap)
-    (u : CTree (sE ⊕ₑ schedE) Bn X) (s s' : SSig) (o o' : CSLObs (Nat × Nat) ⊕ Nat)
+theorem ticl_csl_frameW_log {X : Type v} {b : Bool} (fr : ManagedHeap)
+    (u : CTree.{0,v} (sE ⊕ₑ schedE) Bn X) (s s' : SSig) (o o' : CSLObs (Nat × Nat) ⊕ Nat)
     (p : TiclAt (writerE (CSLObs (Nat × Nat) ⊕ Nat)) (X × SSig) b) (w w' : World _)
     (HF : Framable (okE_policy no_alloc_sE) u) (HR : frame_rel fr s s') (HE : frameERW fr o o')
     (HW : simW (frameERW fr) (frameRV (X := X) fr) w w')
-    (HP : entails p (log o >>= fun _ => interp_state (policy_handler sh) u s) w) :
+    (HP : entails p (log o >>= fun _ => interp_stateL (policy_handler sh) u s) w) :
     entails (framer (X × SSig) b (frameERW fr) (frameRV fr) p)
-      (log o' >>= fun _ => interp_state (policy_handler sh) u s') w' :=
-  ticl_interp_frame_log (policy_handler sh) (okE_policy no_alloc_sE) frameERW
+      (log o' >>= fun _ => interp_stateL (policy_handler sh) u s') w' :=
+  ticl_interp_frame_logL (policy_handler sh) (okE_policy no_alloc_sE) frameERW
     (policy_handler_frame sh no_alloc_sE frameER sh_frame_handler)
     fr u s s' o o' p w w' (frameERW_right_unique fr) HF HR HE HW HP
 
-theorem ticl_csl_frameW_stable {X : Type} (fr : ManagedHeap) (u : CTree (sE ⊕ₑ schedE) Bn X)
+theorem ticl_csl_frameW_stable {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} (sE ⊕ₑ schedE) Bn X)
     (s s' : SSig) (HF : Framable (okE_policy no_alloc_sE) u) (HR : frame_rel fr s s')
     (p : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat))) (w w' : World _)
     (HS : prefix_stable (frameERW fr) (frameRV (X := X) fr) p)
     (HW : simW (frameERW fr) (frameRV (X := X) fr) w w')
-    (H : entails p (interp_state (policy_handler sh) u s) w) :
-    entails p (interp_state (policy_handler sh) u s') w' :=
-  prefix_stable_framer (M := CTree) (B := Bn) _ _ _ p HS _ _
+    (H : entails p (interp_stateL (policy_handler sh) u s) w) :
+    entails p (interp_stateL (policy_handler sh) u s') w' :=
+  prefix_stable_framer (M := CTree.{0,v}) (B := Bn) _ _ _ p HS _ _
     (ticl_csl_frameW (b := false) fr u s s' HF HR p w w' HW H)
 
 /-! ## Formula and postcondition framing
@@ -649,8 +715,5 @@ theorem ticl_csl_alloc_frame_at {X : Type} {b : Bool} (fr : ManagedHeap) (size b
   have H := (proper_entails_meq p Ealloc).1 H
   refine (proper_entails_meq _ Ealloc').2 ?_
   exact ticl_csl_frame_log fr (K base) _ _ _ _ p w w' HF HRpost (frameER_heap fr _ _ HRpost) HW H
-
--- Not ported: `frame_resp_equ`, `frame_tree_equ` (`Proper` instances for `equ`, which is `=`);
--- the `response_log` Ltac (replaced by the equation `Tisl.log_vis`).
 
 end Tisl.CSL

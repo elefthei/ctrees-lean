@@ -18,15 +18,17 @@ namespace Tisl
 open CTree Coinduction Notation
 open ITree (Effect)
 
-variable {E B : Effect.{u}} {W I X : Type u}
+universe u v w
+
+variable {E B : Effect.{u}} {W I : Type u} {X : Type (max u v)}
 
 /-! ## Productive families -/
 
 /-- A family of visible steps is productive but preserves the observation world. -/
-theorem ag_step_family (family : I → CTree.{u,0} E B X) (next : I → I)
+theorem ag_step_family {I : Type w} (family : I → CTree.{u,v} E B X) (next : I → I)
     (hstep : ∀ i, family i ~ .step (family (next i))) :
-    ∀ i w, NotDone w → entails (AG (⊤ : TiclL E)) (family i) w := by
-  suffices H : ∀ j t w, t ~ family j → NotDone w → entails (AG (⊤ : TiclL E)) t w from
+    ∀ i w, NotDone w → entails (AG (⊤ : TiclL.{u,max u v} E)) (family i) w := by
+  suffices H : ∀ j t w, t ~ family j → NotDone w → entails (AG (⊤ : TiclL.{u,max u v} E)) t w from
     fun i w hw => H i _ w (sbisim_refl _) hw
   coinduction R _ cih
   intro j t w ht hw
@@ -37,7 +39,7 @@ theorem ag_step_family (family : I → CTree.{u,0} E B X) (next : I → I)
   exact cih (next j) t' w hu hw
 
 /-- A family of visible steps never reaches a matching observation from `pure`. -/
-theorem step_family_no_ef_visible (family : I → ctreeW W B X) (next : I → I)
+theorem step_family_no_ef_visible {I : Type w} (family : I → ctreeW.{u,v} W B X) (next : I → I)
     (hstep : ∀ i, family i ~ .step (family (next i))) (P : W → Prop) :
     ∀ i, ¬ entails (EF (visWₜ P)) (family i) .pure := by
   suffices h : ∀ t w, entails (EF (visWₜ P)) t w → ∀ j, t ~ family j → w = .pure → False from
@@ -52,11 +54,11 @@ theorem step_family_no_ef_visible (family : I → ctreeW W B X) (next : I → I)
     exact ih (next j) hu rfl
 
 /-- A logged family remains productive while changing the world. -/
-theorem ag_log_family (family : I → ctreeW W B X) (next : I → I) (pick : I → W)
+theorem ag_log_family {I : Type w} (family : I → ctreeW.{u,v} W B X) (next : I → I) (pick : I → W)
     (hlog : ∀ i, family i ~ .vis (E := writerE W) (pick i) fun _ => family (next i)) :
-    ∀ i w, NotDone w → entails (AG (⊤ : TiclL (writerE W))) (family i) w := by
+    ∀ i w, NotDone w → entails (AG (⊤ : TiclL.{u,max u v} (writerE W))) (family i) w := by
   suffices H : ∀ j t w, t ~ family j → NotDone w →
-      entails (AG (⊤ : TiclL (writerE W))) t w from
+      entails (AG (⊤ : TiclL.{u,max u v} (writerE W))) t w from
     fun i w hw => H i _ w (sbisim_refl _) hw
   coinduction R _ cih
   intro j t w ht hw
@@ -68,7 +70,7 @@ theorem ag_log_family (family : I → ctreeW W B X) (next : I → I) (pick : I �
   exact cih (next j) t' w' hu (hw' ▸ .obs _ _)
 
 /-- A family logging only rejected payloads never reaches a matching observation. -/
-theorem log_family_no_ef_visible (family : I → ctreeW W B X) (next : I → I) (pick : I → W)
+theorem log_family_no_ef_visible {I : Type w} (family : I → ctreeW.{u,v} W B X) (next : I → I) (pick : I → W)
     (hlog : ∀ i, family i ~ .vis (E := writerE W) (pick i) fun _ => family (next i))
     (P : W → Prop) (hreject : ∀ i, ¬ P (pick i)) :
     ∀ i, ¬ entails (EF (visWₜ P)) (family i) .pure := by
@@ -93,17 +95,17 @@ theorem log_family_no_ef_visible (family : I → ctreeW W B X) (next : I → I) 
 move, and every transition either carries a `P` label or leads to a tree that eventually does.
 Lean rejects Rocq's nested `P l ∨ …` premise, so the constructor takes the classically
 equivalent `¬ P l → …`; `eventually_label_intro` is the Rocq constructor. -/
-inductive EventuallyLabel (P : Label.{u,0} E → Prop) : CTree.{u,0} E B X → Prop
-  | intro {t : CTree.{u,0} E B X} : can_trans t →
+inductive EventuallyLabel (P : Label.{u,v} E → Prop) : CTree.{u,v} E B X → Prop
+  | intro {t : CTree.{u,v} E B X} : can_trans t →
       (∀ l u, trans l t u → ¬ P l → EventuallyLabel P u) → EventuallyLabel P t
 
 /-- The Rocq constructor `eventually_label_intro`. -/
-theorem eventually_label_intro {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} (hcan : can_trans t)
+theorem eventually_label_intro {P : Label.{u,v} E → Prop} {t : CTree.{u,v} E B X} (hcan : can_trans t)
     (hnext : ∀ l u, trans l t u → P l ∨ EventuallyLabel P u) : EventuallyLabel P t :=
   .intro hcan fun l u tr hl => (hnext l u tr).resolve_left hl
 
 /-- Rocq's induction principle retaining the nested continuation proof. -/
-theorem eventually_label_ind (P : Label.{u,0} E → Prop) (R : CTree.{u,0} E B X → Prop)
+theorem eventually_label_ind (P : Label.{u,v} E → Prop) (R : CTree.{u,v} E B X → Prop)
     (hstep : ∀ t, can_trans t →
       (∀ l u, trans l t u → P l ∨ (EventuallyLabel P u ∧ R u)) → R t) :
     ∀ t, EventuallyLabel P t → R t := by
@@ -116,29 +118,29 @@ theorem eventually_label_ind (P : Label.{u,0} E → Prop) (R : CTree.{u,0} E B X
     · exact .inr ⟨hnext l u tr hl, ih l u tr hl⟩
 
 /-- The functor of `RecurrentLabel`. -/
-def recurrentLabelF (P : Label.{u,0} E → Prop) : Pred (CTree.{u,0} E B X) →o Pred (CTree.{u,0} E B X) where
+def recurrentLabelF (P : Label.{u,v} E → Prop) : Pred (CTree.{u,v} E B X) →o Pred (CTree.{u,v} E B X) where
   toFun R t := EventuallyLabel P t ∧ ∀ l u, trans l t u → R u
   monotone' _ _ h _ H := ⟨H.1, fun l u tr => h _ (H.2 l u tr)⟩
 
 /-- Every reachable tree eventually takes a `P` label (Rocq coinductive `recurrent_label`). -/
-def RecurrentLabel (P : Label.{u,0} E → Prop) : CTree.{u,0} E B X → Prop := (recurrentLabelF P).gfp
+def RecurrentLabel (P : Label.{u,v} E → Prop) : CTree.{u,v} E B X → Prop := (recurrentLabelF P).gfp
 
-theorem recurrent_label_unfold {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} :
+theorem recurrent_label_unfold {P : Label.{u,v} E → Prop} {t : CTree.{u,v} E B X} :
     RecurrentLabel P t ↔ EventuallyLabel P t ∧ ∀ l u, trans l t u → RecurrentLabel P u :=
   ⟨fun h => gfp_pfp (b := recurrentLabelF P) t h,
    fun h => b_chain (gfp_chain (recurrentLabelF P)) t h⟩
 
 /-- The Rocq constructor `recurrent_label_intro`. -/
-theorem recurrent_label_intro {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} (he : EventuallyLabel P t)
+theorem recurrent_label_intro {P : Label.{u,v} E → Prop} {t : CTree.{u,v} E B X} (he : EventuallyLabel P t)
     (hnext : ∀ l u, trans l t u → RecurrentLabel P u) : RecurrentLabel P t :=
   recurrent_label_unfold.2 ⟨he, hnext⟩
 
 /-- Labels logging a payload that satisfies `P`. -/
-def log_label (P : W → Prop) : Label.{u,0} (writerE W) → Prop
+def log_label (P : W → Prop) : Label.{u,v} (writerE W) → Prop
   | .obs o _ => P o
   | _ => False
 
-theorem eventually_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} E B X) :
+theorem eventually_label_sbisim (P : Label.{u,v} E → Prop) (t u : CTree.{u,v} E B X) :
     t ~ u → EventuallyLabel P t → EventuallyLabel P u := by
   intro hsb h
   induction h generalizing u with
@@ -151,7 +153,7 @@ theorem eventually_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} 
     · obtain ⟨_, t', tr', hv, rfl⟩ := hb _ _ tr
       exact ih _ _ tr' hl _ hv
 
-theorem recurrent_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} E B X) :
+theorem recurrent_label_sbisim (P : Label.{u,v} E → Prop) (t u : CTree.{u,v} E B X) :
     t ~ u → RecurrentLabel P t → RecurrentLabel P u := by
   revert t u
   coinduction R _ cih
@@ -163,7 +165,7 @@ theorem recurrent_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} E
 
 /-- A false remembered target forces a future matching label. -/
 theorem af_vis_eventually_label {B : Effect.{u}} (P Q : W → Prop) (P_dec : ∀ o, Decidable (P o))
-    (Q_P : ∀ o, Q o → P o) (t : ctreeW W B X) (w : World (writerE W)) :
+    (Q_P : ∀ o, Q o → P o) (t : ctreeW.{u,v} W B X) (w : World.{u,max u v} (writerE W)) :
     ¬ entails (visWₜ Q) t w → entails (AF (visWₜ Q)) t w → EventuallyLabel (log_label P) t := by
   intro hfalse haf
   induction haf with
@@ -193,7 +195,7 @@ theorem af_vis_eventually_label {B : Effect.{u}} (P Q : W → Prop) (P_dec : ∀
 proof-private target is refreshed at every continuation, including hits. -/
 theorem agaf_family_recurrent_label {B : Effect.{u}} (P : W → Prop) (Q : Nat → W → Prop)
     (P_dec : ∀ o, Decidable (P o)) (Q_P : ∀ k o, Q k o → P o)
-    (Q_separates : ∀ o, ∃ k, ¬ Q k o) (t : ctreeW W B X) (w : World (writerE W)) :
+    (Q_separates : ∀ o, ∃ k, ¬ Q k o) (t : ctreeW.{u,v} W B X) (w : World.{u,max u v} (writerE W)) :
     (∀ k, entails (AG (AF (visWₜ (Q k)))) t w) → RecurrentLabel (log_label P) t := by
   revert t w
   coinduction R _ cih
@@ -222,8 +224,8 @@ theorem agaf_family_recurrent_label {B : Effect.{u}} (P : W → Prop) (Q : Nat �
 
 /-! ## Temporal properties of finite observation prefixes -/
 
-theorem f_emit_list {B : Effect.{u}} {i : Option (Type u)} (q : Ticlq) (xs : List W)
-    (t : ctreeW W B X) (w : World (writerE W)) (ψ : Ticl (writerE W) i) :
+theorem f_emit_list {B : Effect.{u}} {i : Option (Type (max u v))} (q : Ticlq) (xs : List W)
+    (t : ctreeW.{u,v} W B X) (w : World.{u,max u v} (writerE W)) (ψ : Ticl.{u,max u v} (writerE W) i) :
     NotDone w → entails (.cu q ⊤ ψ) t (after_logs xs w) →
       entails (.cu q ⊤ ψ) (emit_list xs t) w := by
   induction xs generalizing w with
@@ -236,12 +238,12 @@ theorem f_emit_list {B : Effect.{u}} {i : Option (Type u)} (q : Ticlq) (xs : Lis
     · exact af_log hd h'
     · exact ef_log hd h'
 
-theorem af_emit_list {B : Effect.{u}} (xs : List W) (t : ctreeW W B X) (w : World (writerE W))
+theorem af_emit_list {B : Effect.{u}} (xs : List W) (t : ctreeW.{u,v} W B X) (w : World.{u,max u v} (writerE W))
     (P : W → Prop) : NotDone w → entails (AF (visWₜ P)) t (after_logs xs w) →
       entails (AF (visWₜ P)) (emit_list xs t) w :=
   f_emit_list .A xs t w _
 
-theorem agaf_emit_list {B : Effect.{u}} (xs : List W) (t : ctreeW W B X) (w : World (writerE W))
+theorem agaf_emit_list {B : Effect.{u}} (xs : List W) (t : ctreeW.{u,v} W B X) (w : World.{u,max u v} (writerE W))
     (P : W → Prop) : NotDone w → entails (AG (AF (visWₜ P))) t (after_logs xs w) →
       entails (AG (AF (visWₜ P))) (emit_list xs t) w := by
   induction xs generalizing w with
@@ -251,8 +253,8 @@ theorem agaf_emit_list {B : Effect.{u}} (xs : List W) (t : ctreeW W B X) (w : Wo
     have htail := ih (.obs (E := writerE W) o ⟨⟩) (.obs _ _) h
     exact ag_log_iff.2 ⟨af_log hd (agc_unfold.1 htail).1, htail⟩
 
-theorem af_emit_list_member {B : Effect.{u}} (xs : List W) (t : ctreeW W B X)
-    (w : World (writerE W)) (P : W → Prop) (o : W) :
+theorem af_emit_list_member {B : Effect.{u}} (xs : List W) (t : ctreeW.{u,v} W B X)
+    (w : World.{u,max u v} (writerE W)) (P : W → Prop) (o : W) :
     NotDone w → o ∈ xs → P o → entails (AF (visWₜ P)) (emit_list xs t) w := by
   induction xs generalizing w with
   | nil => exact fun _ h => nomatch h
@@ -264,28 +266,28 @@ theorem af_emit_list_member {B : Effect.{u}} (xs : List W) (t : ctreeW W B X)
     | head => exact .matchA ⟨.obs _ _ hp, .obs _ _⟩
     | tail _ hin => exact ih _ (.obs _ _) hin hp
 
-theorem af_emit_list_ret {B : Effect.{u}} (xs : List W) (r : X) (w : World (writerE W))
-    (Q : X → World (writerE W) → Prop) :
+theorem af_emit_list_ret {B : Effect.{u}} (xs : List W) (r : X) (w : World.{u,max u v} (writerE W))
+    (Q : X → World.{u,max u v} (writerE W) → Prop) :
     NotDone w → Q r (after_logs xs w) →
-      entails (AF (.ret Q)) (emit_list (B := B) xs (pure r)) w :=
+      entails (AF (.ret Q)) (emit_list.{u,v} (B := B) xs (pure r)) w :=
   fun hd hQ => f_emit_list .A xs _ w _ hd (.matchA (ret_ret (after_logs_not_done xs hd) hQ))
 
 /-- Removing a finite log prefix retains the nested formula on the tail at the final
 observation world. -/
-theorem ag_emit_list_suffix {B : Effect.{u}} (xs : List W) (t : ctreeW W B X)
-    (w : World (writerE W)) (φ : TiclL (writerE W)) :
+theorem ag_emit_list_suffix {B : Effect.{u}} (xs : List W) (t : ctreeW.{u,v} W B X)
+    (w : World.{u,max u v} (writerE W)) (φ : TiclL.{u,max u v} (writerE W)) :
     entails (AG φ) (emit_list xs t) w → entails (AG φ) t (after_logs xs w) := by
   induction xs generalizing w with
   | nil => exact id
   | cons o rest ih => exact fun h => ih _ (ag_log_iff.1 h).2
 
-theorem ag_emit_list_stuck {B : Effect.{u}} (xs : List W) (w : World (writerE W))
-    (φ : TiclL (writerE W)) : ¬ entails (AG φ) (emit_list xs (CTree.stuck : ctreeW W B X)) w :=
+theorem ag_emit_list_stuck {B : Effect.{u}} (xs : List W) (w : World.{u,max u v} (writerE W))
+    (φ : TiclL.{u,max u v} (writerE W)) : ¬ entails (AG φ) (emit_list xs (CTree.stuck : ctreeW.{u,v} W B X)) w :=
   fun h => ag_stuck (ag_emit_list_suffix xs _ w φ h)
 
 /-- A retained observation `stamp a j` cannot satisfy a freshness predicate bounded below by
 `j + 1`: an `AF` of that formula is not discharged by the world in hand. -/
-theorem indexed_excludes_retained {A : Type u} {B : Effect.{u}} (t : ctreeW (Indexed A) B X)
+theorem indexed_excludes_retained {A : Type u} {B : Effect.{u}} (t : ctreeW.{u,v} (Indexed A) B X)
     (P : A → Prop) (a : A) (j : Nat) :
     ¬ entails (visWₜ (indexed_after P (j + 1))) t
       (.obs (E := writerE (Indexed A)) (stamp a j) ⟨⟩) := fun h => by
@@ -299,14 +301,14 @@ theorem emit_batches_af {B : Effect.{u}} (batch : I → List W) (next : I → I)
     (rank : I → Nat) (P : W → Prop) (hnext : ∀ i, Inv i → Inv (next i))
     (hprogress : ∀ i, Inv i → (∃ o, o ∈ batch i ∧ P o) ∨ rank (next i) < rank i) :
     ∀ i w, Inv i → NotDone w →
-      entails (AF (visWₜ P)) (emit_batches batch next i : ctreeW W B X) w := by
+      entails (AF (visWₜ P)) (emit_batches batch next i : ctreeW.{u,v} W B X) w := by
   intro i w hi hd
-  refine u_iter_prefix_nat (q := .A) (fun j _ => Inv j) (fun j _ => rank j) hd hi
-    fun j v hv hj => ?_
-  rcases hprogress j hj with ⟨o, hin, hp⟩ | hlt
+  refine u_iter_prefix_nat (q := .A) (fun (j : ULift.{v} I) _ => Inv j.down)
+    (fun j _ => rank j.down) hd hi fun j v hv hj => ?_
+  rcases hprogress j.down hj with ⟨o, hin, hp⟩ | hlt
   · exact .inl (af_emit_list_member _ _ v P o hv hin hp)
   · exact .inr (af_emit_list_ret _ _ v _ hv
-      ⟨next j, rfl, after_logs_not_done _ hv, hnext j hj, hlt⟩)
+      ⟨.up (next j.down), rfl, after_logs_not_done _ hv, hnext j.down hj, hlt⟩)
 
 /-- Every remaining suffix of the current batch followed by the loop satisfies `AG AF`; each
 coinductive step is guarded by a real log, from the suffix or the next nonempty batch. -/
@@ -315,14 +317,14 @@ theorem emit_batches_agaf {B : Effect.{u}} (batch : I → List W) (next : I → 
     (hnonempty : ∀ i, Inv i → batch i ≠ [])
     (hprogress : ∀ i, Inv i → (∃ o, o ∈ batch i ∧ P o) ∨ rank (next i) < rank i) :
     ∀ i w, Inv i → NotDone w →
-      entails (AG (AF (visWₜ P))) (emit_batches batch next i : ctreeW W B X) w := by
-  suffices H : ∀ j suffix (t : ctreeW W B X) v, Inv j → NotDone v →
+      entails (AG (AF (visWₜ P))) (emit_batches batch next i : ctreeW.{u,v} W B X) w := by
+  suffices H : ∀ j suffix (t : ctreeW.{u,v} W B X) v, Inv j → NotDone v →
       t ~ emit_list suffix (emit_batches batch next j) →
       entails (AG (AF (visWₜ P))) t v from
     fun i w hi hd => H i [] _ w hi hd (sbisim_refl _)
   coinduction R _ cih
   intro j suffix t v hj hv ht
-  let L (j : I) : ctreeW W B X := emit_batches batch next j
+  let L (j : I) : ctreeW.{u,v} W B X := emit_batches batch next j
   have haf : entails (AF (visWₜ P)) t v :=
     (proper_entails_meq _ ht).2 (af_emit_list _ _ v P hv
       (emit_batches_af batch next Inv rank P hnext hprogress j _ hj (after_logs_not_done _ hv)))
@@ -334,7 +336,7 @@ theorem emit_batches_agaf {B : Effect.{u}} (batch : I → List W) (next : I → 
       | nil => exact absurd hb (hnonempty j hj)
       | cons o rest =>
         refine ⟨o, rest, next j, hnext j hj, sbisim_trans ht ?_⟩
-        have := emit_batches_unfold_sbisim (B := B) (X := X) batch next j
+        have := emit_batches_unfold_sbisim.{u,v} (B := B) (X := X) batch next j
         rwa [hb] at this
   refine ⟨haf, (proper_can_step ht').2 (can_step_log_bind o hv), fun t' w' tr => ?_⟩
   obtain ⟨u, tr, hu⟩ := ktrans_semiproper ht' tr

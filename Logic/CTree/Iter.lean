@@ -19,13 +19,13 @@ open CTree Coinduction Notation
 open ITree (Effect)
 
 section IterLemmas
-variable {E B : Effect.{u}} {X I : Type u} {o : Option (Type u)}
+variable {E B : Effect.{u}} {X I : Type (max u v)} {o : Option (Type (max u v))}
 
 /-! ## Cutpoint families -/
 
 /-- Actual-run cutpoints for `AU`: finite body segments either establish the target or reach a
 bisimilar family member at a strictly smaller configuration. -/
-theorem au_family_wf (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Prop)
+theorem au_family_wf (T Body : I → CTree.{u,v} E B X) (Inv : I → World E → Prop)
     (Rv : I × World E → I × World E → Prop) {φ : TiclL E} {ψ : Ticl E o}
     (hshape : ∀ i, T i ~ Body i) (hwf : WellFounded Rv)
     (hbody : ∀ i w, Inv i w →
@@ -42,7 +42,7 @@ theorem au_family_wf (T Body : I → CTree.{u,0} E B X) (Inv : I → World E →
   · exact (proper_entails_meq (φ AU ψ) ht).2 (ih (j, z) hv hj)
 
 /-- Actual-run cutpoints for `EU`. -/
-theorem eu_family_wf (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Prop)
+theorem eu_family_wf (T Body : I → CTree.{u,v} E B X) (Inv : I → World E → Prop)
     (Rv : I × World E → I × World E → Prop) {φ : TiclL E} {ψ : Ticl E o}
     (hshape : ∀ i, T i ~ Body i) (hwf : WellFounded Rv)
     (hbody : ∀ i w, Inv i w →
@@ -60,16 +60,16 @@ theorem eu_family_wf (T Body : I → CTree.{u,0} E B X) (Inv : I → World E →
 
 /-- Finite until is closed at every stage of the final chain of `agcF P`: chain elements are
 pre-fixpoints. -/
-private theorem auc_family_chain {P : CTree.{u,0} E B X → World E → Prop}
-    {R : Rel (CTree.{u,0} E B X) (World E)} (hR : Chain (agcF P) R) :
+private theorem auc_family_chain {P : CTree.{u,v} E B X → World E → Prop}
+    {R : Rel (CTree.{u,v} E B X) (World E)} (hR : Chain (agcF P) R) :
     ∀ t w, Auc P R t w → R t w := by
   intro t w h
   induction h with
   | matchA h => exact h
   | stepA hp hs _ ih => step; exact ⟨hp, hs, ih⟩
 
-private theorem euc_family_chain {P : CTree.{u,0} E B X → World E → Prop}
-    {R : Rel (CTree.{u,0} E B X) (World E)} (hR : Chain (egcF P) R) :
+private theorem euc_family_chain {P : CTree.{u,v} E B X → World E → Prop}
+    {R : Rel (CTree.{u,v} E B X) (World E)} (hR : Chain (egcF P) R) :
     ∀ t w, Euc P R t w → R t w := by
   intro t w h
   induction h with
@@ -78,14 +78,14 @@ private theorem euc_family_chain {P : CTree.{u,0} E B X → World E → Prop}
 
 /-- `AG` cutpoint family. The leading next requires actual progress before another cutpoint; a
 silent guard-only cycle is not sufficient. -/
-theorem ag_family (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Prop) {φ : TiclL E}
+theorem ag_family (T Body : I → CTree.{u,v} E B X) (Inv : I → World E → Prop) {φ : TiclL E}
     (hshape : ∀ i, T i ~ Body i)
     (hbody : ∀ i w, Inv i w →
       anc (entails φ)
         (Auc (entails φ) (fun t z => (∃ j, Inv j z ∧ t ~ T j) ∨ agc (entails φ) t z))
         (Body i) w) :
     ∀ i w, Inv i w → entails (AG φ) (T i) w := by
-  have hP : SbProper (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
+  have hP : SbProper.{u,v} (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
   coinduction R hR CIH
   intro i w hinv
   have hRp := agc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) R hR
@@ -97,14 +97,14 @@ theorem ag_family (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Pr
   · exact gfp_le_chain hR _ _ hG
 
 /-- `EG` cutpoint family. -/
-theorem eg_family (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Prop) {φ : TiclL E}
+theorem eg_family (T Body : I → CTree.{u,v} E B X) (Inv : I → World E → Prop) {φ : TiclL E}
     (hshape : ∀ i, T i ~ Body i)
     (hbody : ∀ i w, Inv i w →
       enc (entails φ)
         (Euc (entails φ) (fun t z => (∃ j, Inv j z ∧ t ~ T j) ∨ egc (entails φ) t z))
         (Body i) w) :
     ∀ i w, Inv i w → entails (EG φ) (T i) w := by
-  have hP : SbProper (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
+  have hP : SbProper.{u,v} (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
   coinduction R hR CIH
   intro i w hinv
   have hRp := egc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) R hR
@@ -120,8 +120,8 @@ theorem eg_family (T Body : I → CTree.{u,0} E B X) (Inv : I → World E → Pr
 /-- Return-driven iteration: decreasing body leaves may converge to one native result without
 requiring one immediate return. -/
 theorem ret_iter_wf (Ri : I → World E → Prop) (Rv : I × World E → I × World E → Prop)
-    {body : I → CTree.{u,0} E B (I ⊕ X)} {P : X → World E → Prop} (hwf : WellFounded Rv)
-    (hbody : ∀ i w, Ri i w → ∀ cont : I → CTree.{u,0} E B X,
+    {body : I → CTree.{u,v} E B (I ⊕ X)} {P : X → World E → Prop} (hwf : WellFounded Rv)
+    (hbody : ∀ i w, Ri i w → ∀ cont : I → CTree.{u,v} E B X,
       (∀ j z, Ri j z → Rv (j, z) (i, w) → entails (.ret P) (cont j) z) →
       entails (.ret P)
         (body i >>= fun | .inl j => CTree.guard (cont j) | .inr x => pure x) w) :
@@ -136,8 +136,8 @@ theorem ret_iter_wf (Ri : I → World E → Prop) (Rv : I × World E → I × Wo
 /-- Visible iteration retains the real `step` at every continuing leaf; both path quantifiers and
 every formula index share this rule. -/
 theorem u_iterS_wf {q : Ticlq} (Ri : I → World E → Prop) (Rv : I × World E → I × World E → Prop)
-    {body : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o} (hwf : WellFounded Rv)
-    (hbody : ∀ i w, Ri i w → ∀ cont : I → CTree.{u,0} E B X,
+    {body : I → CTree.{u,v} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o} (hwf : WellFounded Rv)
+    (hbody : ∀ i w, Ri i w → ∀ cont : I → CTree.{u,v} E B X,
       (∀ j z, Ri j z → Rv (j, z) (i, w) → entails (.cu q φ ψ) (cont j) z) →
       entails (.cu q φ ψ)
         (body i >>= fun | .inl j => CTree.step (cont j) | .inr x => pure x) w) :
@@ -155,7 +155,7 @@ theorem u_iterS_wf {q : Ticlq} (Ri : I → World E → Prop) (Rv : I × World E 
 /-- Prefix iteration for either next quantifier: the body either already satisfies the next
 formula or returns an `inl` state along a finite `Rv`-decreasing chain. -/
 theorem n_iter_prefix {q : Ticlq} (Ri : I → World E → Prop) (Rv : I → I → Prop) {i : I}
-    {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} (hwf : WellFounded Rv)
+    {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)} {φ ψ : TiclL E} (hwf : WellFounded Rv)
     (hi : Ri i w)
     (H : ∀ i w, Ri i w →
       entails (.cx q φ ψ) (k i) w ∨
@@ -172,7 +172,7 @@ theorem n_iter_prefix {q : Ticlq} (Ri : I → World E → Prop) (Rv : I → I �
 
 /-- One unfolding of an until proof whose body returns a continuing state. -/
 theorem u_iter_next {q : Ticlq} (R : I → World E → Prop) {i : I} {w : World E}
-    {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o}
+    {k : I → CTree.{u,v} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o}
     (hbody : entails (.cu q φ (.ret fun (lr : I ⊕ X) w => ∃ i', lr = .inl i' ∧ R i' w)) (k i) w)
     (hnext : ∀ i w, R i w → entails (.cu q φ ψ) (CTree.iter i k) w) :
     entails (.cu q φ ψ) (CTree.iter i k) w := by
@@ -183,7 +183,7 @@ theorem u_iter_next {q : Ticlq} (R : I → World E → Prop) {i : I} {w : World 
 
 /-- Split liveness between an established region `Ri` and an `Rv`-decreasing continuation. -/
 theorem u_iter_split {q : Ticlq} (R Ri : I → World E → Prop)
-    (Rv : I × World E → I × World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)}
+    (Rv : I × World E → I × World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)}
     {φ : TiclL E} {ψ : Ticl E o} (hwf : WellFounded Rv) (hd : NotDone w) (hR : R i w)
     (hregion : ∀ i w, NotDone w → Ri i w → entails (.cu q φ ψ) (CTree.iter i k) w)
     (hbody : ∀ i w, NotDone w → R i w →
@@ -204,7 +204,7 @@ theorem u_iter_split {q : Ticlq} (R Ri : I → World E → Prop)
 the prefix until formula, without having to return, or returns an `inl` state preserving the
 invariant and decreasing the well-founded rank. -/
 theorem u_iter_prefix {q : Ticlq} (R : I → World E → Prop)
-    (Rv : I × World E → I × World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)}
+    (Rv : I × World E → I × World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)}
     {φ ψ : TiclL E} (hwf : WellFounded Rv) (hd : NotDone w) (hR : R i w)
     (hbody : ∀ i w, NotDone w → R i w →
       entails (.cu q φ ψ) (k i) w ∨
@@ -223,7 +223,7 @@ theorem u_iter_prefix {q : Ticlq} (R : I → World E → Prop)
 
 /-- Natural-number ranks instantiate the direct-body prefix algorithm. -/
 theorem u_iter_prefix_nat {q : Ticlq} (Ri : I → World E → Prop) (f : I → World E → Nat) {i : I}
-    {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} (hd : NotDone w) (hR : Ri i w)
+    {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)} {φ ψ : TiclL E} (hd : NotDone w) (hR : Ri i w)
     (hbody : ∀ i w, NotDone w → Ri i w →
       entails (.cu q φ ψ) (k i) w ∨
         entails (.cu q φ (.ret fun (lr : I ⊕ X) w' =>
@@ -237,12 +237,12 @@ theorem u_iter_prefix_nat {q : Ticlq} (Ri : I → World E → Prop) (f : I → W
 /-- Return-driven iteration: continuing returns decrease the rank, while exiting returns
 establish the indexed target at the output tree's result type. -/
 theorem u_iter {q : Ticlq} (Inv : I → World E → Prop) (Rv : I × World E → I × World E → Prop)
-    {i : I} {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o}
+    {i : I} {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o}
     (hwf : WellFounded Rv) (hinv : Inv i w)
     (hbody : ∀ s w, Inv s w →
       entails (.cu q φ (.ret fun (lr : I ⊕ X) w' => match lr with
         | .inl s' => Inv s' w' ∧ Rv (s', w') (s, w)
-        | .inr r => entails ψ (pure r : CTree.{u,0} E B X) w')) (k s) w) :
+        | .inr r => entails ψ (pure r : CTree.{u,v} E B X) w')) (k s) w) :
     entails (.cu q φ ψ) (CTree.iter i k) w := by
   refine hwf.induction (C := fun p => Inv p.1 p.2 → entails (.cu q φ ψ) (CTree.iter p.1 k) p.2)
     (i, w) ?_ hinv
@@ -258,11 +258,11 @@ theorem u_iter {q : Ticlq} (Inv : I → World E → Prop) (Rv : I × World E →
 
 /-- Natural-valued ranks for the return-driven algorithm. -/
 theorem u_iter_nat {q : Ticlq} (Inv : I → World E → Prop) (f : I → World E → Nat) {i : I}
-    {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o} (hinv : Inv i w)
+    {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E o} (hinv : Inv i w)
     (hbody : ∀ s w, Inv s w →
       entails (.cu q φ (.ret fun (lr : I ⊕ X) w' => match lr with
         | .inl s' => Inv s' w' ∧ f s' w' < f s w
-        | .inr r => entails ψ (pure r : CTree.{u,0} E B X) w')) (k s) w) :
+        | .inr r => entails ψ (pure r : CTree.{u,v} E B X) w')) (k s) w) :
     entails (.cu q φ ψ) (CTree.iter i k) w :=
   u_iter Inv (InvImage (· < ·) fun p => f p.1 p.2) (InvImage.wf _ Nat.lt_wfRel.wf) hinv hbody
 
@@ -270,13 +270,13 @@ theorem u_iter_nat {q : Ticlq} (Inv : I → World E → Prop) (f : I → World E
 
 /-- A loop `iter i k` satisfies `AG φ` if `φ` holds at every loop head and each body `k i` makes
 real progress, then satisfies `φ` until it returns `inl i'` with the invariant `R` restored. -/
-theorem ag_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)}
+theorem ag_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)}
     {φ : TiclL E} (hR : R i w)
     (H : ∀ i w, R i w →
       entails φ (CTree.iter i k) w ∧
         entails (AX (φ AU .ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ R i' w')) (k i) w) :
     entails (AG φ) (CTree.iter i k) w := by
-  have hP : SbProper (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
+  have hP : SbProper.{u,v} (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
   revert i w hR
   coinduction RR hRR CIH
   intro i w hR
@@ -295,13 +295,13 @@ theorem ag_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CT
 
 /-- A loop `iter i k` satisfies `EG φ` if `φ` holds at every loop head and some run of each body
 `k i` makes real progress, then satisfies `φ` until it returns `inl i'` with `R` restored. -/
-theorem eg_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,0} E B (I ⊕ X)}
+theorem eg_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CTree.{u,v} E B (I ⊕ X)}
     {φ : TiclL E} (hR : R i w)
     (H : ∀ i w, R i w →
       entails φ (CTree.iter i k) w ∧
         entails (EX (φ EU .ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ R i' w')) (k i) w) :
     entails (EG φ) (CTree.iter i k) w := by
-  have hP : SbProper (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
+  have hP : SbProper.{u,v} (entails (X := X) (B := B) φ) := fun _ h => proper_entails_meq φ h
   revert i w hR
   coinduction RR hRR CIH
   intro i w hR

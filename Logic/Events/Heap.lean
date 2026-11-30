@@ -35,11 +35,11 @@ unif_hint (a e d : Nat) where |- heapE.O (HeapOp.cas a e d) ≟ Bool
 
 variable {E B : Effect.{0}} [heapE -< E]
 
-def heap_read (a : Nat) : CTree E B Nat := CTree.trigger' heapE (.read a)
-def heap_write (a v : Nat) : CTree E B PUnit := CTree.trigger' heapE (.write a v)
-def heap_alloc (size : Nat) : CTree E B Nat := CTree.trigger' heapE (.alloc size)
-def heap_free (a : Nat) : CTree E B PUnit := CTree.trigger' heapE (.free a)
-def heap_cas (a expected desired : Nat) : CTree E B Bool :=
+def heap_read (a : Nat) : CTree.{0,0} E B Nat := CTree.trigger' heapE (.read a)
+def heap_write (a v : Nat) : CTree.{0,0} E B PUnit := CTree.trigger' heapE (.write a v)
+def heap_alloc (size : Nat) : CTree.{0,0} E B Nat := CTree.trigger' heapE (.alloc size)
+def heap_free (a : Nat) : CTree.{0,0} E B PUnit := CTree.trigger' heapE (.free a)
+def heap_cas (a expected desired : Nat) : CTree.{0,0} E B Bool :=
   CTree.trigger' heapE (.cas a expected desired)
 
 end Tisl

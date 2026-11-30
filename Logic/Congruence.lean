@@ -13,35 +13,37 @@ of the until/always modalities (← `Logic/Congruence.v`). The model family `M` 
 -/
 
 @[expose] public section
+universe u r m
+
 namespace Tisl
 open ITree (Effect)
 open Coinduction Notation
 
 /-- Semantic implication at a model type (Rocq `impl_ticl X b`). -/
-def impl_ticl (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}} (B : Effect.{u})
-    [Kripke M E B] (X : Type u) {i : Option (Type u)} (p q : Ticl E i) : Prop :=
+def impl_ticl (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}} (B : Effect.{u})
+    [Kripke M E B] (X : Type r) {i : Option (Type r)} (p q : Ticl E i) : Prop :=
   ∀ (t : M E B X) w, entails p t w → entails q t w
 
 /-- Semantic equivalence at a model type (Rocq `equiv_ticl X b`). -/
-def equiv_ticl (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}} (B : Effect.{u})
-    [Kripke M E B] (X : Type u) {i : Option (Type u)} (p q : Ticl E i) : Prop :=
+def equiv_ticl (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}} (B : Effect.{u})
+    [Kripke M E B] (X : Type r) {i : Option (Type r)} (p q : Ticl E i) : Prop :=
   impl_ticl M B X p q ∧ impl_ticl M B X q p
 
 /-- Implication of prefix formulas (Rocq notation `⋖L`). -/
-abbrev impl_ticll (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
-    (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclL E) : Prop := impl_ticl M B X p q
+abbrev impl_ticll (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}}
+    (B : Effect.{u}) [Kripke M E B] (X : Type r) (p q : TiclL E) : Prop := impl_ticl M B X p q
 /-- Implication of return formulas (Rocq notation `⋖R`). -/
-abbrev impl_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
-    (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclR E X) : Prop := impl_ticl M B X p q
+abbrev impl_ticlr (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}}
+    (B : Effect.{u}) [Kripke M E B] (X : Type r) (p q : TiclR E X) : Prop := impl_ticl M B X p q
 /-- Equivalence of prefix formulas (Rocq notation `⩸L`). -/
-abbrev equiv_ticll (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
-    (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclL E) : Prop := equiv_ticl M B X p q
+abbrev equiv_ticll (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}}
+    (B : Effect.{u}) [Kripke M E B] (X : Type r) (p q : TiclL E) : Prop := equiv_ticl M B X p q
 /-- Equivalence of return formulas (Rocq notation `⩸R`). -/
-abbrev equiv_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
-    (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclR E X) : Prop := equiv_ticl M B X p q
+abbrev equiv_ticlr (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}}
+    (B : Effect.{u}) [Kripke M E B] (X : Type r) (p q : TiclR E X) : Prop := equiv_ticl M B X p q
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
-  {X : Type u} {i : Option (Type u)}
+variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {E B : Effect.{u}} [Kripke M E B]
+  {X : Type r} {i : Option (Type r)}
 
 set_option hygiene false in
 local infix:58 " ⋖ " => impl_ticl M B X
@@ -72,10 +74,10 @@ theorem equiv_ticl_equiv {p q p' q' : Ticl E i} (h : p ⩸ q) (h' : p' ⩸ q') :
 
 /-! ## Congruence of the connectives -/
 
-theorem impl_ticl_entails {p q : Ticl E i} (h : p ⋖ q) {t : M E B X} {w : World E} :
+theorem impl_ticl_entails {p q : Ticl E i} (h : p ⋖ q) {t : M E B X} {w : World.{u,r} E} :
     entails p t w → entails q t w := h t w
 
-theorem equiv_ticl_entails {p q : Ticl E i} (h : p ⩸ q) {t : M E B X} {w : World E} :
+theorem equiv_ticl_entails {p q : Ticl E i} (h : p ⩸ q) {t : M E B X} {w : World.{u,r} E} :
     entails p t w ↔ entails q t w := ⟨h.1 t w, h.2 t w⟩
 
 theorem impl_ticl_and {p q p' q' : Ticl E i} (h : p ⋖ q) (h' : p' ⋖ q') :
@@ -121,16 +123,16 @@ theorem equiv_ticl_global (c : Ticlq) {p q : TiclL E} (h : p ⩸ q) :
     Ticl.cg c p ⩸ Ticl.cg c q :=
   ⟨impl_ticl_global c h.1, impl_ticl_global c h.2⟩
 
-theorem ret_impl_ticl (P Q : X → World E → Prop) (hPQ : ∀ x w, P x w → Q x w) :
+theorem ret_impl_ticl (P Q : X → World.{u,r} E → Prop) (hPQ : ∀ x w, P x w → Q x w) :
     Ticl.ret P ⋖ Ticl.ret Q :=
   fun _ _ ⟨x, hp, h⟩ => ⟨x, hPQ x _ hp, h⟩
 
-theorem aur_ret_mono (t : M E B X) (w : World E) (φ : TiclL E) (P Q : X → World E → Prop)
+theorem aur_ret_mono (t : M E B X) (w : World.{u,r} E) (φ : TiclL E) (P Q : X → World.{u,r} E → Prop)
     (hPQ : ∀ x w, P x w → Q x w) (h : entails (φ AU .ret P) t w) :
     entails (φ AU .ret Q) t w :=
   impl_ticl_until .A (impl_ticl_refl φ) (ret_impl_ticl P Q hPQ) t w h
 
-theorem aur_done_mono (t : M E B X) (w : World E) (φ : TiclL E) (P Q : X → World E → Prop)
+theorem aur_done_mono (t : M E B X) (w : World.{u,r} E) (φ : TiclL E) (P Q : X → World.{u,r} E → Prop)
     (hPQ : ∀ x w, P x w → Q x w) (h : Auc (entails φ) (fun _ wd => DoneWith P wd) t w) :
     Auc (entails φ) (fun _ wd => DoneWith Q wd) t w :=
   auc_mono_r (fun _ _ hd => done_with_mono hPQ hd) t w h
@@ -194,7 +196,7 @@ end TiclEquations
 /-! ## Equations of prefix formulas -/
 
 section TicllEquations
-variable (p q : TiclL E)
+variable (p q : TiclL.{u,r} E)
 
 /-- Unfold a `vis` formula into a `now` formula. -/
 theorem equivl_vis_now (φ : (e : E.I) → E.O e → Prop) :
