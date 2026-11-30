@@ -15,7 +15,7 @@ namespace Tisl
 open ITree (Effect)
 
 /-- A Kripke structure on the models `M E B X`. -/
-class Kripke (M : Effect.{u} → Effect.{u} → Type u → Type u) (E B : Effect.{u}) where
+class Kripke (M : Effect.{u} → Effect.{u} → Type u → Type v) (E B : Effect.{u}) where
   /-- `ktrans t w t' w'`: from world `w`, model `t` steps to `t'` reaching world `w'`. -/
   ktrans {X : Type u} : M E B X → World E → M E B X → World E → Prop
   /-- Models only step from non-terminal worlds. -/
@@ -23,7 +23,7 @@ class Kripke (M : Effect.{u} → Effect.{u} → Type u → Type u) (E B : Effect
 
 export Kripke (ktrans ktrans_not_done)
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {E B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
   {X : Type u}
 
 /-- `t` can step from world `w`. -/

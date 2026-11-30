@@ -28,32 +28,32 @@ open ITree (Effect)
 variable {E C : Effect.{u}} {X Y : Type u}
 
 /-- Strong bisimilarity `~` as a setoid. -/
-def sbisimSetoid (E C : Effect.{u}) (X : Type u) : Setoid (CTree E C X) :=
+def sbisimSetoid (E C : Effect.{u}) (X : Type u) : Setoid (CTree.{u,0} E C X) :=
   ⟨sbisim Eq, sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩⟩
 
 /-- The strong-bisimilarity class of a tree. -/
-def sbq (t : CTree E C X) : Quotient (sbisimSetoid E C X) := Quotient.mk _ t
+def sbq (t : CTree.{u,0} E C X) : Quotient (sbisimSetoid E C X) := Quotient.mk _ t
 
-@[grind norm] theorem sbisim_iff_sbq {t u : CTree E C X} : t ~ u ↔ sbq t = sbq u :=
+@[grind norm] theorem sbisim_iff_sbq {t u : CTree.{u,0} E C X} : t ~ u ↔ sbq t = sbq u :=
   ⟨fun h => Quotient.sound h, fun h => Quotient.exact h⟩
 
 attribute [grind symbol 0] sbisim
 
 /-- `>>=` on classes, through its first argument. -/
-def sbq_bind (q : Quotient (sbisimSetoid E C X)) (k : X → CTree E C Y) :
+def sbq_bind (q : Quotient (sbisimSetoid E C X)) (k : X → CTree.{u,0} E C Y) :
     Quotient (sbisimSetoid E C Y) :=
   Quotient.lift (fun t => sbq (t >>= k))
     (fun _ _ h => sbisim_iff_sbq.1 (sbisim_clo_bind_eq h fun _ => sbisim_refl _)) q
 
-@[grind =] theorem sbq_bind_eq (t : CTree E C X) (k : X → CTree E C Y) :
+@[grind =] theorem sbq_bind_eq (t : CTree.{u,0} E C X) (k : X → CTree.{u,0} E C Y) :
     sbq (t >>= k) = sbq_bind (sbq t) k := rfl
 
 attribute [grind .] sb_guard
 attribute [grind =] stuck_bind translate_ret translate_stuck
 
-@[grind =] theorem mapConst_bind {Z : Type u} (x : X) (t : CTree E C Y) (k : X → CTree E C Z) :
+@[grind =] theorem mapConst_bind {Z : Type u} (x : X) (t : CTree.{u,0} E C Y) (k : X → CTree.{u,0} E C Z) :
     (Functor.mapConst x t >>= k) = (t >>= fun _ => k x) := by
-  show ((t >>= fun _ => pure x) >>= k) = _
-  rw [bind_assoc]; simp only [pure_bind]
+  rw [show Functor.mapConst x t = t >>= fun _ => pure x from map_eq_bind_pure _ _, bind_assoc]
+  simp only [pure_bind']
 
 end Tisl

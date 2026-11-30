@@ -15,35 +15,43 @@ then steps:
 -/
 
 @[expose] public section
+universe u v w
+
 namespace CTree
 open Coinduction
 open ITree (Effect Subeffect)
 
 /-- Labels of the LTS. `val` labels are not statically typed by the return type: typing them makes
 lemmas about `bind` awkward to state. -/
-inductive Label (E : Effect.{u}) : Type (u + 1)
+inductive Label (E : Effect.{u}) : Type (max u v + 1)
   | tau
   | obs (e : E.I) (v : E.O e)
-  | val {X : Type u} (v : X)
+  | val {X : Type (max u v)} (v : X)
 
-variable {E B : Effect.{u}} {R X Y : Type u}
+variable {E B : Effect.{u}} {R X Y : Type (max u v)}
 
-inductive IsVal : Label E → Prop
-  | val {X : Type u} (x : X) : IsVal (.val x)
+/-- Lifting a tree changes only the universe of its return-value labels. -/
+def Label.lift : Label.{u,v} E → Label.{u,max v w} E
+  | .tau => .tau
+  | .obs e x => .obs e x
+  | .val x => .val (ULift.up.{w} x)
 
-theorem isVal_tau : ¬ IsVal (.tau : Label E) := nofun
-theorem isVal_obs {e : E.I} {v : E.O e} : ¬ IsVal (.obs e v) := nofun
+inductive IsVal : Label.{u,v} E → Prop
+  | val {X : Type (max u v)} (x : X) : IsVal (.val x)
 
-theorem val_eq_invT {x : X} {y : Y} (h : (Label.val x : Label E) = .val y) : X = Y := by
+theorem isVal_tau : ¬ IsVal (.tau : Label.{u,v} E) := nofun
+theorem isVal_obs {e : E.I} {v : E.O e} : ¬ IsVal (.obs e v : Label.{u,v} E) := nofun
+
+theorem val_eq_invT {x : X} {y : Y} (h : (Label.val x : Label.{u,v} E) = .val y) : X = Y := by
   cases h; rfl
-theorem val_eq_inv {x y : X} (h : (Label.val x : Label E) = .val y) : x = y := by
+theorem val_eq_inv {x y : X} (h : (Label.val x : Label.{u,v} E) = .val y) : x = y := by
   cases h; rfl
-theorem obs_eq_inv {e₁ e₂ : E.I} {v₁ : E.O e₁} {v₂ : E.O e₂} (h : Label.obs e₁ v₁ = .obs e₂ v₂) :
-    e₁ = e₂ ∧ HEq v₁ v₂ := by
+theorem obs_eq_inv {e₁ e₂ : E.I} {v₁ : E.O e₁} {v₂ : E.O e₂}
+    (h : (Label.obs e₁ v₁ : Label.{u,v} E) = .obs e₂ v₂) : e₁ = e₂ ∧ HEq v₁ v₂ := by
   cases h; exact ⟨rfl, .rfl⟩
 
 /-- Strong transitions start from one observed layer. -/
-inductive Trans_ : Label E → CTreeF E B R (CTree E B R) → CTree E B R → Prop
+inductive Trans_ : Label.{u,v} E → CTreeF E B R (CTree.{u,v} E B R) → CTree.{u,v} E B R → Prop
   | br {c : B.I} (x : B.O c) {k : B.O c → CTree E B R} {l t} :
       Trans_ l (k x).observe t → Trans_ l (.br c k) t
   | guard {t t' : CTree E B R} {l} : Trans_ l t.observe t' → Trans_ l (.guard t) t'
@@ -52,7 +60,7 @@ inductive Trans_ : Label E → CTreeF E B R (CTree E B R) → CTree E B R → Pr
   | val {r : R} : Trans_ (.val r) (.ret r) .stuck
 
 /-- The transition relation over `CTree`s. -/
-def trans (l : Label E) (t u : CTree E B R) : Prop := Trans_ l t.observe u
+def trans (l : Label.{u,v} E) (t u : CTree.{u,v} E B R) : Prop := Trans_ l t.observe u
 
 /-- A tree is stuck if it cannot step. -/
 def isStuck (t : CTree E B R) : Prop := ∀ l u, ¬ trans l t u
@@ -60,7 +68,7 @@ def isStuck (t : CTree E B R) : Prop := ∀ l u, ¬ trans l t u
 /-! ## Backward reasoning for `trans` -/
 
 section Backward
-variable {l : Label E}
+variable {l : Label.{u,v} E}
 
 theorem trans_ret (x : X) : trans (.val x) (pure x : CTree E B X) .stuck := .val
 
@@ -98,7 +106,7 @@ end Backward
 /-! ### Bounded branching -/
 
 section BackwardBounded
-variable {l : Label E} {t t' u u' : CTree E B X}
+variable {l : Label.{u,v} E} {t t' u u' : CTree E B X}
 
 section
 variable [B2 -< B] [LawfulSubeffect B2 B]
@@ -115,7 +123,7 @@ end BackwardBounded
 /-! ## Forward reasoning for `trans` -/
 
 section Forward
-variable {l : Label E} {t u : CTree E B X}
+variable {l : Label.{u,v} E} {t u : CTree E B X}
 
 theorem trans_ret_inv {x : X} (h : trans l (pure x : CTree E B X) t) : t = .stuck ∧ l = .val x := by
   unfold trans at h; rw [observe_pure] at h
@@ -180,7 +188,7 @@ end Bounded
 
 theorem trans__val_inv {x : Y} {T : CTreeF E B X (CTree E B X)} {U : CTree E B X}
     (h : Trans_ (.val x) T U) : U = .stuck := by
-  generalize hl : Label.val x = l at h
+  generalize hl : (Label.val x : Label.{u,v} E) = l at h
   induction h with
   | br _ _ ih => exact ih hl
   | guard _ ih => exact ih hl
@@ -193,7 +201,7 @@ theorem trans_val_inv {x : Y} (h : trans (.val x) t u) : u = .stuck := trans__va
 theorem trans_val_invT {x : Y} (h : trans (.val x) t u) : X = Y := by
   unfold trans at h
   generalize t.observe = T at h
-  generalize hl : Label.val x = l at h
+  generalize hl : (Label.val x : Label.{u,v} E) = l at h
   induction h with
   | br _ _ ih => exact ih hl
   | guard _ ih => exact ih hl
@@ -206,7 +214,7 @@ end Forward
 /-! ## Stuck processes -/
 
 section Stuck
-variable {l : Label E} {t u : CTree E B X}
+variable {l : Label.{u,v} E} {t u : CTree E B X}
 
 theorem stuck_isStuck : isStuck (.stuck : CTree E B X) := fun _ _ h => trans_stuck_inv h
 
@@ -237,16 +245,57 @@ theorem spinS_not_isStuck : ¬ isStuck (CTree.spinS : CTree E B X) :=
 
 end Stuck
 
-theorem trans_iter {I : Type u} {i : I} {s : I → CTree E B (I ⊕ X)} {l : Label E} {u} :
+theorem trans_iter {I : Type (max u v)} {i : I} {s : I → CTree E B (I ⊕ X)}
+    {l : Label.{u,v} E} {u} :
     trans l (.iter i s) u ↔ trans l (s i >>= CTree.iterK s) u := by rw [trans, observe_iter]; rfl
 
+theorem trans_lift {t : CTree.{u,v} E B X} {l : Label.{u,max v w} E}
+    {u' : CTree.{u,max v w} E B (ULift.{w} X)} :
+    trans l (CTree.lift.{u,v,w} t) u' ↔
+      ∃ (l₀ : Label.{u,v} E) (u : CTree.{u,v} E B X),
+        l = Label.lift.{u,v,w} l₀ ∧ u' = CTree.lift.{u,v,w} u ∧ trans l₀ t u := by
+  unfold trans
+  rw [observe_lift]
+  generalize t.observe = p
+  constructor
+  · intro h
+    generalize he : CTreeF.map.{u,v,_,_,max v w} ULift.up CTree.lift p = o at h
+    induction h generalizing p with
+    | br x _ ih =>
+      cases p <;> cases he
+      obtain ⟨l₀, u, hl, hu, ht⟩ := ih (p := _) (observe_lift.{u,v,w} _).symm
+      exact ⟨l₀, u, hl, hu, .br x ht⟩
+    | guard _ ih =>
+      cases p <;> cases he
+      obtain ⟨l₀, u, hl, hu, ht⟩ := ih (p := _) (observe_lift.{u,v,w} _).symm
+      exact ⟨l₀, u, hl, hu, .guard ht⟩
+    | step => cases p <;> cases he; exact ⟨.tau, _, rfl, rfl, .step⟩
+    | obs x => cases p <;> cases he; exact ⟨.obs _ x, _, rfl, rfl, .obs x⟩
+    | val => cases p <;> cases he; exact ⟨.val _, .stuck, rfl, rfl, .val⟩
+  · rintro ⟨l₀, u, rfl, rfl, h⟩
+    induction h with
+    | br x _ ih => exact .br x (by rw [observe_lift]; exact ih)
+    | guard _ ih => exact .guard (by rw [observe_lift]; exact ih)
+    | step => exact .step
+    | obs x => exact .obs x
+    | val => exact .val
+
+theorem isStuck_lift {t : CTree.{u,v} E B X} :
+    isStuck (CTree.lift.{u,v,w} t) ↔ isStuck t := by
+  constructor
+  · intro hs l u h
+    exact hs _ _ (trans_lift.2 ⟨l, u, rfl, rfl, h⟩)
+  · intro hs l u h
+    obtain ⟨l₀, u₀, _, _, h₀⟩ := trans_lift.1 h
+    exact hs l₀ u₀ h₀
+
 section EquTransport
-variable {t t' u u' : CTree E B X} {l : Label E}
+variable {t t' u u' : CTree E B X} {l : Label.{u,v} E}
 
 theorem trans_equ_l (h : t ≅ t') (ht : trans l t u) : ∃ u', trans l t' u' ∧ u ≅ u' :=
   matchLayer ht (equ_unfold.1 h)
 where
-  matchLayer {l : Label E} {o p : CTreeF E B X (CTree E B X)} {v : CTree E B X}
+  matchLayer {l : Label.{u,v} E} {o p : CTreeF E B X (CTree E B X)} {v : CTree E B X}
       (ht : Trans_ l o v) (he : EqF equ o p) : ∃ v', Trans_ l p v' ∧ v ≅ v' := by
     induction ht generalizing p with
     | br x _ ih =>
@@ -279,7 +328,7 @@ theorem isStuck_equ (h : t ≅ u) : isStuck t ↔ isStuck u := by
 end EquTransport
 
 section Bind
-variable {l : Label E} {t : CTree E B X} {k : X → CTree E B Y} {u : CTree E B Y}
+variable {l : Label.{u,v} E} {t : CTree E B X} {k : X → CTree E B Y} {u : CTree E B Y}
 
 theorem trans_bind_inv (h : trans l (t >>= k) u) :
     (¬ IsVal l ∧ ∃ t', trans l t t' ∧ u = t' >>= k) ∨
@@ -335,7 +384,7 @@ theorem trans_bind_r {x : X} (h₁ : trans (.val x) t .stuck) (h₂ : trans l (k
   unfold trans at *
   rw [observe_bind]
   generalize t.observe = o at *
-  generalize hl : Label.val x = lv at h₁
+  generalize hl : (Label.val x : Label.{u,v} E) = lv at h₁
   generalize (CTree.stuck : CTree E B X) = s at h₁
   induction h₁ with
   | br x _ ih => exact .br x (by rw [observe_bind]; exact ih hl)
@@ -354,16 +403,16 @@ end Bind
 /-! ## Triggers -/
 
 section Trigger
-variable {e : E.I} {k : E.O e → CTree E B Y}
+variable {Y : Type u} {e : E.I} {k : E.O e → CTree.{u,0} E B Y}
 
 theorem trans_trigger (x : E.O e) : trans (.obs e x) (CTree.trigger e >>= k) (k x) := by
   rw [bind_trigger]; exact trans_vis x k
 
-theorem trans_trigger' (x : E.O e) (t : CTree E B Y) :
+theorem trans_trigger' (x : E.O e) (t : CTree.{u,0} E B Y) :
     trans (.obs e x) (CTree.trigger e >>= fun _ => t) t :=
   trans_trigger (k := fun _ => t) x
 
-theorem trans_trigger_inv {l : Label E} {u : CTree E B Y}
+theorem trans_trigger_inv {l : Label.{u,0} E} {u : CTree.{u,0} E B Y}
     (h : trans l (CTree.trigger e >>= k) u) : ∃ x, u = k x ∧ l = .obs e x := by
   rw [bind_trigger] at h; exact trans_vis_inv h
 

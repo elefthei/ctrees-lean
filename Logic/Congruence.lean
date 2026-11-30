@@ -18,29 +18,29 @@ open ITree (Effect)
 open Coinduction Notation
 
 /-- Semantic implication at a model type (Rocq `impl_ticl X b`). -/
-def impl_ticl (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}} (B : Effect.{u})
+def impl_ticl (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}} (B : Effect.{u})
     [Kripke M E B] (X : Type u) {i : Option (Type u)} (p q : Ticl E i) : Prop :=
   ∀ (t : M E B X) w, entails p t w → entails q t w
 
 /-- Semantic equivalence at a model type (Rocq `equiv_ticl X b`). -/
-def equiv_ticl (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}} (B : Effect.{u})
+def equiv_ticl (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}} (B : Effect.{u})
     [Kripke M E B] (X : Type u) {i : Option (Type u)} (p q : Ticl E i) : Prop :=
   impl_ticl M B X p q ∧ impl_ticl M B X q p
 
 /-- Implication of prefix formulas (Rocq notation `⋖L`). -/
-abbrev impl_ticll (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}}
+abbrev impl_ticll (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
     (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclL E) : Prop := impl_ticl M B X p q
 /-- Implication of return formulas (Rocq notation `⋖R`). -/
-abbrev impl_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}}
+abbrev impl_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
     (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclR E X) : Prop := impl_ticl M B X p q
 /-- Equivalence of prefix formulas (Rocq notation `⩸L`). -/
-abbrev equiv_ticll (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}}
+abbrev equiv_ticll (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
     (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclL E) : Prop := equiv_ticl M B X p q
 /-- Equivalence of return formulas (Rocq notation `⩸R`). -/
-abbrev equiv_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type u) {E : Effect.{u}}
+abbrev equiv_ticlr (M : Effect.{u} → Effect.{u} → Type u → Type v) {E : Effect.{u}}
     (B : Effect.{u}) [Kripke M E B] (X : Type u) (p q : TiclR E X) : Prop := equiv_ticl M B X p q
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {E B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
   {X : Type u} {i : Option (Type u)}
 
 set_option hygiene false in

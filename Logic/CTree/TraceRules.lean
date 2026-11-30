@@ -23,7 +23,7 @@ variable {E B : Effect.{u}} {W I X : Type u}
 /-! ## Productive families -/
 
 /-- A family of visible steps is productive but preserves the observation world. -/
-theorem ag_step_family (family : I → CTree E B X) (next : I → I)
+theorem ag_step_family (family : I → CTree.{u,0} E B X) (next : I → I)
     (hstep : ∀ i, family i ~ .step (family (next i))) :
     ∀ i w, NotDone w → entails (AG (⊤ : TiclL E)) (family i) w := by
   suffices H : ∀ j t w, t ~ family j → NotDone w → entails (AG (⊤ : TiclL E)) t w from
@@ -93,17 +93,17 @@ theorem log_family_no_ef_visible (family : I → ctreeW W B X) (next : I → I) 
 move, and every transition either carries a `P` label or leads to a tree that eventually does.
 Lean rejects Rocq's nested `P l ∨ …` premise, so the constructor takes the classically
 equivalent `¬ P l → …`; `eventually_label_intro` is the Rocq constructor. -/
-inductive EventuallyLabel (P : Label E → Prop) : CTree E B X → Prop
-  | intro {t : CTree E B X} : can_trans t →
+inductive EventuallyLabel (P : Label.{u,0} E → Prop) : CTree.{u,0} E B X → Prop
+  | intro {t : CTree.{u,0} E B X} : can_trans t →
       (∀ l u, trans l t u → ¬ P l → EventuallyLabel P u) → EventuallyLabel P t
 
 /-- The Rocq constructor `eventually_label_intro`. -/
-theorem eventually_label_intro {P : Label E → Prop} {t : CTree E B X} (hcan : can_trans t)
+theorem eventually_label_intro {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} (hcan : can_trans t)
     (hnext : ∀ l u, trans l t u → P l ∨ EventuallyLabel P u) : EventuallyLabel P t :=
   .intro hcan fun l u tr hl => (hnext l u tr).resolve_left hl
 
 /-- Rocq's induction principle retaining the nested continuation proof. -/
-theorem eventually_label_ind (P : Label E → Prop) (R : CTree E B X → Prop)
+theorem eventually_label_ind (P : Label.{u,0} E → Prop) (R : CTree.{u,0} E B X → Prop)
     (hstep : ∀ t, can_trans t →
       (∀ l u, trans l t u → P l ∨ (EventuallyLabel P u ∧ R u)) → R t) :
     ∀ t, EventuallyLabel P t → R t := by
@@ -116,29 +116,29 @@ theorem eventually_label_ind (P : Label E → Prop) (R : CTree E B X → Prop)
     · exact .inr ⟨hnext l u tr hl, ih l u tr hl⟩
 
 /-- The functor of `RecurrentLabel`. -/
-def recurrentLabelF (P : Label E → Prop) : Mon (Pred (CTree E B X)) where
-  body R t := EventuallyLabel P t ∧ ∀ l u, trans l t u → R u
-  mono h _ H := ⟨H.1, fun l u tr => h _ (H.2 l u tr)⟩
+def recurrentLabelF (P : Label.{u,0} E → Prop) : Pred (CTree.{u,0} E B X) →o Pred (CTree.{u,0} E B X) where
+  toFun R t := EventuallyLabel P t ∧ ∀ l u, trans l t u → R u
+  monotone' _ _ h _ H := ⟨H.1, fun l u tr => h _ (H.2 l u tr)⟩
 
 /-- Every reachable tree eventually takes a `P` label (Rocq coinductive `recurrent_label`). -/
-def RecurrentLabel (P : Label E → Prop) : CTree E B X → Prop := gfp (recurrentLabelF P)
+def RecurrentLabel (P : Label.{u,0} E → Prop) : CTree.{u,0} E B X → Prop := (recurrentLabelF P).gfp
 
-theorem recurrent_label_unfold {P : Label E → Prop} {t : CTree E B X} :
+theorem recurrent_label_unfold {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} :
     RecurrentLabel P t ↔ EventuallyLabel P t ∧ ∀ l u, trans l t u → RecurrentLabel P u :=
   ⟨fun h => gfp_pfp (b := recurrentLabelF P) t h,
    fun h => b_chain (gfp_chain (recurrentLabelF P)) t h⟩
 
 /-- The Rocq constructor `recurrent_label_intro`. -/
-theorem recurrent_label_intro {P : Label E → Prop} {t : CTree E B X} (he : EventuallyLabel P t)
+theorem recurrent_label_intro {P : Label.{u,0} E → Prop} {t : CTree.{u,0} E B X} (he : EventuallyLabel P t)
     (hnext : ∀ l u, trans l t u → RecurrentLabel P u) : RecurrentLabel P t :=
   recurrent_label_unfold.2 ⟨he, hnext⟩
 
 /-- Labels logging a payload that satisfies `P`. -/
-def log_label (P : W → Prop) : Label (writerE W) → Prop
+def log_label (P : W → Prop) : Label.{u,0} (writerE W) → Prop
   | .obs o _ => P o
   | _ => False
 
-theorem eventually_label_sbisim (P : Label E → Prop) (t u : CTree E B X) :
+theorem eventually_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} E B X) :
     t ~ u → EventuallyLabel P t → EventuallyLabel P u := by
   intro hsb h
   induction h generalizing u with
@@ -151,7 +151,7 @@ theorem eventually_label_sbisim (P : Label E → Prop) (t u : CTree E B X) :
     · obtain ⟨_, t', tr', hv, rfl⟩ := hb _ _ tr
       exact ih _ _ tr' hl _ hv
 
-theorem recurrent_label_sbisim (P : Label E → Prop) (t u : CTree E B X) :
+theorem recurrent_label_sbisim (P : Label.{u,0} E → Prop) (t u : CTree.{u,0} E B X) :
     t ~ u → RecurrentLabel P t → RecurrentLabel P u := by
   revert t u
   coinduction R _ cih

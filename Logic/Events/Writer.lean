@@ -40,7 +40,7 @@ def indexed_after {A : Type u} (P : A → Prop) (lower : Nat) (o : Indexed A) : 
 def log {S : Type u} {B : Effect.{u}} (s : S) : CTree (writerE S) B PUnit :=
   .vis (E := writerE S) s fun _ => pure ⟨⟩
 
-abbrev ctreeW (W : Type u) (B : Effect.{u}) := CTree (writerE W) B
+abbrev ctreeW (W : Type u) (B : Effect.{u}) := CTree.{u,0} (writerE W) B
 abbrev InstrM (W : Type u) (B : Effect.{u}) (St : Type u) := StateT St (ctreeW W B)
 
 theorem log_vis {W : Type u} {B : Effect.{u}} {X : Type u} (o : W) (t : ctreeW W B X) :
@@ -51,7 +51,7 @@ variable {E B : Effect.{u}} {W St : Type u}
 
 /-- Instrument a semantic handler `h` with an observation function: after each event, log the
 observation if there is one. -/
-def h_instr (h : (e : E.I) → StateT St (CTree void1 B) (E.O e))
+def h_instr (h : (e : E.I) → StateT St (CTree.{u,0} void1 B) (E.O e))
     (obs : (e : E.I) → E.O e → St → Option W) : (e : E.I) → InstrM W B St (E.O e) :=
   fun e s =>
     translate (fun e => (e : PEmpty).elim) (h e s) >>= fun p =>

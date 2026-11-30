@@ -66,27 +66,27 @@ def rr_return_picks : Nat → Nat → List Nat
 variable {E F B : Effect.{u}} {X : Type u}
 
 /-- `m+1` alternatives: a single one is taken directly, more are a hidden branch. -/
-def br_alts [Bn -< B] : (m : Nat) → (Fin (m + 1) → CTree E B X) → CTree E B X
+def br_alts [Bn -< B] : (m : Nat) → (Fin (m + 1) → CTree.{_,0} E B X) → CTree.{_,0} E B X
   | 0, k => k 0
   | m + 1, k => CTree.brn (m + 2) k
 
 open Coinduction in
-theorem br_alts_sbisim [Bn -< B] (m : Nat) {k k' : Fin (m + 1) → CTree E B X}
+theorem br_alts_sbisim [Bn -< B] (m : Nat) {k k' : Fin (m + 1) → CTree.{_,0} E B X}
     (h : ∀ a, k a ~ k' a) : br_alts m k ~ br_alts m k' := by
   cases m with
   | zero => exact h 0
   | succ m => exact sb_br_id _ _ _ fun _ => h _
 
-theorem trans_br_alts_inv [Bn -< B] (m : Nat) {k : Fin (m + 1) → CTree E B X} {l : Label E}
-    {t' : CTree E B X} (h : trans l (br_alts m k) t') : ∃ a, trans l (k a) t' := by
+theorem trans_br_alts_inv [Bn -< B] (m : Nat) {k : Fin (m + 1) → CTree.{_,0} E B X} {l : Label.{_,0} E}
+    {t' : CTree.{_,0} E B X} (h : trans l (br_alts m k) t') : ∃ a, trans l (k a) t' := by
   cases m with
   | zero => exact ⟨0, h⟩
   | succ m =>
     obtain ⟨n, h⟩ := trans_br'_inv (B₁ := Bn) (c := ⟨m + 2⟩) (k := fun x => k x.down) h
     exact ⟨_, h⟩
 
-theorem trans_br_alts [Bn -< B] [LawfulSubeffect Bn B] (m : Nat) {k : Fin (m + 1) → CTree E B X}
-    {l : Label E} (a : Fin (m + 1)) {t' : CTree E B X} (h : trans l (k a) t') :
+theorem trans_br_alts [Bn -< B] [LawfulSubeffect Bn B] (m : Nat) {k : Fin (m + 1) → CTree.{_,0} E B X}
+    {l : Label.{_,0} E} (a : Fin (m + 1)) {t' : CTree.{_,0} E B X} (h : trans l (k a) t') :
     trans l (br_alts m k) t' := by
   cases m with
   | zero => rwa [fin1_eq a] at h
@@ -95,8 +95,8 @@ theorem trans_br_alts [Bn -< B] [LawfulSubeffect Bn B] (m : Nat) {k : Fin (m + 1
 open Coinduction in
 /-- Interpreting a state handler through the alternatives. -/
 theorem interp_state_br_alts_sb [Bn -< B] {S : Type u}
-    (h : (e : E.I) → StateT S (CTree F B) (E.O e))
-    (m : Nat) (k : Fin (m + 1) → CTree E B X) (s : S) :
+    (h : (e : E.I) → StateT S (CTree.{_,0} F B) (E.O e))
+    (m : Nat) (k : Fin (m + 1) → CTree.{_,0} E B X) (s : S) :
     interp_state h (br_alts m k) s ~ br_alts m (fun a => interp_state h (k a) s) := by
   cases m with
   | zero => exact sbisim_refl _

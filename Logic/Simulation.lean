@@ -142,7 +142,7 @@ end PrefixStable
 /-! ## Shallow simulations between two Kripke structures on the same models -/
 
 section ShallowKripkeSim
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {B : Effect.{u}}
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}}
   (KS KT : Kripke M E B) (ER : event_rel E) (RV : X → X → Prop)
   (Fr : M E B X → M E B X → Prop)
   (sim_l : ∀ t t' w w' t1 w1, Fr t t' → simW ER RV w w' → KS.ktrans t w t1 w1 →
@@ -206,9 +206,9 @@ include HP
 
 include sim_r in
 theorem sim_agc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
-    (h : gfp (@agcF M E B KS X P) t w) : gfp (@agcF M E B KT X P') t' w' :=
+    (h : (@agcF M E B KS X P).gfp t w) : (@agcF M E B KT X P').gfp t' w' :=
   le_gfp (b := @agcF M E B KT X P')
-    (x := fun t' w' => ∃ t w, Fr t t' ∧ simW ER RV w w' ∧ gfp (@agcF M E B KS X P) t w)
+    (x := fun t' w' => ∃ t w, Fr t t' ∧ simW ER RV w w' ∧ (@agcF M E B KS X P).gfp t w)
     (fun t' w' ⟨t, w, hF, hW, h⟩ =>
       sim_anc KS KT ER RV Fr sim_l sim_r P P' _ _ HP (fun t _ w _ hF hW h => ⟨t, w, hF, hW, h⟩)
         t t' w w' hF hW (gfp_pfp (b := @agcF M E B KS X P) t w h))
@@ -216,21 +216,21 @@ theorem sim_agc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
 
 include sim_r in
 theorem sim_agc_chain (R : Rel (M E B X) (World E)) (hR : Chain (@agcF M E B KT X P') R)
-    (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : gfp (@agcF M E B KS X P) t w) :
+    (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : (@agcF M E B KS X P).gfp t w) :
     R t' w' :=
   gfp_le_chain hR t' w' (sim_agc KS KT ER RV Fr sim_l sim_r P P' HP t t' w w' hF hW h)
 
 theorem sim_egc (t t' w w') (hF : Fr t t') (hW : simW ER RV w w')
-    (h : gfp (@egcF M E B KS X P) t w) : gfp (@egcF M E B KT X P') t' w' :=
+    (h : (@egcF M E B KS X P).gfp t w) : (@egcF M E B KT X P').gfp t' w' :=
   le_gfp (b := @egcF M E B KT X P')
-    (x := fun t' w' => ∃ t w, Fr t t' ∧ simW ER RV w w' ∧ gfp (@egcF M E B KS X P) t w)
+    (x := fun t' w' => ∃ t w, Fr t t' ∧ simW ER RV w w' ∧ (@egcF M E B KS X P).gfp t w)
     (fun t' w' ⟨t, w, hF, hW, h⟩ =>
       sim_enc KS KT ER RV Fr sim_l P P' _ _ HP (fun t _ w _ hF hW h => ⟨t, w, hF, hW, h⟩)
         t t' w w' hF hW (gfp_pfp (b := @egcF M E B KS X P) t w h))
     t' w' ⟨t, w, hF, hW, h⟩
 
 theorem sim_egc_chain (R : Rel (M E B X) (World E)) (hR : Chain (@egcF M E B KT X P') R)
-    (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : gfp (@egcF M E B KS X P) t w) :
+    (t t' w w') (hF : Fr t t') (hW : simW ER RV w w') (h : (@egcF M E B KS X P).gfp t w) :
     R t' w' :=
   gfp_le_chain hR t' w' (sim_egc KS KT ER RV Fr sim_l P P' HP t t' w w' hF hW h)
 
@@ -263,7 +263,7 @@ theorem sim_done_of (x : X) (w z z' : World E) (hW : simW ER RV z z') (hD : Done
 end DoneTransport
 
 section KripkeSim
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {B : Effect.{u}} [K : Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}} [K : Kripke M E B]
   (ER : event_rel E) (RV : X → X → Prop) (Fr : M E B X → M E B X → Prop)
   (sim_l : ∀ t t' w w' t1 w1, Fr t t' → simW ER RV w w' → ktrans t w t1 w1 →
     ∃ t1' w1', ktrans t' w' t1' w1' ∧ Fr t1 t1' ∧ simW ER RV w1 w1')
@@ -339,7 +339,7 @@ end KripkeSim
 /-! ## Atomic transport -/
 
 section AtomicTransport
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {B : Effect.{u}} [Kripke M E B]
 
 theorem prefix_stable_framer (X : Type u) (ER : event_rel E) (RV : X → X → Prop) (p : TiclL E)
     (hS : prefix_stable ER RV p) : impl_ticl M B X (framer X false ER RV p) p := by

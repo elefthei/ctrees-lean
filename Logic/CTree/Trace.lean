@@ -27,11 +27,11 @@ def emit_list (xs : List W) (t : ctreeW W B X) : ctreeW W B X :=
   xs.foldr (fun o k => log o >>= fun _ => k) t
 
 /-- The logged values of a label list. -/
-def label_logs (labels : List (Label (writerE W))) : List W :=
+def label_logs (labels : List (Label.{u,0} (writerE W))) : List W :=
   labels.flatMap fun | .obs o _ => [o] | _ => []
 
 /-- The number of silent labels in a label list. -/
-def label_taus (labels : List (Label (writerE W))) : Nat :=
+def label_taus (labels : List (Label.{u,0} (writerE W))) : Nat :=
   (labels.filter fun | .tau => true | _ => false).length
 
 /-- The world reached after observing the logs `xs` from `w`. -/
@@ -126,13 +126,13 @@ theorem emit_list_chain {R : Rel (ctreeW W B X) (ctreeW W B X)} (hR : Chain (sb 
   | cons o rest ih => simpa using vis_chain hR (E := writerE W) o fun _ => ih
 
 /-- A finite execution of `t` along the labels `labels`, ending in `v`. -/
-inductive FiniteSteps {X : Type u} : CTree E B X → List (Label E) → CTree E B X → Prop
-  | nil (t : CTree E B X) : FiniteSteps t [] t
-  | cons {t u v : CTree E B X} {l : Label E} {labels : List (Label E)} :
+inductive FiniteSteps {X : Type u} : CTree.{u,0} E B X → List (Label.{u,0} E) → CTree.{u,0} E B X → Prop
+  | nil (t : CTree.{u,0} E B X) : FiniteSteps t [] t
+  | cons {t u v : CTree.{u,0} E B X} {l : Label.{u,0} E} {labels : List (Label.{u,0} E)} :
       trans l t u → FiniteSteps u labels v → FiniteSteps t (l :: labels) v
 
 /-- The labels of one turn: a silent step followed by the turn's logs. -/
-def turn_labels (logs : List W) : List (Label (writerE W)) :=
+def turn_labels (logs : List W) : List (Label.{u,0} (writerE W)) :=
   .tau :: logs.map fun o => .obs (E := writerE W) o ⟨⟩
 
 theorem turn_labels_nonempty (logs : List W) : turn_labels logs ≠ [] := nofun
@@ -147,14 +147,14 @@ theorem label_taus_turn_labels (logs : List W) : label_taus (turn_labels logs) =
   | nil => rfl
   | cons o logs ih => simp [turn_labels, label_taus]
 
-theorem finite_steps_app {t u v : CTree E B X} {left right : List (Label E)}
+theorem finite_steps_app {t u v : CTree.{u,0} E B X} {left right : List (Label.{u,0} E)}
     (h₁ : FiniteSteps t left u) (h₂ : FiniteSteps u right v) : FiniteSteps t (left ++ right) v := by
   induction h₁ with
   | nil => exact h₂
   | cons hs _ ih => exact .cons hs (ih h₂)
 
-theorem finite_steps_sbisim {t t' : CTree E B X} {labels : List (Label E)}
-    (h : FiniteSteps t labels t') : ∀ u : CTree E B X, t ~ u →
+theorem finite_steps_sbisim {t t' : CTree.{u,0} E B X} {labels : List (Label.{u,0} E)}
+    (h : FiniteSteps t labels t') : ∀ u : CTree.{u,0} E B X, t ~ u →
       ∃ u', FiniteSteps u labels u' ∧ t' ~ u' := by
   induction h with
   | nil t => exact fun u he => ⟨u, .nil u, he⟩
@@ -193,32 +193,32 @@ Each chunk must be nonempty: an empty chunk cannot witness progress of a stuck t
 productivity of the realization is genuine. -/
 
 /-- One round of `realizes`: chunk `k` is nonempty and leads to a tree realizing chunk `k+1`. -/
-def realizesF (chunks : Nat → List (Label E)) : Mon (Rel Nat (CTree E B X)) where
-  body R k t := ∃ next, chunks k ≠ [] ∧ FiniteSteps t (chunks k) next ∧ R (k + 1) next
-  mono h _ _ := fun ⟨next, hne, hs, hR⟩ => ⟨next, hne, hs, h _ _ hR⟩
+def realizesF (chunks : Nat → List (Label.{u,0} E)) : Rel Nat (CTree.{u,0} E B X) →o Rel Nat (CTree.{u,0} E B X) where
+  toFun R k t := ∃ next, chunks k ≠ [] ∧ FiniteSteps t (chunks k) next ∧ R (k + 1) next
+  monotone' _ _ h _ _ := fun ⟨next, hne, hs, hR⟩ => ⟨next, hne, hs, h _ _ hR⟩
 
 /-- `t` executes `chunks k`, `chunks (k+1)`, … forever (Rocq coinductive `realizes`). -/
-def realizes (chunks : Nat → List (Label E)) : Rel Nat (CTree E B X) := gfp (realizesF chunks)
+def realizes (chunks : Nat → List (Label.{u,0} E)) : Rel Nat (CTree.{u,0} E B X) := (realizesF chunks).gfp
 
-theorem realizes_unfold {chunks : Nat → List (Label E)} {k : Nat} {t : CTree E B X} :
+theorem realizes_unfold {chunks : Nat → List (Label.{u,0} E)} {k : Nat} {t : CTree.{u,0} E B X} :
     realizes chunks k t ↔
       ∃ next, chunks k ≠ [] ∧ FiniteSteps t (chunks k) next ∧ realizes chunks (k + 1) next :=
   ⟨fun h => gfp_pfp (b := realizesF chunks) k t h,
    fun h => b_chain (gfp_chain (realizesF chunks)) k t h⟩
 
 /-- The Rocq constructor `realizes_next`. -/
-theorem realizes_next {chunks : Nat → List (Label E)} {k : Nat} {t : CTree E B X}
-    (next : CTree E B X) (hne : chunks k ≠ []) (hs : FiniteSteps t (chunks k) next)
+theorem realizes_next {chunks : Nat → List (Label.{u,0} E)} {k : Nat} {t : CTree.{u,0} E B X}
+    (next : CTree.{u,0} E B X) (hne : chunks k ≠ []) (hs : FiniteSteps t (chunks k) next)
     (h : realizes chunks (k + 1) next) : realizes chunks k t :=
   realizes_unfold.2 ⟨next, hne, hs, h⟩
 
 /-- Coinduction principle for `realizes` (Rocq `cofix`). -/
-theorem realizes_coind {chunks : Nat → List (Label E)} (P : Nat → CTree E B X → Prop)
+theorem realizes_coind {chunks : Nat → List (Label.{u,0} E)} (P : Nat → CTree.{u,0} E B X → Prop)
     (h : ∀ k t, P k t → ∃ next, chunks k ≠ [] ∧ FiniteSteps t (chunks k) next ∧ P (k + 1) next)
-    {k : Nat} {t : CTree E B X} (hP : P k t) : realizes chunks k t :=
+    {k : Nat} {t : CTree.{u,0} E B X} (hP : P k t) : realizes chunks k t :=
   le_gfp (b := realizesF chunks) (x := P) h k t hP
 
-theorem realizes_sbisim {chunks : Nat → List (Label E)} {k : Nat} {t u : CTree E B X}
+theorem realizes_sbisim {chunks : Nat → List (Label.{u,0} E)} {k : Nat} {t u : CTree.{u,0} E B X}
     (he : t ~ u) (h : realizes chunks k t) : realizes chunks k u := by
   refine realizes_coind (fun k u => ∃ t, t ~ u ∧ realizes chunks k t) ?_ ⟨t, he, h⟩
   rintro k u ⟨t, he, h⟩
@@ -227,19 +227,19 @@ theorem realizes_sbisim {chunks : Nat → List (Label E)} {k : Nat} {t u : CTree
   exact ⟨next', hne, hs', next, hn', hn⟩
 
 /-- Initialization extends chunk zero without changing later turn indices. -/
-def prepend_chunk (pre : List (Label E)) (chunks : Nat → List (Label E)) : Nat → List (Label E)
+def prepend_chunk (pre : List (Label.{u,0} E)) (chunks : Nat → List (Label.{u,0} E)) : Nat → List (Label.{u,0} E)
   | 0 => pre ++ chunks 0
   | j + 1 => chunks (j + 1)
 
-theorem realizes_prepend_succ (pre : List (Label E)) (chunks : Nat → List (Label E)) (k : Nat)
-    (t : CTree E B X) (h : realizes chunks (k + 1) t) :
+theorem realizes_prepend_succ (pre : List (Label.{u,0} E)) (chunks : Nat → List (Label.{u,0} E)) (k : Nat)
+    (t : CTree.{u,0} E B X) (h : realizes chunks (k + 1) t) :
     realizes (prepend_chunk pre chunks) (k + 1) t := by
   refine realizes_coind (fun k t => ∃ j, k = j + 1 ∧ realizes chunks k t) ?_ ⟨k, rfl, h⟩
   rintro _ t ⟨j, rfl, h⟩
   obtain ⟨next, hne, hs, hn⟩ := realizes_unfold.1 h
   exact ⟨next, hne, hs, j + 1, rfl, hn⟩
 
-theorem realizes_emit_list_prefix (init : List W) (chunks : Nat → List (Label (writerE W)))
+theorem realizes_emit_list_prefix (init : List W) (chunks : Nat → List (Label.{u,0} (writerE W)))
     (t : ctreeW W B X) (h : realizes chunks 0 t) :
     realizes (prepend_chunk (init.map fun o => .obs (E := writerE W) o ⟨⟩) chunks) 0
       (emit_list init t) := by
@@ -250,10 +250,10 @@ theorem realizes_emit_list_prefix (init : List W) (chunks : Nat → List (Label 
   exact fun _ => hne
 
 /-- Any tree bisimilar to a root of a chunked sequence realizes its suffix. -/
-theorem realizes_from_steps (chunks : Nat → List (Label E)) (roots : Nat → CTree E B X)
+theorem realizes_from_steps (chunks : Nat → List (Label.{u,0} E)) (roots : Nat → CTree.{u,0} E B X)
     (hne : ∀ k, chunks k ≠ [])
     (hstep : ∀ k, ∃ next, FiniteSteps (roots k) (chunks k) next ∧ next ~ roots (k + 1)) :
-    ∀ k (t : CTree E B X), t ~ roots k → realizes chunks k t := by
+    ∀ k (t : CTree.{u,0} E B X), t ~ roots k → realizes chunks k t := by
   intro k t he
   refine realizes_coind (fun k t => t ~ roots k) ?_ he
   intro k t he
@@ -266,7 +266,7 @@ theorem realizes_from_steps (chunks : Nat → List (Label E)) (roots : Nat → C
 /-- `n` guards around `t` (the writer instance of `guards`). -/
 abbrev rr_guards (n : Nat) (t : ctreeW W B X) : ctreeW W B X := guards n t
 
-theorem rr_guards_trans (n : Nat) {l : Label (writerE W)} {t u : ctreeW W B X} (h : trans l t u) :
+theorem rr_guards_trans (n : Nat) {l : Label.{u,0} (writerE W)} {t u : ctreeW W B X} (h : trans l t u) :
     trans l (rr_guards n t) u := by
   induction n with
   | zero => exact h
@@ -276,21 +276,21 @@ theorem rr_guards_trans (n : Nat) {l : Label (writerE W)} {t u : ctreeW W B X} (
 after finite guard blocks. -/
 inductive RrAlignF (R : Rel (ctreeW W B X) (ctreeW W B X)) : Rel (ctreeW W B X) (ctreeW W B X)
   | guard {t u : ctreeW W B X} (n m : Nat) (t' u' : ctreeW W B X) :
-      t = rr_guards (n + 1) t' → u = rr_guards (m + 1) u' → R t' u' → RrAlignF R t u
+      t ≅ rr_guards (n + 1) t' → u ≅ rr_guards (m + 1) u' → R t' u' → RrAlignF R t u
   | log {t u : ctreeW W B X} (n m : Nat) (o : W) (t' u' : ctreeW W B X) :
-      t = rr_guards n (.vis (E := writerE W) o fun _ => t') →
-      u = rr_guards m (.vis (E := writerE W) o fun _ => u') → R t' u' → RrAlignF R t u
+      t ≅ rr_guards n (.vis (E := writerE W) o fun _ => t') →
+      u ≅ rr_guards m (.vis (E := writerE W) o fun _ => u') → R t' u' → RrAlignF R t u
 
 /-- The functor of `rr_aligned`. -/
-def rr_alignF : Mon (Rel (ctreeW W B X) (ctreeW W B X)) where
-  body := RrAlignF
-  mono h _ _
+def rr_alignF : Rel (ctreeW W B X) (ctreeW W B X) →o Rel (ctreeW W B X) (ctreeW W B X) where
+  toFun := RrAlignF
+  monotone' _ _ h _ _
     | .guard n m t' u' ht hu hR => .guard n m t' u' ht hu (h _ _ hR)
     | .log n m o t' u' ht hu hR => .log n m o t' u' ht hu (h _ _ hR)
 
 /-- Guard/log alignment: a silent round consumes a guard on both sides, so finite prefixes cannot
 turn silent divergence into a visible event (Rocq coinductive `rr_aligned`). -/
-def rr_aligned : Rel (ctreeW W B X) (ctreeW W B X) := gfp (rr_alignF (W := W) (B := B) (X := X))
+def rr_aligned : Rel (ctreeW W B X) (ctreeW W B X) := (rr_alignF (W := W) (B := B) (X := X)).gfp
 
 theorem rr_aligned_unfold {t u : ctreeW W B X} : rr_aligned t u ↔ RrAlignF rr_aligned t u :=
   ⟨fun h => gfp_pfp (b := rr_alignF) t u h, fun h => b_chain (gfp_chain rr_alignF) t u h⟩
@@ -302,14 +302,14 @@ theorem rr_aligned_coind (R : Rel (ctreeW W B X) (ctreeW W B X))
 
 /-- The Rocq constructor `rr_align_guard`. -/
 theorem rr_align_guard {t u : ctreeW W B X} (n m : Nat) (t' u' : ctreeW W B X)
-    (ht : t = rr_guards (n + 1) t') (hu : u = rr_guards (m + 1) u') (h : rr_aligned t' u') :
+    (ht : t ≅ rr_guards (n + 1) t') (hu : u ≅ rr_guards (m + 1) u') (h : rr_aligned t' u') :
     rr_aligned t u :=
   rr_aligned_unfold.2 (.guard n m t' u' ht hu h)
 
 /-- The Rocq constructor `rr_align_log`. -/
 theorem rr_align_log {t u : ctreeW W B X} (n m : Nat) (o : W) (t' u' : ctreeW W B X)
-    (ht : t = rr_guards n (.vis (E := writerE W) o fun _ => t'))
-    (hu : u = rr_guards m (.vis (E := writerE W) o fun _ => u')) (h : rr_aligned t' u') :
+    (ht : t ≅ rr_guards n (.vis (E := writerE W) o fun _ => t'))
+    (hu : u ≅ rr_guards m (.vis (E := writerE W) o fun _ => u')) (h : rr_aligned t' u') :
     rr_aligned t u :=
   rr_aligned_unfold.2 (.log n m o t' u' ht hu h)
 
@@ -324,61 +324,72 @@ theorem rr_aligned_sym {t u : ctreeW W B X} (h : rr_aligned t u) : rr_aligned u 
   | .guard n m t' u' ht hu h => exact .guard m n u' t' hu ht h
   | .log n m o t' u' ht hu h => exact .log m n o u' t' hu ht h
 
+private theorem rr_aligned_of_equ {a b t u : ctreeW W B X} (ht : a ≅ t) (hu : b ≅ u)
+    (h : rr_aligned t u) : rr_aligned a b := by
+  cases rr_aligned_unfold.1 h with
+  | guard n m t' u' et eu ha =>
+    exact rr_align_guard n m t' u' (equ_trans ht et) (equ_trans hu eu) ha
+  | log n m o t' u' et eu ha =>
+    exact rr_align_log n m o t' u' (equ_trans ht et) (equ_trans hu eu) ha
+
 /-- An aligned tree is a stack of guards over a guard or a log, so neither `br`, `step` nor `ret`
-can appear at its head. Rocq's `go T` is a tree `t` with `t.unfold = T`. -/
-theorem rr_aligned_match {l : Label (writerE W)} {T : CTreeF (writerE W) B X (ctreeW W B X)}
+can appear at its head. Rocq's `go T` is a tree `t` with `t.observe = T`. -/
+theorem rr_aligned_match {l : Label.{u,0} (writerE W)} {T : CTreeF (writerE W) B X (ctreeW W B X)}
     {next : ctreeW W B X} (tr : Trans_ l T next) :
-    ∀ t u, t.unfold = T → rr_aligned t u → ∃ u', trans l u u' ∧ rr_aligned next u' := by
+    ∀ t u, t.observe = T → rr_aligned t u → ∃ u', trans l u u' ∧ rr_aligned next u' := by
   induction tr with
-  | br x _ _ =>
+  | br | step | val =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
-    | guard n m t' u' e _ _ => subst e; simp at ht
-    | log n m o t' u' e _ _ => subst e; cases n <;> simp at ht
+    | guard n m t' u' et _ _ =>
+      have he := equ_unfold.1 et
+      rw [ht] at he
+      cases he
+    | log n m o t' u' et _ _ =>
+      have he := equ_unfold.1 et
+      rw [ht] at he
+      cases n <;> cases he
   | @guard t0 _ _ _ ih =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
     | guard n m t' u' et eu ha =>
-      subst et eu
-      simp only [guards_succ, unfold_guard, CTreeF.guard.injEq] at ht
-      subst ht
-      cases n with
-      | zero =>
-        obtain ⟨v, hv, hn⟩ := ih t' u' rfl ha
-        exact ⟨v, rr_guards_trans (m + 1) hv, hn⟩
-      | succ n => exact ih _ _ rfl (rr_align_guard n m t' u' rfl rfl ha)
+      have he := equ_unfold.1 et
+      rw [ht] at he
+      cases he with
+      | guard hchild =>
+        cases n with
+        | zero =>
+          obtain ⟨v, hv, hn⟩ := ih t0 u' rfl (rr_aligned_of_equ hchild (equ_refl _) ha)
+          obtain ⟨a, tr, hav⟩ := trans_equ_r eu (rr_guards_trans (m + 1) hv)
+          exact ⟨a, tr, rr_aligned_of_equ (equ_refl _) hav hn⟩
+        | succ n => exact ih t0 u rfl (rr_align_guard n m t' u' hchild eu ha)
     | log n m o t' u' et eu ha =>
-      subst et eu
+      have he := equ_unfold.1 et
+      rw [ht] at he
       cases n with
-      | zero => simp at ht
+      | zero => cases he
       | succ n =>
-        simp only [guards_succ, unfold_guard, CTreeF.guard.injEq] at ht
-        subst ht
-        exact ih _ _ rfl (rr_align_log n m o t' u' rfl rfl ha)
-  | step =>
-    intro t u ht h
-    cases rr_aligned_unfold.1 h with
-    | guard n m t' u' e _ _ => subst e; simp at ht
-    | log n m o t' u' e _ _ => subst e; cases n <;> simp at ht
+        cases he with
+        | guard hchild => exact ih t0 u rfl (rr_align_log n m o t' u' hchild eu ha)
   | @obs e k x =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
-    | guard n m t' u' et _ _ => subst et; simp at ht
+    | guard n m t' u' et _ _ =>
+      have he := equ_unfold.1 et
+      rw [ht] at he
+      cases he
     | log n m o t' u' et eu ha =>
-      subst et eu
+      have he := equ_unfold.1 et
+      rw [ht] at he
       cases n with
-      | succ n => simp at ht
+      | succ n => cases he
       | zero =>
-        simp only [guards_zero, unfold_vis] at ht
-        cases ht
-        exact ⟨u', rr_guards_trans m (trans_vis (E := writerE W) x _), ha⟩
-  | val =>
-    intro t u ht h
-    cases rr_aligned_unfold.1 h with
-    | guard n m t' u' e _ _ => subst e; simp at ht
-    | log n m o t' u' e _ _ => subst e; cases n <;> simp at ht
+        cases he with
+        | vis _ hk =>
+          obtain ⟨v, tr, hv⟩ := trans_equ_r eu (rr_guards_trans m (trans_vis (E := writerE W) x _))
+          exact ⟨v, tr, rr_aligned_of_equ (hk x) hv ha⟩
 
-theorem rr_aligned_trans {t u next : ctreeW W B X} {l : Label (writerE W)} (h : rr_aligned t u)
+theorem rr_aligned_trans {t u next : ctreeW W B X} {l : Label.{u,0} (writerE W)} (h : rr_aligned t u)
     (tr : trans l t next) : ∃ other, trans l u other ∧ rr_aligned next other :=
   rr_aligned_match tr t u rfl h
 
@@ -467,21 +478,21 @@ an empty batch cannot satisfy the productivity premise of `emit_batches_bisim`. 
 
 /-- The batch loop: round `j` logs `batch j` and continues with `next j`. -/
 def emit_batches (batch : I → List W) (next : I → I) (i : I) : ctreeW W B X :=
-  CTree.iter (fun j => emit_list (batch j) (pure (Sum.inl (next j)))) i
+  CTree.iter i fun j => emit_list (batch j) (pure (Sum.inl (next j)))
 
 /-- The raw unfolding: the administrative guard of `iter` is retained. -/
 theorem emit_batches_unfold (batch : I → List W) (next : I → I) (i : I) :
-    (emit_batches batch next i : ctreeW W B X) =
+    (emit_batches batch next i : ctreeW W B X) ≅
       emit_list (batch i) (.guard (emit_batches batch next (next i))) := by
-  rw [emit_batches, unfold_iter, emit_list_ret_bind]
-  rfl
+  apply equ_trans iter_unfold
+  rw [emit_list_ret_bind]
+  exact equ_refl _
 
 /-- The same unfolding after absorbing the administrative guard. -/
 theorem emit_batches_unfold_sbisim (batch : I → List W) (next : I → I) (i : I) :
     (emit_batches batch next i : ctreeW W B X) ~
       emit_list (batch i) (emit_batches batch next (next i) : ctreeW W B X) := by
-  rw [emit_batches_unfold]
-  exact emit_list_sbisim _ (sb_guard _)
+  exact sbisim_equ_l (emit_batches_unfold batch next i) (emit_list_sbisim _ (sb_guard _))
 
 /-- A root family that emits its own batch each round is the batch loop. The nonempty-batch
 premise is essential: silent self-equations alone do not justify this coinduction. -/
@@ -520,7 +531,7 @@ theorem emit_batches_prefix (batch : I → List W) (next : I → I) (n : Nat) (i
 
 /-- Identical bodies followed by scheduler steps yield bisimilar families; the index retains every
 state component used by either run. -/
-theorem sbisim_step_family (left right : I → CTree E B X) (body : I → CTree E B A)
+theorem sbisim_step_family (left right : I → CTree.{u,0} E B X) (body : I → CTree.{u,0} E B A)
     (next : I → A → I) (Inv : I → Prop)
     (hleft : ∀ i, Inv i → left i ~ (body i >>= fun a => .step (left (next i a))))
     (hright : ∀ i, Inv i → right i ~ (body i >>= fun a => .step (right (next i a))))
@@ -529,7 +540,7 @@ theorem sbisim_step_family (left right : I → CTree E B X) (body : I → CTree 
   coinduction R hR cih
   intro i hi
   refine sbisim_clos_sb (.step hR) _ _ _ _ (hleft i hi) ?_ (sbisim_symm (hright i hi))
-  exact sb_chain_bind_eq (.step hR) (body i) fun a =>
+  exact sb_chain_bind_eq (.step hR) (sbisim_refl (body i)) fun a =>
     step_sb_step_gen rfl (cih (next i a) (hnext i a hi))
 
 /-- Identical bodies and logged scheduler picks yield bisimilar families. -/
@@ -544,7 +555,7 @@ theorem sbisim_log_family (left right : I → ctreeW W B X) (body : I → ctreeW
   coinduction R hR cih
   intro i hi
   refine sbisim_clos_sb (.step hR) _ _ _ _ (hleft i hi) ?_ (sbisim_symm (hright i hi))
-  exact sb_chain_bind_eq (.step hR) (body i) fun a =>
+  exact sb_chain_bind_eq (.step hR) (sbisim_refl (body i)) fun a =>
     step_sb_vis_id_gen (E := writerE W) (pick i) _ _ fun _ => ⟨cih (next i a) (hnext i a hi), rfl⟩
 
 -- Not ported: nothing (every Rocq declaration has a Lean counterpart; `≅` lemmas such as

@@ -21,8 +21,12 @@ Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to large
 
 ## Conventions
 
-- `CTree E B R` is inductive syntax in `Type (u+1)` for `R : Type u`. `iter i step` takes the state
-  first, and `observe` computes one layer. `map` and `bind` are structural; the monad laws hold for `=`.
+- `CTree.{u,v} E B R` keeps events in `Type u`. Return values and loop states live in
+  `Type (max u v)`; the syntax lives one universe higher. Thus a loop at `CTree.{0,1}` can
+  store a `CTree.{0,0}` as its state. `iter i step` takes the state first, and `observe` computes
+  one layer. `map` and `bind` are structural; the monad laws hold for `=`.
+- `CTree.lift` moves a tree to a larger loop-state universe without changing its events or
+  branches. Return values become `ULift`s; `observe_lift` describes the change in one layer.
 - `=` is syntactic. Rocq's `equ eq` is `≅` (`equ := OrderHom.gfp equF`). Use `equ_coind` or
   `equ_coind_upto` to compare observations. Loop unfoldings such as `iter_unfold` yield `≅`, not `=`.
 - `sbisim L := OrderHom.gfp (sb L)`; `~` specialises it to equal labels. Both `≅` and `~` are
@@ -50,12 +54,26 @@ Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to large
 
 ## Migration status
 
-The following sources are retained for downstream migration. They are not exported by `CTree`
-or built by `lake build`:
+`CTree` exports structural `translate`, `interp`, and `interp_state`. The state interpreter
+threads `(value, state)` pairs; its bind equation is syntactic equality and its loop unfolding
+is structural equality (`≅`). The generic fold, head, and handler-refinement APIs were removed.
+When applying `interp_state_unfold_iter` to a concrete sum type, Lean 4.36 can leave the
+generic and specialized match expressions stuck. `set_option smartUnfolding false in` on the
+consumer lets Lean compare their recursors without changing the statement.
 
-- `CTree/Misc/Head.lean`
-- `CTree/Interp/{Fold,FoldCTree,FoldStateT,Refine}.lean`
-- `Logic/`, `Lang/`, `Examples/`, and `Test/Logic.lean`
+The scheduler-free TICL modules build individually. To check the Phase 2a gate in Bash:
+
+```sh
+lake build Logic.Utils.{Utils,Relations,Lists,Maps,Vectors,Execution} \
+  Logic.Sep.{Pcm,HeapModel} Logic.Events.{Writer,Heap,Yield} \
+  Logic.{World,Kripke,Syntax,Semantics,Setoid,Congruence,Simulation} \
+  Logic.CTree.{SBisimGrind,Core,Trace,Trans,CanStep,AX,AF,AG,EX,EF,EG,Ret,Bind,Sim,Heap,Iter,Soundness,TraceRules,State} \
+  Logic.Yield.Scheduler Logic.Interp.{State,Refine,Heap}
+```
+
+`Logic.lean`, the scheduler-dependent modules, `Lang`, `Examples`, and `Test/Logic.lean`
+remain outside the default build. `Logic.Yield.Scheduler` contains only the policy and
+finite-alternative helpers, not the pool interpreter.
 
 When porting them, drop imports of removed modules. Case-split on `observe t` for transition
 proofs, use `≅` for behavioural unfoldings and `~` to discard guards. Use structural recursion
