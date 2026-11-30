@@ -75,6 +75,19 @@ example (t u : CTree E B R) (k : R → CTree E B Nat) (h : t ~ u) :
 example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
     iter i s ~ s i >>= iterK s := sbisim_iter_unfold
 
+-- A body that always restarts the outer loop distinguishes flattening from dropping that loop.
+example :
+    let k : PUnit → CTree E B (PUnit ⊕ (PUnit ⊕ Nat)) := fun _ => .ret (.inr (.inl ⟨⟩))
+    ¬ (iter ⟨⟩ fun j => iter j k) ~ iter ⟨⟩ k := by
+  intro k h
+  have loops : (iter ⟨⟩ fun j => iter j k) ≅ spin :=
+    iter_equ (s := fun j => iter j k) (s' := fun _ => .ret (.inl PUnit.unit))
+      (fun _ => equ_of_observe_eq rfl) _
+  have silent := (isStuck_equ loops).2 spin_isStuck
+  have returns : trans (.val (Sum.inl PUnit.unit : PUnit ⊕ Nat)) (iter ⟨⟩ k) .stuck := Trans_.val
+  obtain ⟨l, u, hu, _, _⟩ := (sbisim_unfold.1 h).2 _ _ returns
+  exact silent l u hu
+
 example (c : B.I) : (spin : CTree E B Nat) ~ (spin_gen c : CTree E B Nat) :=
   sbisim_unfold.2 (isStuck_sb spin_isStuck (spin_gen_isStuck _))
 

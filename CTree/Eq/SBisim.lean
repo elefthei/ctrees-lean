@@ -463,6 +463,11 @@ theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
 theorem sbisim_iter_unfold {I : Type u} {i : I} {s : I → CTree E C (I ⊕ X)} :
     CTree.iter i s ~ s i >>= CTree.iterK s := equ_sbisim iter_unfold
 
+/-- Flattening nested iteration preserves strong bisimulation, with no restriction on `k`. -/
+theorem sbisim_iter_codiagonal {I : Type u} (k : I → CTree E C (I ⊕ (I ⊕ X))) (i : I) :
+    (CTree.iter i fun j => .iter j k) ~ (CTree.iter i fun j => Sum.elim Sum.inl id <$> k j) :=
+  equ_sbisim (iter_codiagonal k i)
+
 theorem sbisim_spin_unfold : (CTree.spin : CTree E C X) ~ (CTree.guard .spin : CTree E C X) :=
   equ_sbisim spin_unfold
 
