@@ -50,6 +50,10 @@ trees with different effect and return types using a label relation `L`. For equ
 `sbisim_clo_bind_eq` permits substitution of both a bisimilar tree and pointwise bisimilar
 continuations.
 
+Nested loops satisfy the codiagonal law (`iter_codiagonal` for `≅`, `sbisim_iter_codiagonal`
+for `~`). To flatten a body returning `I ⊕ (I ⊕ X)`, map both restart cases to `.inl` and the
+final result to `.inr`. The flattened loop takes the same guards as the nested one.
+
 Nondeterministic choice satisfies the expected laws up to `~`:
 
 ```lean

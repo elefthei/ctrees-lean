@@ -172,6 +172,39 @@ theorem iter_equ {s s' : I → CTree E B (I ⊕ X)} (h : ∀ j, s j ≅ s' j) (i
 section Loops
 variable {I : Type u} {i : I} {s : I → CTree E B (I ⊕ X)}
 
+/-- Codiagonal law: both ways of continuing a nested iteration become one guarded back edge. -/
+theorem iter_codiagonal (k : I → CTree E B (I ⊕ (I ⊕ X))) (i : I) :
+    (iter i fun j => iter j k) ≅ (iter i fun j => Sum.elim Sum.inl id <$> k j) := by
+  let inner := fun j => iter j k
+  let merge : I ⊕ (I ⊕ X) → I ⊕ X := Sum.elim Sum.inl id
+  let flat := fun j => merge <$> k j
+  let nestedK := fun z => iterK k z >>= iterK inner
+  let flatK := iterK flat ∘ merge
+  have resume (j : I) : (inner j >>= iterK inner).observe = (k j >>= nestedK).observe := calc
+    _ = ((k j >>= iterK k) >>= iterK inner).observe := by
+      simp only [observe_bind, inner, observe_iter]
+    _ = _ := by rw [bind_assoc]
+  have enter (j : I) := (observe_iter j inner).trans (resume j)
+  have single (j : I) : (iter j flat).observe = (k j >>= flatK).observe :=
+    (observe_iter j flat).trans (congrArg observe (bind_map merge (k j) (iterK flat)))
+  -- The residual body is shared; only the two continuations differ.
+  let S (a b : CTree E B X) := ∃ v : CTree E B (I ⊕ (I ⊕ X)),
+    a.observe = (v >>= nestedK).observe ∧ b.observe = (v >>= flatK).observe
+  refine equ_coind S ?_ _ _ ⟨k i, enter i, single i⟩
+  rintro a b ⟨v, ha, hb⟩
+  rw [ha, hb, observe_bind, observe_bind]
+  cases v.observe with
+  | ret z =>
+    rcases z with j | j | x
+    · exact .guard ⟨k j, resume j, single j⟩
+    · exact .guard ⟨k j, enter j, single j⟩
+    · exact .ret x
+  | stuck => exact .stuck
+  | step t => exact .step ⟨t, rfl, rfl⟩
+  | guard t => exact .guard ⟨t, rfl, rfl⟩
+  | vis e h => exact .vis e fun x => ⟨h x, rfl, rfl⟩
+  | br c h => exact .br c fun x => ⟨h x, rfl, rfl⟩
+
 theorem iter_unfold : iter i s ≅ s i >>= iterK s := equ_of_observe_eq (observe_iter i s)
 theorem spin_unfold : (spin : CTree E B X) ≅ .guard .spin := equ_of_observe_eq rfl
 theorem spinS_unfold : (spinS : CTree E B X) ≅ .step (.guard .spinS) := equ_of_observe_eq rfl
