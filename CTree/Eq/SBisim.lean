@@ -15,32 +15,37 @@ Rocq `step` on a goal `sbisim L t u` is `sbisim_unfold.2`; on a hypothesis it is
 -/
 
 @[expose] public section
+universe u v w
+
 namespace CTree
 open ITree (Effect)
 open Coinduction
 
-variable {E F C D : Effect.{u}} {X Y X' Y' : Type u}
+variable {E F C D : Effect.{u}} {X Y X' Y' : Type (max u v)}
 
 /-- The forward half of the bisimulation game. -/
-def ss (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+def ss (L : Label.{u,v} E → Label.{u,v} F → Prop) :
+    Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
   toFun R t u := ∀ l t', trans l t t' → ∃ l' u', trans l' u u' ∧ R t' u' ∧ L l l'
   monotone' _ _ h _ _ H l t' ht :=
     let ⟨l', u', h₁, h₂, h₃⟩ := H l t' ht
     ⟨l', u', h₁, h _ _ h₂, h₃⟩
 
 /-- The strong bisimulation functor. -/
-def sb (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
+def sb (L : Label.{u,v} E → Label.{u,v} F → Prop) :
+    Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
   toFun R t u := ss L R t u ∧ ss (flip L) (flip R) u t
   monotone' _ _ h t u H := ⟨(ss L).mono h t u H.1, (ss (flip L)).mono (fun a b => h b a) u t H.2⟩
 
 /-- Strong bisimulation. -/
-def sbisim (L : Label E → Label F → Prop) : Rel (CTree E C X) (CTree F D Y) := OrderHom.gfp (sb L)
+def sbisim (L : Label.{u,v} E → Label.{u,v} F → Prop) : Rel (CTree E C X) (CTree F D Y) :=
+  OrderHom.gfp (sb L)
 
 /-- Strong bisimulation with equal labels. -/
 scoped infix:50 " ~ " => sbisim Eq
 
 section Heterogeneous
-variable {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
+variable {L : Label.{u,v} E → Label.{u,v} F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
   {t : CTree E C X} {u : CTree F D Y}
 
 theorem sbisim_unfold : sbisim L t u ↔ sb L (sbisim L) t u :=
@@ -73,8 +78,23 @@ theorem ss_sb (h₁ : ss L R t u) (h₂ : ss (flip L) (flip R) u t) : sb L R t u
 
 end Heterogeneous
 
+theorem lift_sbisim {t : CTree E C X} {u : CTree E D Y} (h : t ~ u) :
+    CTree.lift.{u,v,w} t ~ CTree.lift u := by
+  revert t u
+  coinduction R _ ih
+  intro t u h
+  constructor
+  · intro l a ha
+    obtain ⟨l₀, t', rfl, rfl, ht'⟩ := trans_lift.1 ha
+    obtain ⟨_, u', hu', h', rfl⟩ := (sbisim_unfold.1 h).1 _ _ ht'
+    exact ⟨_, _, trans_lift.2 ⟨_, _, rfl, rfl, hu'⟩, ih h', rfl⟩
+  · intro l b hb
+    obtain ⟨l₀, u', rfl, rfl, hu'⟩ := trans_lift.1 hb
+    obtain ⟨_, t', ht', h', rfl⟩ := (sbisim_unfold.1 h).2 _ _ hu'
+    exact ⟨_, _, trans_lift.2 ⟨_, _, rfl, rfl, ht'⟩, ih h', rfl⟩
+
 section Homogeneous
-variable {L : Label E → Label E → Prop} {R : Rel (CTree E C X) (CTree E C X)}
+variable {L : Label.{u,v} E → Label.{u,v} E → Prop} {R : Rel (CTree E C X) (CTree E C X)}
 
 theorem ss_flip (hL : ∀ l l', L l l' → L l' l) {S : Rel (CTree E C X) (CTree E C X)}
     {t u : CTree E C X} (h : ss (flip L) S t u) : ss L S t u := fun l t' ht =>
@@ -135,7 +155,7 @@ theorem isStuck_sbisim {t u : CTree E C X} (h : sbisim L t u) (hu : isStuck u) :
 end Homogeneous
 
 section Equ
-variable {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
+variable {L : Label.{u,v} E → Label.{u,v} F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
   {t t' : CTree E C X} {u u' : CTree F D Y}
 
 private def equClosL : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
@@ -209,7 +229,7 @@ theorem sb_chain_bind_eq {R : Rel (CTree E C Y) (CTree E D Y)} (hR : Chain (sb E
   · intro S hS ih t u k k' h hk
     have hcont a b (hab : a ~ b) := ih a b k k' hab fun x => b_chain hS _ _ (hk x)
     obtain ⟨hf, hr⟩ := sbisim_unfold.1 h
-    have he : flip (@Eq (Label E)) = Eq := Std.Symm.flip_eq
+    have he : flip (@Eq (Label.{u,v} E)) = Eq := Std.Symm.flip_eq
     refine ⟨ss_bind_step hf hcont (fun x => (hk x).1), ?_⟩
     rw [he] at hr ⊢
     exact ss_bind_step hr (fun a b hab => hcont b a hab) fun x => by
@@ -228,7 +248,8 @@ theorem sbisim_bind_eq (t : CTree E C X) {k₁ k₂ : X → CTree E C X'} (h : �
     t >>= k₁ ~ t >>= k₂ :=
   sbisim_clo_bind_eq (sbisim_refl t) h
 
-theorem vis_chain_gen {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
+theorem vis_chain_gen {L : Label.{u,v} E → Label.{u,v} F → Prop}
+    {R : Rel (CTree E C X) (CTree F D Y)}
     (hR : Chain (sb L) R) (e : E.I) (e' : F.I) (k : E.O e → CTree E C X)
     (k' : F.O e' → CTree F D Y) (right : E.O e → F.O e') (left : F.O e' → E.O e)
     (h₁ : ∀ x, L (.obs e x) (.obs e' (right x))) (h₂ : ∀ y, L (.obs e (left y)) (.obs e' y))
@@ -249,7 +270,7 @@ theorem vis_chain {R : Rel (CTree E C X) (CTree E C X)} (hR : Chain (sb Eq) R) (
 /-! ## Proof rules for `sbisim` -/
 
 section ProofRules
-variable {L : Label E → Label F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
+variable {L : Label.{u,v} E → Label.{u,v} F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
 
 theorem step_sb_ret_gen {x : X} {y : Y} (hR : R .stuck .stuck) (hL : L (.val x) (.val y)) :
     sb L R (pure x) (pure y) :=
@@ -289,13 +310,15 @@ theorem sbisim_vis (e : E.I) (f : F.I) (k : E.O e → CTree E C X) (k' : F.O f �
 
 /-- The Rocq version takes `e : E X'`, `f : F X'` with a common answer type; here both sides use
 the same event. -/
-theorem step_sb_vis_id_gen {L : Label E → Label E → Prop} {R : Rel (CTree E C X) (CTree E D Y)}
+theorem step_sb_vis_id_gen {L : Label.{u,v} E → Label.{u,v} E → Prop}
+    {R : Rel (CTree E C X) (CTree E D Y)}
     (e : E.I) (k : E.O e → CTree E C X) (k' : E.O e → CTree E D Y)
     (h : ∀ x, R (k x) (k' x) ∧ L (.obs e x) (.obs e x)) : sb L R (.vis e k) (.vis e k') :=
   step_sb_vis_gen e e k k' (fun x => ⟨x, h x⟩) (fun x => ⟨x, h x⟩)
 
-theorem sbisim_vis_id {L : Label E → Label E → Prop} (e : E.I) (k : E.O e → CTree E C X)
-    (k' : E.O e → CTree E D Y) (h : ∀ x, sbisim L (k x) (k' x) ∧ L (.obs e x) (.obs e x)) :
+theorem sbisim_vis_id {L : Label.{u,v} E → Label.{u,v} E → Prop} (e : E.I)
+    (k : E.O e → CTree E C X) (k' : E.O e → CTree E D Y)
+    (h : ∀ x, sbisim L (k x) (k' x) ∧ L (.obs e x) (.obs e x)) :
     sbisim L (.vis e k) (.vis e k') :=
   sbisim_unfold.2 (step_sb_vis_id_gen e k k' h)
 
@@ -460,11 +483,11 @@ theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
     CTree.forever k i ~ k i >>= fun j => .guard (.forever k j) :=
   equ_sbisim (forever_unfold k i)
 
-theorem sbisim_iter_unfold {I : Type u} {i : I} {s : I → CTree E C (I ⊕ X)} :
+theorem sbisim_iter_unfold {I : Type (max u v)} {i : I} {s : I → CTree E C (I ⊕ X)} :
     CTree.iter i s ~ s i >>= CTree.iterK s := equ_sbisim iter_unfold
 
 /-- Flattening nested iteration preserves strong bisimulation, with no restriction on `k`. -/
-theorem sbisim_iter_codiagonal {I : Type u} (k : I → CTree E C (I ⊕ (I ⊕ X))) (i : I) :
+theorem sbisim_iter_codiagonal {I : Type (max u v)} (k : I → CTree E C (I ⊕ (I ⊕ X))) (i : I) :
     (CTree.iter i fun j => .iter j k) ~ (CTree.iter i fun j => Sum.elim Sum.inl id <$> k j) :=
   equ_sbisim (iter_codiagonal k i)
 
@@ -496,7 +519,7 @@ theorem sbisim_of_trans_iff {t u : CTree E C X} (h : ∀ l t', trans l t t' ↔ 
     fun l t' ht => ⟨l, t', (h l t').2 ht, sbisim_refl t', rfl⟩⟩
 
 section Br2
-variable [B2 -< C] [LawfulSubeffect B2 C] {l : Label E} {t u v t' : CTree E C X}
+variable [B2 -< C] [LawfulSubeffect B2 C] {l : Label.{u,v} E} {t u v t' : CTree E C X}
 
 theorem trans_br2_iff : trans l (CTree.br2 t u) t' ↔ trans l t t' ∨ trans l u t' :=
   ⟨trans_br2_inv, fun h => h.elim trans_br2_l trans_br2_r⟩
@@ -595,12 +618,12 @@ def areBisimIncompat (t u : CTree E C X) : Prop :=
   | .vis e _, .stuck | .stuck, .vis e _ => Nonempty (E.O e)
   | _, _ => True
 
-theorem sbisim_trans_l {l : Label E} {t t' u : CTree E C X} (h : t ~ u) (ht : trans l t t') :
-    ∃ u', trans l u u' :=
+theorem sbisim_trans_l {l : Label.{u,v} E} {t t' u : CTree E C X} (h : t ~ u)
+    (ht : trans l t t') : ∃ u', trans l u u' :=
   let ⟨_, u', hu, _, hl⟩ := (sbisim_unfold.1 h).1 l t' ht; ⟨u', hl ▸ hu⟩
 
-theorem sbisim_trans_r {l : Label E} {t u u' : CTree E C X} (h : t ~ u) (hu : trans l u u') :
-    ∃ t', trans l t t' :=
+theorem sbisim_trans_r {l : Label.{u,v} E} {t u u' : CTree E C X} (h : t ~ u)
+    (hu : trans l u u') : ∃ t', trans l t t' :=
   let ⟨_, t', ht, _, hl⟩ := (sbisim_unfold.1 h).2 l u' hu; ⟨t', hl ▸ ht⟩
 
 theorem sbisim_absurd {t u : CTree E C X} (hi : areBisimIncompat t u) (h : t ~ u) : False := by

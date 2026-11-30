@@ -15,20 +15,21 @@ Behavioural structural equality is `equ` (`CTree.Eq.Equ`), not syntactic identit
 -/
 
 @[expose] public section
+universe u v w w'
 namespace CTree
 open ITree (Effect Subeffect)
 
-inductive CTree (E B : Effect.{u}) : Type u → Type (u + 1) where
-  | ret {R : Type u} (r : R) : CTree E B R
-  | stuck {R : Type u} : CTree E B R
-  | step {R : Type u} (t : CTree E B R) : CTree E B R
-  | guard {R : Type u} (t : CTree E B R) : CTree E B R
-  | vis {R : Type u} (e : E.I) (k : E.O e → CTree E B R) : CTree E B R
-  | br {R : Type u} (c : B.I) (k : B.O c → CTree E B R) : CTree E B R
-  | iter {R I : Type u} (i : I) (step : I → CTree E B (I ⊕ R)) : CTree E B R
+inductive CTree (E B : Effect.{u}) : Type (max u v) → Type (max u v + 1) where
+  | ret {R : Type (max u v)} (r : R) : CTree E B R
+  | stuck {R : Type (max u v)} : CTree E B R
+  | step {R : Type (max u v)} (t : CTree E B R) : CTree E B R
+  | guard {R : Type (max u v)} (t : CTree E B R) : CTree E B R
+  | vis {R : Type (max u v)} (e : E.I) (k : E.O e → CTree E B R) : CTree E B R
+  | br {R : Type (max u v)} (c : B.I) (k : B.O c → CTree E B R) : CTree E B R
+  | iter {R I : Type (max u v)} (i : I) (step : I → CTree E B (I ⊕ R)) : CTree E B R
 
 /-- One observable layer; `iter` never appears here. -/
-inductive CTreeF (E B : Effect.{u}) (R : Type u) (X : Type v) : Type (max u v) where
+inductive CTreeF (E B : Effect.{u}) (R : Type (max u v)) (X : Type w) : Type (max u v w) where
   | ret (r : R)
   | stuck
   | step (t : X)
@@ -36,7 +37,7 @@ inductive CTreeF (E B : Effect.{u}) (R : Type u) (X : Type v) : Type (max u v) w
   | vis (e : E.I) (k : E.O e → X)
   | br (c : B.I) (k : B.O c → X)
 
-variable {E B : Effect.{u}} {R S I : Type u}
+variable {E B : Effect.{u}} {R S I : Type (max u v)}
 
 /-- A branching whose every branch first takes an observable step. -/
 def CTree.brS (c : B.I) (k : B.O c → CTree E B R) : CTree E B R := .br c fun x => .step (k x)
@@ -44,7 +45,7 @@ def CTree.brS (c : B.I) (k : B.O c → CTree E B R) : CTree E B R := .br c fun x
 theorem brS_eq (c : B.I) (k : B.O c → CTree E B R) :
     CTree.brS c k = .br c fun x => .step (k x) := rfl
 
-def CTree.map {R S : Type u} (f : R → S) : CTree E B R → CTree E B S
+def CTree.map {R S : Type (max u v)} (f : R → S) : CTree E B R → CTree E B S
   | .ret r => .ret (f r)
   | .stuck => .stuck
   | .step t => .step (map f t)
@@ -54,12 +55,12 @@ def CTree.map {R S : Type u} (f : R → S) : CTree E B R → CTree E B S
   | .iter i s => .iter i fun j => map (Sum.map id f) (s j)
 
 /-- Continuation used by `bind` inside a loop body. -/
-def CTree.bindK (k : R → CTree E B S) : I ⊕ R → CTree E B (I ⊕ S)
+def CTree.bindK (k : R → CTree E B S) : I ⊕ R → CTree.{u,v} E B (I ⊕ S)
   | .inl j => .ret (.inl j)
   | .inr r => map .inr (k r)
 
 /-- Monadic composition by structural recursion on the syntax. -/
-def CTree.bind {R S : Type u} : CTree E B R → (R → CTree E B S) → CTree E B S
+def CTree.bind {R S : Type (max u v)} : CTree E B R → (R → CTree E B S) → CTree E B S
   | .ret r, k => k r
   | .stuck, _ => .stuck
   | .step t, k => .step (bind t k)
@@ -69,12 +70,12 @@ def CTree.bind {R S : Type u} : CTree E B R → (R → CTree E B S) → CTree E 
   | .iter i s, k => .iter i fun j => bind (s j) (bindK k)
 
 /-- One loop turn guards a back edge and returns an exit value directly. -/
-def CTree.iterK (s : I → CTree E B (I ⊕ R)) : I ⊕ R → CTree E B R
+def CTree.iterK (s : I → CTree.{u,v} E B (I ⊕ R)) : I ⊕ R → CTree E B R
   | .inl j => .guard (.iter j s)
   | .inr r => .ret r
 
-def CTree.observeIter (s : I → CTree E B (I ⊕ R)) :
-    CTreeF E B (I ⊕ R) (CTree E B (I ⊕ R)) → CTreeF E B R (CTree E B R)
+def CTree.observeIter (s : I → CTree.{u,v} E B (I ⊕ R)) :
+    CTreeF.{u,v,_} E B (I ⊕ R) (CTree.{u,v} E B (I ⊕ R)) → CTreeF E B R (CTree E B R)
   | .ret (.inl j) => .guard (.iter j s)
   | .ret (.inr r) => .ret r
   | .stuck => .stuck
@@ -83,7 +84,7 @@ def CTree.observeIter (s : I → CTree E B (I ⊕ R)) :
   | .vis e h => .vis e fun x => bind (h x) (iterK s)
   | .br c h => .br c fun x => bind (h x) (iterK s)
 
-def CTree.observe {R : Type u} : CTree E B R → CTreeF E B R (CTree E B R)
+def CTree.observe {R : Type (max u v)} : CTree E B R → CTreeF E B R (CTree E B R)
   | .ret r => .ret r
   | .stuck => .stuck
   | .step t => .step t
@@ -92,7 +93,19 @@ def CTree.observe {R : Type u} : CTree E B R → CTreeF E B R (CTree E B R)
   | .br c k => .br c k
   | .iter i s => observeIter s (observe (s i))
 
-instance : Monad (CTree E B) where
+/-- The tree whose single observed layer is `o`. -/
+def CTreeF.toTree : CTreeF E B R (CTree E B R) → CTree E B R
+  | .ret r => .ret r
+  | .stuck => .stuck
+  | .step t => .step t
+  | .guard t => .guard t
+  | .vis e k => .vis e k
+  | .br c k => .br c k
+
+@[simp] theorem observe_toTree (o : CTreeF E B R (CTree E B R)) : o.toTree.observe = o := by
+  cases o <;> rfl
+
+instance : Monad (CTree.{u,v} E B) where
   pure := CTree.ret
   bind := CTree.bind
   map := CTree.map
@@ -129,7 +142,7 @@ instance : Monad (CTree E B) where
 @[simp] theorem map_iter (f : R → S) (i : I) (s : I → CTree E B (I ⊕ R)) :
     f <$> CTree.iter i s = .iter i fun j => Sum.map id f <$> s j := rfl
 
-variable {T : Type u}
+variable {T : Type (max u v)}
 
 theorem map_id (t : CTree E B R) : id <$> t = t := by
   change CTree.map id t = t
@@ -182,7 +195,7 @@ theorem map_eq_bind_pure (f : R → S) (t : CTree E B R) :
   case iter i s ih =>
     congr 1; funext j; congr 1; funext x; cases x <;> rfl
 
-instance : LawfulMonad (CTree E B) :=
+instance : LawfulMonad (CTree.{u,v} E B) :=
   LawfulMonad.mk' _ map_id (fun _ _ => rfl) bind_assoc
     (bind_pure_comp := fun f t => (map_eq_bind_pure f t).symm)
 
@@ -205,7 +218,8 @@ instance : LawfulMonad (CTree E B) :=
 @[simp] theorem observe_brS (c : B.I) (k : B.O c → CTree E B R) :
     (CTree.brS c k).observe = .br c fun x => .step (k x) := rfl
 
-def CTreeF.map {X : Type v} {Y : Type w} (f : R → S) (g : X → Y) : CTreeF E B R X → CTreeF E B S Y
+def CTreeF.map {S : Type (max u v')} {X : Type w} {Y : Type w'} (f : R → S) (g : X → Y) :
+    CTreeF E B R X → CTreeF E B S Y
   | .ret r => .ret (f r)
   | .stuck => .stuck
   | .step t => .step (g t)
@@ -261,13 +275,13 @@ instance (priority := low) {E₁ E₂ E' : Effect.{u}} [E₁ -< E₂] [h : Lawfu
   map_surj i x := h.map_surj i x
 
 /-- Atomic tree triggering a single event. -/
-def CTree.trigger (e : E.I) : CTree E B (E.O e) := .vis e pure
+def CTree.trigger (e : E.I) : CTree.{u,0} E B (E.O e) := .vis e pure
 /-- Atomic tree triggering a single event of a sub-interface. -/
-def CTree.trigger' (E₁ : Effect.{u}) [E₁ -< E] (e : E₁.I) : CTree E B (E₁.O e) := .vis' e pure
+def CTree.trigger' (E₁ : Effect.{u}) [E₁ -< E] (e : E₁.I) : CTree.{u,0} E B (E₁.O e) := .vis' e pure
 /-- Atomic tree with a single branching. -/
-def CTree.branch (c : B.I) : CTree E B (B.O c) := .br c pure
+def CTree.branch (c : B.I) : CTree.{u,0} E B (B.O c) := .br c pure
 /-- Atomic tree with a single branching over a sub-interface. -/
-def CTree.branch' (B₁ : Effect.{u}) [B₁ -< B] (c : B₁.I) : CTree E B (B₁.O c) := .br' c pure
+def CTree.branch' (B₁ : Effect.{u}) [B₁ -< B] (c : B₁.I) : CTree.{u,0} E B (B₁.O c) := .br' c pure
 @[simp] theorem vis'_bind {E₁ : Effect.{u}} [E₁ -< E] (e : E₁.I) (h : E₁.O e → CTree E B R)
     (k : R → CTree E B S) : CTree.vis' e h >>= k = .vis' e fun x => h x >>= k := rfl
 @[simp] theorem br'_bind {B₁ : Effect.{u}} [B₁ -< B] (c : B₁.I) (h : B₁.O c → CTree E B R)
@@ -295,23 +309,71 @@ end Branching
 /-! ## Loops -/
 
 /-- Silent divergence. -/
-def CTree.spin : CTree E B R := .iter PUnit.unit fun _ => .ret (.inl PUnit.unit)
+def CTree.spin : CTree E B R := .iter (PUnit.unit : PUnit.{max u v + 1}) fun _ => .ret (.inl PUnit.unit)
 /-- Observable divergence, guarding the back edge after the step. -/
-def CTree.spinS : CTree E B R := .iter PUnit.unit fun _ => .step (.ret (.inl PUnit.unit))
+def CTree.spinS : CTree E B R := .iter (PUnit.unit : PUnit.{max u v + 1}) fun _ => .step (.ret (.inl PUnit.unit))
 def CTree.spin_gen (c : B.I) : CTree E B R :=
-  .iter PUnit.unit fun _ => .br c fun _ => .ret (.inl PUnit.unit)
+  .iter (PUnit.unit : PUnit.{max u v + 1}) fun _ => .br c fun _ => .ret (.inl PUnit.unit)
 def CTree.spinS_gen (c : B.I) : CTree E B R :=
-  .iter PUnit.unit fun _ => .brS c fun _ => .ret (.inl PUnit.unit)
+  .iter (PUnit.unit : PUnit.{max u v + 1}) fun _ => .brS c fun _ => .ret (.inl PUnit.unit)
 
 /-- Repeat a computation forever, guarding each iteration. -/
 def CTree.forever (k : R → CTree E B R) (i : R) : CTree E B R :=
   .iter i fun j => Sum.inl <$> k j
 
 /-- Take an observable step before each guarded back edge. -/
-def CTree.iterS (s : I → CTree E B (I ⊕ R)) (i : I) : CTree E B R :=
+def CTree.iterS (s : I → CTree.{u,v} E B (I ⊕ R)) (i : I) : CTree E B R :=
   .iter i fun j => s j >>= fun
     | .inl j' => .step (.ret (.inl j'))
     | .inr r => .ret (.inr r)
+
+/-- The same tree at a larger loop-state universe; return values are lifted. -/
+def CTree.lift {X : Type (max u v)} : CTree.{u,v} E B X → CTree.{u,max v w} E B (ULift.{w} X)
+  | .ret x => .ret (.up x)
+  | .stuck => .stuck
+  | .step t => .step (lift t)
+  | .guard t => .guard (lift t)
+  | .vis e k => .vis e fun x => lift (k x)
+  | .br c k => .br c fun x => lift (k x)
+  | .iter i s => .iter (ULift.up.{w} i) fun j =>
+      (fun z => Sum.map ULift.up.{w} ULift.up.{w} z.down) <$> lift (s j.down)
+
+section Lift
+open CTree
+
+@[simp] theorem lift_ret (x : R) : lift.{u,v,w} (.ret x : CTree E B R) = .ret (.up x) := rfl
+@[simp] theorem lift_stuck : lift.{u,v,w} (.stuck : CTree E B R) = .stuck := rfl
+@[simp] theorem lift_step (t : CTree E B R) : lift.{u,v,w} t.step = (lift t).step := rfl
+@[simp] theorem lift_guard (t : CTree E B R) : lift.{u,v,w} t.guard = (lift t).guard := rfl
+@[simp] theorem lift_vis (e : E.I) (k : E.O e → CTree E B R) :
+    lift.{u,v,w} (.vis e k) = .vis e fun x => lift (k x) := rfl
+@[simp] theorem lift_br (c : B.I) (k : B.O c → CTree E B R) :
+    lift.{u,v,w} (.br c k) = .br c fun x => lift (k x) := rfl
+@[simp] theorem lift_iter (i : I) (s : I → CTree.{u,v} E B (I ⊕ R)) :
+    lift.{u,v,w} (.iter i s) = .iter (ULift.up.{w} i) fun j =>
+      (fun z => Sum.map ULift.up.{w} ULift.up.{w} z.down) <$> lift (s j.down) := rfl
+
+@[simp] theorem lift_map (f : R → S) (t : CTree E B R) :
+    lift.{u,v,w} (f <$> t) = (fun x => ULift.up.{w} (f x.down)) <$> lift t := by
+  induction t generalizing S <;> try rfl
+  case step | guard | vis | br => simp only [map_step, map_guard, map_vis, map_br,
+    lift_step, lift_guard, lift_vis, lift_br, *]
+  case iter i s ih =>
+    simp only [map_iter, lift_iter, ih, map_map]
+    congr 1; funext j; congr 1; funext ⟨z⟩; cases z <;> rfl
+
+@[simp] theorem lift_bind (t : CTree E B R) (k : R → CTree E B S) :
+    lift.{u,v,w} (t >>= k) = lift t >>= fun x => lift (k x.down) := by
+  induction t generalizing S <;> try rfl
+  case step | guard | vis | br => simp only [step_bind, guard_bind, vis_bind, br_bind,
+    lift_step, lift_guard, lift_vis, lift_br, *]
+  case iter i s ih =>
+    simp only [iter_bind, lift_iter, ih, map_bind, bind_map]
+    congr 1; funext j; congr 1; funext ⟨z⟩; cases z with
+    | inl => rfl
+    | inr => simp only [Function.comp_apply, Sum.map_inr, bindK, map_eq, lift_map, map_map]; rfl
+
+end Lift
 
 @[simp] theorem observe_spin : (CTree.spin : CTree E B R).observe = .guard .spin := rfl
 @[simp] theorem observe_spinS : (CTree.spinS : CTree E B R).observe = .step (.guard .spinS) := rfl
@@ -386,6 +448,23 @@ theorem observe_iter (i : I) (s : I → CTree E B (I ⊕ R)) :
   | ret a => cases a <;> rfl
   | _ => rfl
 
+theorem observe_lift (t : CTree E B R) :
+    (lift.{u,v,w} t).observe = CTreeF.map ULift.up.{w} lift t.observe := by
+  induction t <;> try rfl
+  case iter X J i s ih =>
+    let splitSum (x : ULift.{w} (J ⊕ X)) := Sum.map ULift.up.{w} ULift.up.{w} x.down
+    let body := fun j : ULift.{w} J => splitSum <$> lift.{u,v,w} (s j.down)
+    have turn (a : CTree.{u,v} E B (J ⊕ X)) :
+        (splitSum <$> lift a) >>= iterK body = lift (a >>= iterK s) := by
+      rw [bind_map, lift_bind]
+      congr 1; funext ⟨z⟩; cases z <;> rfl
+    change observeIter body (observe (splitSum <$> lift (s i))) =
+      CTreeF.map ULift.up lift (observeIter s (observe (s i)))
+    rw [observe_map, ih i]
+    cases observe (s i) with
+    | ret z => cases z <;> rfl
+    | _ => simp only [CTreeF.map, observeIter, bind_eq, turn]
+
 theorem observe_forever (k : R → CTree E B R) (i : R) :
     observe (forever k i) = observe (k i >>= fun j => .guard (forever k j)) := by
   rw [forever, observe_iter, _root_.bind_map_left]
@@ -405,14 +484,14 @@ end
 
 /-! ## Instances -/
 
-instance : ITree.MonadIter (CTree E B) := ⟨fun f i => .iter i f⟩
+instance : ITree.MonadIter (CTree.{u,v} E B) := ⟨fun f i => .iter i f⟩
 
 @[simp] theorem iter_eq (f : I → CTree E B (I ⊕ R)) (i : I) :
     ITree.MonadIter.iter f i = .iter i f := rfl
 
-instance {E₁ : Effect.{u}} [E₁ -< E] : MonadTrigger E₁ (CTree E B) := ⟨CTree.trigger' E₁⟩
-instance {B₁ : Effect.{u}} [B₁ -< B] : MonadBr B₁ (CTree E B) := ⟨CTree.branch' B₁⟩
-instance : MonadStuck (CTree E B) := ⟨.stuck⟩
-instance : MonadStep (CTree E B) := ⟨.step (pure ⟨⟩)⟩
+instance {E₁ : Effect.{u}} [E₁ -< E] : MonadTrigger E₁ (CTree.{u,0} E B) := ⟨CTree.trigger' E₁⟩
+instance {B₁ : Effect.{u}} [B₁ -< B] : MonadBr B₁ (CTree.{u,0} E B) := ⟨CTree.branch' B₁⟩
+instance : MonadStuck (CTree.{u,v} E B) := ⟨.stuck⟩
+instance : MonadStep (CTree.{u,v} E B) := ⟨.step (pure ⟨⟩)⟩
 
 end CTree

@@ -18,7 +18,7 @@ open Coinduction
 
 /-- `meq` is an equivalence on `M E B X` and the square
 `meq s t`, `ktrans s w s' w'` ⟹ `∃ t', ktrans t w t' w' ∧ meq s' t'` commutes. -/
-class KripkeSetoid (M : Effect.{u} → Effect.{u} → Type u → Type u) (E B : Effect.{u})
+class KripkeSetoid (M : Effect.{u} → Effect.{u} → Type u → Type v) (E B : Effect.{u})
     [Kripke M E B] (X : Type u) (meq : M E B X → M E B X → Prop) : Prop where
   equiv : Equivalence meq
   ktrans_semiproper {t s s' : M E B X} {w w' : World E} :
@@ -26,7 +26,7 @@ class KripkeSetoid (M : Effect.{u} → Effect.{u} → Type u → Type u) (E B : 
 
 export KripkeSetoid (ktrans_semiproper)
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {E B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
   {X : Type u} {meq : M E B X → M E B X → Prop} [KS : KripkeSetoid M E B X meq]
 set_option hygiene false in
 local notation "MP" => M E B X → World E → Prop
@@ -127,7 +127,7 @@ omit [Kripke M E B] [KripkeSetoid M E B X meq] in
 theorem inf_closed_proper_meq :
     InfClosed fun R : Rel (M E B X) (World E) => ∀ t u w, meq t u → (R t w ↔ R u w) :=
   fun _ hT t u w h => by
-    simp only [Rel.inf_apply]
+    simp only [Rel.sInf_apply]
     exact ⟨fun H R hR => (hT R hR t u w h).1 (H R hR), fun H R hR => (hT R hR t u w h).2 (H R hR)⟩
 
 include hP

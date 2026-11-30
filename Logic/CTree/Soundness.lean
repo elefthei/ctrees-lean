@@ -23,199 +23,199 @@ variable {E B : Effect.{u}}
 
 /-- Syntactic entailment (Rocq `syntails X b t w p`; the mode `b` is the formula index `i`). -/
 inductive Syntails : {X : Type u} → {i : Option (Type u)} →
-    CTree E B X → World E → Ticl E i → Prop
+    CTree.{u,0} E B X → World E → Ticl E i → Prop
   -- Basic rules
-  | synGuard {X i w} {φ : Ticl E i} {t : CTree E B X} :
+  | synGuard {X i w} {φ : Ticl E i} {t : CTree.{u,0} E B X} :
       Syntails t w φ → Syntails (.guard t) w φ
-  | synNow {X w} {φ : World E → Prop} {t : CTree E B X} :
+  | synNow {X w} {φ : World E → Prop} {t : CTree.{u,0} E B X} :
       φ w → NotDone w → Syntails t w (.now φ)
   | synRet {X w} {R : X → World E → Prop} {x : X} :
-      R x w → NotDone w → Syntails (pure x : CTree E B X) w (.ret R)
-  | synAnd {X i} {t : CTree E B X} {w} {φ ψ : Ticl E i} :
+      R x w → NotDone w → Syntails (pure x : CTree.{u,0} E B X) w (.ret R)
+  | synAnd {X i} {t : CTree.{u,0} E B X} {w} {φ ψ : Ticl E i} :
       Syntails t w φ → Syntails t w ψ → Syntails t w (φ ∧ₜ ψ)
-  | synOrL {X i} {t : CTree E B X} {w} {φ ψ : Ticl E i} :
+  | synOrL {X i} {t : CTree.{u,0} E B X} {w} {φ ψ : Ticl E i} :
       Syntails t w φ → Syntails t w (φ ∨ₜ ψ)
-  | synOrR {X i} {t : CTree E B X} {w} {φ ψ : Ticl E i} :
+  | synOrR {X i} {t : CTree.{u,0} E B X} {w} {φ ψ : Ticl E i} :
       Syntails t w ψ → Syntails t w (φ ∨ₜ ψ)
-  | synBindL {X Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {w} :
+  | synBindL {X Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {w} :
       Syntails t w φ → Syntails (t >>= k) w φ
   -- Universal until
   | synAuStuck {X i w} {φ : TiclL E} {ψ : Ticl E i} :
-      Syntails (.stuck : CTree E B X) w ψ → Syntails (.stuck : CTree E B X) w (φ AU ψ)
+      Syntails (.stuck : CTree.{u,0} E B X) w ψ → Syntails (.stuck : CTree.{u,0} E B X) w (φ AU ψ)
   | synAuRetL {X i w} {φ : TiclL E} {ψ : Ticl E i} {r : X} :
-      Syntails (pure r : CTree E B X) w ψ → Syntails (pure r : CTree E B X) w (φ AU ψ)
+      Syntails (pure r : CTree.{u,0} E B X) w ψ → Syntails (pure r : CTree.{u,0} E B X) w (φ AU ψ)
   | synAuRetR {X i w} {φ : TiclL E} {ψ : Ticl E i} {r : X} :
-      Syntails (pure r : CTree E B X) w (φ AN ψ) → Syntails (pure r : CTree E B X) w (φ AU ψ)
-  | synAuBrSR {X i w} {c : B.I} {k : B.O c → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+      Syntails (pure r : CTree.{u,0} E B X) w (φ AN ψ) → Syntails (pure r : CTree.{u,0} E B X) w (φ AU ψ)
+  | synAuBrSR {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w ψ → Syntails (CTree.brS c k) w (φ AU ψ)
-  | synAuBrSL {X i w} {c : B.I} {k : B.O c → CTree E B X} (y : B.O c) {φ : TiclL E}
+  | synAuBrSL {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} (y : B.O c) {φ : TiclL E}
       {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w φ → (∀ y, Syntails (k y) w (φ AU ψ)) →
       Syntails (CTree.brS c k) w (φ AU ψ)
-  | synAuStepR {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synAuStepR {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w ψ → Syntails (CTree.step t) w (φ AU ψ)
-  | synAuStepL {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synAuStepL {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w φ → Syntails t w (φ AU ψ) → Syntails (CTree.step t) w (φ AU ψ)
-  | synAuVisR {X i w} {e : E.I} {k : E.O e → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synAuVisR {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w ψ → Syntails (CTree.vis e k) w (φ AU ψ)
-  | synAuVisL {X i w} {e : E.I} {k : E.O e → CTree E B X} (wit : E.O e) {φ : TiclL E}
+  | synAuVisL {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} (wit : E.O e) {φ : TiclL E}
       {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w φ → (∀ v, Syntails (k v) (.obs e v) (φ AU ψ)) →
       Syntails (CTree.vis e k) w (φ AU ψ)
-  | synAuBindR {X i Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
+  | synAuBindR {X i Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
       (R : Y → World E → Prop) :
       entails (φ AU .ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (φ AU ψ)) →
       Syntails (t >>= k) w (φ AU ψ)
   | synAuIterPrefix {X I : Type u} (Ri : I → World E → Prop)
       (Rv : I × World E → I × World E → Prop)
-      {i : I} {w} {k : I → CTree E B (I ⊕ X)} {φ ψ : TiclL E} :
+      {i : I} {w} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} :
       WellFounded Rv → NotDone w → Ri i w →
       (∀ i w, NotDone w → Ri i w →
         entails (φ AU ψ) (k i) w ∨
           entails (φ AU .ret fun (lr : I ⊕ X) w' =>
             ∃ i', lr = .inl i' ∧ NotDone w' ∧ Ri i' w' ∧ Rv (i', w') (i, w)) (k i) w) →
-      Syntails (CTree.iter k i) w (φ AU ψ)
+      Syntails (CTree.iter i k) w (φ AU ψ)
   | synAuIter {X I : Type u} {i} (Ri : I → World E → Prop)
       (Rv : I × World E → I × World E → Prop)
-      {s : I} {w} {k : I → CTree E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E i} :
+      {s : I} {w} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E i} :
       WellFounded Rv → Ri s w →
       (∀ s w, Ri s w →
         entails (φ AU .ret fun (lr : I ⊕ X) w' => match lr with
           | .inl s' => Ri s' w' ∧ Rv (s', w') (s, w)
-          | .inr r => entails ψ (pure r : CTree E B X) w') (k s) w) →
-      Syntails (CTree.iter k s) w (φ AU ψ)
+          | .inr r => entails ψ (pure r : CTree.{u,0} E B X) w') (k s) w) →
+      Syntails (CTree.iter s k) w (φ AU ψ)
   -- Existential until
   | synEuStuck {X i w} {φ : TiclL E} {ψ : Ticl E i} :
-      Syntails (.stuck : CTree E B X) w ψ → Syntails (.stuck : CTree E B X) w (φ EU ψ)
+      Syntails (.stuck : CTree.{u,0} E B X) w ψ → Syntails (.stuck : CTree.{u,0} E B X) w (φ EU ψ)
   | synEuRetL {X i w} {φ : TiclL E} {ψ : Ticl E i} {r : X} :
-      Syntails (pure r : CTree E B X) w ψ → Syntails (pure r : CTree E B X) w (φ EU ψ)
+      Syntails (pure r : CTree.{u,0} E B X) w ψ → Syntails (pure r : CTree.{u,0} E B X) w (φ EU ψ)
   | synEuRetR {X i w} {φ : TiclL E} {ψ : Ticl E i} {r : X} :
-      Syntails (pure r : CTree E B X) w (φ EN ψ) → Syntails (pure r : CTree E B X) w (φ EU ψ)
-  | synEuBrSR {X i w} {c : B.I} {k : B.O c → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+      Syntails (pure r : CTree.{u,0} E B X) w (φ EN ψ) → Syntails (pure r : CTree.{u,0} E B X) w (φ EU ψ)
+  | synEuBrSR {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w ψ → Syntails (CTree.brS c k) w (φ EU ψ)
-  | synEuBrSL {X i w} {c : B.I} {k : B.O c → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEuBrSL {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w φ → (∃ y, entails (φ EU ψ) (k y) w) →
       Syntails (CTree.brS c k) w (φ EU ψ)
-  | synEuStepR {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEuStepR {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w ψ → Syntails (CTree.step t) w (φ EU ψ)
-  | synEuStepL {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEuStepL {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w φ → Syntails t w (φ EU ψ) → Syntails (CTree.step t) w (φ EU ψ)
-  | synEuVisR {X i w} {e : E.I} {k : E.O e → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEuVisR {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w ψ → Syntails (CTree.vis e k) w (φ EU ψ)
-  | synEuVisL {X i w} {e : E.I} {k : E.O e → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEuVisL {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w φ → (∃ v, entails (φ EU ψ) (k v) (.obs e v)) →
       Syntails (CTree.vis e k) w (φ EU ψ)
-  | synEuBindR {X i Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
+  | synEuBindR {X i Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
       (R : Y → World E → Prop) :
       entails (φ EU .ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (φ EU ψ)) →
       Syntails (t >>= k) w (φ EU ψ)
   | synEuIterPrefix {X I : Type u} (Ri : I → World E → Prop)
       (Rv : I × World E → I × World E → Prop)
-      {i : I} {w} {k : I → CTree E B (I ⊕ X)} {φ ψ : TiclL E} :
+      {i : I} {w} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} :
       WellFounded Rv → NotDone w → Ri i w →
       (∀ i w, NotDone w → Ri i w →
         entails (φ EU ψ) (k i) w ∨
           entails (φ EU .ret fun (lr : I ⊕ X) w' =>
             ∃ i', lr = .inl i' ∧ NotDone w' ∧ Ri i' w' ∧ Rv (i', w') (i, w)) (k i) w) →
-      Syntails (CTree.iter k i) w (φ EU ψ)
+      Syntails (CTree.iter i k) w (φ EU ψ)
   | synEuIter {X I : Type u} {i} (Ri : I → World E → Prop)
       (Rv : I × World E → I × World E → Prop)
-      {s : I} {w} {k : I → CTree E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E i} :
+      {s : I} {w} {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} {ψ : Ticl E i} :
       WellFounded Rv → Ri s w → NotDone w →
       (∀ s w, Ri s w → NotDone w →
         entails (φ EU .ret fun (lr : I ⊕ X) w' => match lr with
           | .inl s' => NotDone w' ∧ Ri s' w' ∧ Rv (s', w') (s, w)
-          | .inr r => entails ψ (pure r : CTree E B X) w') (k s) w) →
-      Syntails (CTree.iter k s) w (φ EU ψ)
+          | .inr r => entails ψ (pure r : CTree.{u,0} E B X) w') (k s) w) →
+      Syntails (CTree.iter s k) w (φ EU ψ)
   -- Universal next
-  | synAnBrS {X i w} {c : B.I} {k : B.O c → CTree E B X} (y : B.O c) {φ : TiclL E}
+  | synAnBrS {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} (y : B.O c) {φ : TiclL E}
       {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w φ → (∀ y, Syntails (k y) w ψ) →
       Syntails (CTree.brS c k) w (φ AN ψ)
-  | synAnStep {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synAnStep {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w φ → Syntails t w ψ → Syntails (CTree.step t) w (φ AN ψ)
-  | synAnVis {X i w} {e : E.I} {k : E.O e → CTree E B X} (wit : E.O e) {φ : TiclL E}
+  | synAnVis {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} (wit : E.O e) {φ : TiclL E}
       {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w φ → (∀ v, Syntails (k v) (.obs e v) ψ) →
       Syntails (CTree.vis e k) w (φ AN ψ)
-  | synAnBindL {X i Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
+  | synAnBindL {X i Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
       (R : Y → World E → Prop) :
       entails (φ AN .ret R) t w → (∀ r w', R r w' → Syntails (k r) w' ψ) →
       Syntails (t >>= k) w (φ AN ψ)
-  | synAnBindR {X i Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
+  | synAnBindR {X i Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
       (R : Y → World E → Prop) :
       entails (.ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (φ AN ψ)) →
       Syntails (t >>= k) w (φ AN ψ)
   | synAnIter {X I : Type u} (Ri : I → World E → Prop) (Rv : I → I → Prop) {i : I} {w}
-      {k : I → CTree E B (I ⊕ X)} {φ ψ : TiclL E} :
+      {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} :
       WellFounded Rv → Ri i w →
       (∀ i w, Ri i w →
         entails (φ AN ψ) (k i) w ∨
           entails (.ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ Ri i' w' ∧ Rv i' i) (k i) w) →
-      Syntails (CTree.iter k i) w (φ AN ψ)
+      Syntails (CTree.iter i k) w (φ AN ψ)
   -- Existential next
-  | synEnBrS {X i w} {c : B.I} {k : B.O c → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEnBrS {X i w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.brS c k) w φ → (∃ y, entails ψ (k y) w) →
       Syntails (CTree.brS c k) w (φ EN ψ)
-  | synEnStep {X i w} {t : CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEnStep {X i w} {t : CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.step t) w φ → Syntails t w ψ → Syntails (CTree.step t) w (φ EN ψ)
-  | synEnVis {X i w} {e : E.I} {k : E.O e → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} :
+  | synEnVis {X i w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} :
       Syntails (CTree.vis e k) w φ → (∃ v, entails ψ (k v) (.obs e v)) →
       Syntails (CTree.vis e k) w (φ EN ψ)
-  | synEnBindR {X i Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
+  | synEnBindR {X i Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {ψ : Ticl E i} {w}
       (R : Y → World E → Prop) :
       entails (.ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (φ EN ψ)) →
       Syntails (t >>= k) w (φ EN ψ)
   | synEnIter {X I : Type u} (Ri : I → World E → Prop) (Rv : I → I → Prop) {i : I} {w}
-      {k : I → CTree E B (I ⊕ X)} {φ ψ : TiclL E} :
+      {k : I → CTree.{u,0} E B (I ⊕ X)} {φ ψ : TiclL E} :
       WellFounded Rv → Ri i w →
       (∀ i w, Ri i w →
         entails (φ EN ψ) (k i) w ∨
           entails (.ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ Ri i' w' ∧ Rv i' i) (k i) w) →
-      Syntails (CTree.iter k i) w (φ EN ψ)
+      Syntails (CTree.iter i k) w (φ EN ψ)
   -- Always
-  | synAgBrS {X w} {c : B.I} {k : B.O c → CTree E B X} (y : B.O c) {φ : TiclL E} :
+  | synAgBrS {X w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} (y : B.O c) {φ : TiclL E} :
       Syntails (CTree.brS c k) w φ → (∀ y, Syntails (k y) w (AG φ)) →
       Syntails (CTree.brS c k) w (AG φ)
-  | synAgStep {X w} {t : CTree E B X} {φ : TiclL E} :
+  | synAgStep {X w} {t : CTree.{u,0} E B X} {φ : TiclL E} :
       Syntails (CTree.step t) w φ → Syntails t w (AG φ) → Syntails (CTree.step t) w (AG φ)
-  | synAgVis {X w} {e : E.I} {k : E.O e → CTree E B X} (wit : E.O e) {φ : TiclL E} :
+  | synAgVis {X w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} (wit : E.O e) {φ : TiclL E} :
       Syntails (CTree.vis e k) w φ → (∀ v, Syntails (k v) (.obs e v) (AG φ)) →
       Syntails (CTree.vis e k) w (AG φ)
-  | synAgBindR {X Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {w}
+  | synAgBindR {X Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {w}
       (R : Y → World E → Prop) :
       entails (φ AU .ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (AG φ)) →
       Syntails (t >>= k) w (AG φ)
   | synAgIter {X I : Type u} (R : I → World E → Prop) {i : I} {w}
-      {k : I → CTree E B (I ⊕ X)} {φ : TiclL E} :
+      {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} :
       R i w →
       (∀ i w, R i w →
-        entails φ (CTree.iter k i) w ∧
+        entails φ (CTree.iter i k) w ∧
           entails (AX (φ AU .ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ R i' w')) (k i) w) →
-      Syntails (CTree.iter k i) w (AG φ)
+      Syntails (CTree.iter i k) w (AG φ)
   -- Existential always
-  | synEgBrS {X w} {c : B.I} {k : B.O c → CTree E B X} {φ : TiclL E} :
+  | synEgBrS {X w} {c : B.I} {k : B.O c → CTree.{u,0} E B X} {φ : TiclL E} :
       Syntails (CTree.brS c k) w φ → (∃ y, entails (EG φ) (k y) w) →
       Syntails (CTree.brS c k) w (EG φ)
-  | synEgStep {X w} {t : CTree E B X} {φ : TiclL E} :
+  | synEgStep {X w} {t : CTree.{u,0} E B X} {φ : TiclL E} :
       Syntails (CTree.step t) w φ → Syntails t w (EG φ) → Syntails (CTree.step t) w (EG φ)
-  | synEgVis {X w} {e : E.I} {k : E.O e → CTree E B X} {φ : TiclL E} :
+  | synEgVis {X w} {e : E.I} {k : E.O e → CTree.{u,0} E B X} {φ : TiclL E} :
       Syntails (CTree.vis e k) w φ → (∃ v, entails (EG φ) (k v) (.obs e v)) →
       Syntails (CTree.vis e k) w (EG φ)
-  | synEgBindR {X Y} {t : CTree E B Y} {k : Y → CTree E B X} {φ : TiclL E} {w}
+  | synEgBindR {X Y} {t : CTree.{u,0} E B Y} {k : Y → CTree.{u,0} E B X} {φ : TiclL E} {w}
       (R : Y → World E → Prop) :
       entails (φ EU .ret R) t w → (∀ r w', R r w' → Syntails (k r) w' (EG φ)) →
       Syntails (t >>= k) w (EG φ)
   | synEgIter {X I : Type u} (R : I → World E → Prop) {i : I} {w}
-      {k : I → CTree E B (I ⊕ X)} {φ : TiclL E} :
+      {k : I → CTree.{u,0} E B (I ⊕ X)} {φ : TiclL E} :
       R i w →
       (∀ i w, R i w →
-        entails φ (CTree.iter k i) w ∧
+        entails φ (CTree.iter i k) w ∧
           entails (EX (φ EU .ret fun (lr : I ⊕ X) w' => ∃ i', lr = .inl i' ∧ R i' w')) (k i) w) →
-      Syntails (CTree.iter k i) w (EG φ)
+      Syntails (CTree.iter i k) w (EG φ)
 
 /-- Soundness follows the derivation, including its prefix-guard evidence. -/
-theorem soundness {X : Type u} {i : Option (Type u)} {t : CTree E B X} {w : World E}
+theorem soundness {X : Type u} {i : Option (Type u)} {t : CTree.{u,0} E B X} {w : World E}
     {p : Ticl E i} (h : Syntails t w p) : entails p t w := by
   induction h with
   | synGuard _ ih => exact (proper_entails_meq _ (sb_guard _)).2 ih

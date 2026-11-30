@@ -17,7 +17,7 @@ namespace Tisl
 open ITree (Effect)
 open Coinduction
 
-variable {M : Effect.{u} → Effect.{u} → Type u → Type u} {E B : Effect.{u}} [Kripke M E B]
+variable {M : Effect.{u} → Effect.{u} → Type u → Type v} {E B : Effect.{u}} [Kripke M E B]
   {X : Type u}
 set_option hygiene false in
 local notation "MP" => M E B X → World E → Prop
@@ -146,19 +146,19 @@ theorem euc_join : ∀ t w, Euc p (Euc p q) t w → Euc p q t w := by
   | stepE t' w' hp tr _ ih => exact .stepE t' w' hp tr ih
 
 /-- The functor of the forall-always modality. -/
-def agcF (p : MP) : Mon (Rel (M E B X) (World E)) where
-  body := anc p
-  mono h _ _ H := anc_mono_r (fun t w => h t w) _ _ H
+def agcF (p : MP) : Rel (M E B X) (World E) →o Rel (M E B X) (World E) where
+  toFun := anc p
+  monotone' _ _ h _ _ H := anc_mono_r (fun t w => h t w) _ _ H
 
 /-- The functor of the exists-always modality. -/
-def egcF (p : MP) : Mon (Rel (M E B X) (World E)) where
-  body := enc p
-  mono h _ _ H := enc_mono_r (fun t w => h t w) _ _ H
+def egcF (p : MP) : Rel (M E B X) (World E) →o Rel (M E B X) (World E) where
+  toFun := enc p
+  monotone' _ _ h _ _ H := enc_mono_r (fun t w => h t w) _ _ H
 
 /-- Forall always: the greatest fixpoint of `anc p`. -/
-abbrev agc (p : MP) : MP := gfp (agcF p)
+abbrev agc (p : MP) : MP := (agcF p).gfp
 /-- Exists always: the greatest fixpoint of `enc p`. -/
-abbrev egc (p : MP) : MP := gfp (egcF p)
+abbrev egc (p : MP) : MP := (egcF p).gfp
 
 theorem agc_unfold : agc p t w ↔ anc p (agc p) t w :=
   ⟨fun h => gfp_pfp (b := agcF p) t w h, fun h => b_chain (gfp_chain (agcF p)) t w h⟩

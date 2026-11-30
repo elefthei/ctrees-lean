@@ -14,75 +14,55 @@ counterexamples; ordinary pool scheduling uses the event-only policy interpreter
 -/
 
 @[expose] public section
+universe u v
 namespace Tisl
-open CTree Lean.Order Coinduction
+open CTree Coinduction
 open ITree (Effect)
 open Tisl.Yield (rr_pick)
 
 section Refine
-variable {E : Effect.{u}} {A : Type u}
+variable {E : Effect.{u}} {A : Type (max u v)}
+
+/-- One round-robin turn consumes an observation from the input tree. -/
+def refine_rr_body : CTree.{u,v} E Bn A × Nat →
+    CTree.{u,max u v + 1} E Bn ((CTree.{u,v} E Bn A × Nat) ⊕ ULift.{max u v + 1} (A × Nat))
+  | (t, c) => match t.observe with
+    | .ret x => pure (.inr (.up (x, c)))
+    | .stuck => .stuck
+    | .step q => .step (pure (.inl (q, c)))
+    | .guard q => pure (.inl (q, c))
+    | .vis e k => .vis e fun x => pure (.inl (k x, c))
+    | .br ⟨0⟩ _ => .stuck
+    | .br ⟨n + 1⟩ k => pure (.inl (k ⟨rr_pick n c⟩, c + 1))
 
 /-- Round-robin refinement: every branch node picks the alternative selected by the cursor and
 advances it; a branch with no alternative is `stuck`. Guards, steps and events leave the cursor
 alone. -/
-def refine_rr (t : CTree E Bn A) (cursor : Nat) : CTree E Bn (A × Nat) :=
-  match t.unfold with
-  | .ret x => pure (x, cursor)
-  | .stuck => .stuck
-  | .step t' => .step (refine_rr t' cursor)
-  | .guard t' => .guard (refine_rr t' cursor)
-  | .vis e k => .vis e fun x => refine_rr (k x) cursor
-  | .br c k =>
-    match c, k with
-    | ⟨0⟩, _ => .stuck
-    | ⟨n + 1⟩, k => .guard (refine_rr (k ⟨rr_pick n cursor⟩) (cursor + 1))
-partial_fixpoint
+def refine_rr (t : CTree.{u,v} E Bn A) (cursor : Nat) :
+    CTree.{u,max u v + 1} E Bn (ULift.{max u v + 1} (A × Nat)) :=
+  .iter (t, cursor) refine_rr_body
 
-/-- The cursor as state. Lean's `StateT` already returns `(value, state)`, the order of
-`refine_rr`, so no swap is needed (Rocq swaps into its state-first order). -/
-def round_robin {E : Effect.{0}} {A : Type} (t : CTree E Bn A) : StateT Nat (CTree E Bn) A :=
-  fun cursor => refine_rr t cursor
-
-/-- Refine and forget the final cursor. -/
-def run_round_robin (t : CTree E Bn A) (cursor : Nat) : CTree E Bn A :=
-  Prod.fst <$> refine_rr t cursor
-
-theorem unfold_refine_rr (t : CTree E Bn A) (cursor : Nat) :
-    refine_rr t cursor = match t.unfold with
-      | .ret x => pure (x, cursor)
+theorem observe_refine_rr (t : CTree.{u,v} E Bn A) (c : Nat) :
+    (refine_rr t c).observe = match t.observe with
+      | .ret x => .ret (.up (x, c))
       | .stuck => .stuck
-      | .step t' => .step (refine_rr t' cursor)
-      | .guard t' => .guard (refine_rr t' cursor)
-      | .vis e k => .vis e fun x => refine_rr (k x) cursor
-      | .br c k =>
-        match c, k with
-        | ⟨0⟩, _ => .stuck
-        | ⟨n + 1⟩, k => .guard (refine_rr (k ⟨rr_pick n cursor⟩) (cursor + 1)) := by
-  rw [refine_rr]
-
-theorem unfold_run_round_robin (t : CTree E Bn A) (m : Nat) :
-    run_round_robin t m = match t.unfold with
-      | .ret x => pure x
-      | .stuck => .stuck
-      | .step t' => .step (run_round_robin t' m)
-      | .guard t' => .guard (run_round_robin t' m)
-      | .vis e k => .vis e fun x => run_round_robin (k x) m
-      | .br c k =>
-        match c, k with
-        | ⟨0⟩, _ => .stuck
-        | ⟨n + 1⟩, k => .guard (run_round_robin (k ⟨rr_pick n m⟩) (m + 1)) := by
-  unfold run_round_robin
-  rw [unfold_refine_rr]
-  cases t with
-  | br c k => rcases c with ⟨_ | n⟩ <;> simp
-  | _ => simp
+      | .step q => .step (.guard (refine_rr q c))
+      | .guard q => .guard (refine_rr q c)
+      | .vis e k => .vis e fun x => .guard (refine_rr (k x) c)
+      | .br ⟨0⟩ _ => .stuck
+      | .br ⟨n + 1⟩ k => .guard (refine_rr (k ⟨rr_pick n c⟩) (c + 1)) := by
+  rw [refine_rr, observe_iter]
+  simp only [refine_rr_body]
+  cases t.observe with
+  | br b k => rcases b with ⟨_ | n⟩ <;> rfl
+  | _ => rfl
 
 end Refine
 
 /-! ## Branch-free trees: no `br` node anywhere (steps and `stuck` allowed) -/
 
 section BranchFreedom
-variable {E B : Effect.{u}} {A X : Type u}
+variable {E B : Effect.{u}} {A X : Type (max u v)}
 
 /-- One layer of branch freedom over the head node of a tree. -/
 inductive branchfreeF (R : CTree E B A → Prop) : CTreeF E B A (CTree E B A) → Prop
@@ -100,26 +80,31 @@ theorem branchfreeF_mono {R S : CTree E B A → Prop} (h : ∀ t, R t → S t)
   | .guard t ht => .guard t (h t ht)
   | .vis e k hk => .vis e k fun x => h _ (hk x)
 
-def fbranchfree : Mon (Pred (CTree E B A)) where
-  body R t := branchfreeF R t.unfold
-  mono h _ := branchfreeF_mono h
+def fbranchfree : Pred (CTree E B A) →o Pred (CTree E B A) where
+  toFun R t := branchfreeF R t.observe
+  monotone' _ _ h _ := branchfreeF_mono h
 
 /-- `t` has no branch node. -/
-def BranchFree (t : CTree E B A) : Prop := gfp fbranchfree t
+def BranchFree (t : CTree E B A) : Prop := fbranchfree.gfp t
 
-theorem branchfree_unfold (t : CTree E B A) : BranchFree t ↔ branchfreeF BranchFree t.unfold :=
+theorem branchfree_unfold (t : CTree E B A) : BranchFree t ↔ branchfreeF BranchFree t.observe :=
   ⟨fun h => gfp_pfp (b := fbranchfree) t h, fun h => b_chain (gfp_chain fbranchfree) t h⟩
 
 /-- A one-node invariant establishes branch freedom of the whole tree; clients need only
 classify their program's phases. -/
 theorem branchfree_invariant (R : CTree E B A → Prop)
-    (hstep : ∀ t, R t → branchfreeF R t.unfold) : ∀ t, R t → BranchFree t := by
+    (hstep : ∀ t, R t → branchfreeF R t.observe) : ∀ t, R t → BranchFree t := by
   coinduction _ _ CIH
   exact fun t ht => branchfreeF_mono CIH (hstep t ht)
 
-theorem branchfree_equ_impl (t u : CTree E B A) (h : t = u) (ht : BranchFree t) :
-    BranchFree u :=
-  h ▸ ht
+theorem branchfree_equ {t u : CTree E B A} (h : t ≅ u) (ht : BranchFree t) : BranchFree u := by
+  refine branchfree_invariant (fun a => ∃ b, b ≅ a ∧ BranchFree b) ?_ _ ⟨t, h, ht⟩
+  rintro a ⟨b, he, hb⟩
+  have he := equ_unfold.1 he
+  have hb := (branchfree_unfold b).1 hb
+  generalize b.observe = ob, a.observe = oa at he hb ⊢
+  cases he <;> cases hb <;> constructor
+  all_goals first | exact ⟨_, ‹_›, ‹_›⟩ | exact fun x => ⟨_, by solve_by_elim, by solve_by_elim⟩
 
 theorem bf_ret (x : A) : BranchFree (pure x : CTree E B A) :=
   (branchfree_unfold _).2 (by simpa using .ret x)
@@ -140,46 +125,34 @@ theorem branchfree_bind_chain {R : Pred (CTree E B A)} (hR : Chain fbranchfree R
   refine tower (P := fun R : Pred (CTree E B A) => ∀ (t : CTree E B X)
     (k : X → CTree E B A), BranchFree t → (∀ x, R (k x)) → R (t >>= k)) ?_ ?_ R hR
   · intro T hT t k ht hk
-    exact Pred.inf_apply.2 fun R hRT => hT R hRT t k ht fun x => Pred.inf_apply.1 (hk x) R hRT
+    exact Pred.sInf_apply.2 fun R hRT => hT R hRT t k ht fun x => Pred.sInf_apply.1 (hk x) R hRT
   · intro R hR ih t k ht hk
     have hk' : ∀ x, R (k x) := fun x => b_chain hR (k x) (hk x)
-    show branchfreeF R (t >>= k).unfold
+    show branchfreeF R (t >>= k).observe
     rw [branchfree_unfold] at ht
-    cases t with
-    | ret x => rw [pure_bind']; exact hk x
-    | stuck => simpa using .stuck
-    | step t =>
-      simp only [unfold_step] at ht
-      cases ht with | step _ ht => simpa using .step _ (ih t k ht hk')
-    | guard t =>
-      simp only [unfold_guard] at ht
-      cases ht with | guard _ ht => simpa using .guard _ (ih t k ht hk')
-    | vis e k' =>
-      simp only [unfold_vis] at ht
-      cases ht with | vis _ _ ht => simpa using .vis e _ fun x => ih (k' x) k (ht x) hk'
-    | br c k' =>
-      simp only [unfold_br] at ht
-      nomatch ht
+    rw [observe_bind]
+    generalize t.observe = o at ht ⊢
+    cases ht with
+    | ret x => exact hk x
+    | stuck => exact .stuck
+    | step q hq => exact .step _ (ih q k hq hk')
+    | guard q hq => exact .guard _ (ih q k hq hk')
+    | vis e g hg => exact .vis e _ fun x => ih (g x) k (hg x) hk'
 
 theorem branchfree_bind (t : CTree E B X) (k : X → CTree E B A) (ht : BranchFree t)
     (hk : ∀ x, BranchFree (k x)) : BranchFree (t >>= k) :=
   branchfree_bind_chain (gfp_chain _) t k ht hk
 
-theorem branchfree_iter {I : Type u} (body : I → CTree E B (I ⊕ A))
-    (hbody : ∀ i, BranchFree (body i)) : ∀ i, BranchFree (CTree.iter body i) := by
+theorem branchfree_iter {I : Type (max u v)} (body : I → CTree.{u,v} E B (I ⊕ A))
+    (hbody : ∀ i, BranchFree (body i)) : ∀ i, BranchFree (CTree.iter i body) := by
   coinduction R hR CIH
   intro i
-  rw [unfold_iter]
+  change branchfreeF R (CTree.iter i body).observe
+  rw [observe_iter]
   refine branchfree_bind_chain (.step hR) _ _ (hbody i) fun x => ?_
-  show branchfreeF R (match x with
-    | .inl l => CTree.guard (CTree.iter body l) | .inr r => pure r).unfold
   cases x with
-  | inl l => simpa using .guard _ (CIH l)
-  | inr r => simpa using .ret r
+  | inl j => exact .guard _ (CIH j)
+  | inr r => exact .ret r
 
 end BranchFreedom
-
--- Not ported: `refine_rr_equ`, `run_round_robin_equ`, `branchfree_chain_equ`,
--- `branchfree_bchain_equ`, `branchfree_equ` (`Proper` instances for `equ`, i.e. equality).
-
 end Tisl

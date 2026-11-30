@@ -55,6 +55,14 @@ example : ¬ (spin : CTree E B Nat) ≅ spinS := spin_not_equ_spinS
 example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
     iter i s ≅ s i >>= iterK s := iter_unfold
 
+example (p : CTree E B Nat)
+    (step : CTree E B Nat → CTree.{0,1} E B (CTree E B Nat ⊕ PUnit.{2})) :
+    (CTree.iter p step : CTree.{0,1} E B PUnit.{2}) ≅ step p >>= iterK step := iter_unfold
+
+example (t : CTree E B Nat) :
+    (CTree.lift t : CTree.{0,1} E B (ULift Nat)).observe = CTreeF.map ULift.up CTree.lift t.observe :=
+  observe_lift t
+
 example (t u : CTree E B02 Nat) : trans .tau (CTree.brS2 t u) u := trans_brS2_r
 
 example : trans (.val 2) ((pure 1 : CTree E B Nat) >>= fun x => pure (x + 1)) .stuck :=

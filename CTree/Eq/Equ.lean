@@ -12,11 +12,13 @@ Lean equality distinguishes different loop presentations.
 -/
 
 @[expose] public section
+universe u v w
+
 namespace CTree
 open Coinduction CTree
 open ITree (Effect)
 
-variable {E B : Effect.{u}} {R X Y : Type u}
+variable {E B : Effect.{u}} {R X Y : Type (max u v)}
 
 /-- One layer of structural equality, relating the children by `R`. -/
 inductive EqF (R : CTree E B X → CTree E B X → Prop) :
@@ -90,6 +92,10 @@ theorem eq_equ : t = u → t ≅ u := equ_coind Eq (by rintro t _ rfl; exact EqF
 theorem equ_of_observe_eq (h : t.observe = u.observe) : t ≅ u :=
   equ_unfold.2 (h ▸ EqF.refl equ_refl _)
 
+/-- Reconstructing the observed layer preserves structural equality. -/
+theorem equ_toTree (t : CTree E B X) : t ≅ t.observe.toTree :=
+  equ_of_observe_eq (observe_toTree _).symm
+
 @[symm] theorem equ_symm (h : t ≅ u) : u ≅ t :=
   equ_coind (flip equ) (fun _ _ hab => EqF.symm (fun _ _ => id) (equ_unfold.1 hab)) u t h
 
@@ -108,6 +114,23 @@ theorem br_equ {c : B.I} {k k' : B.O c → CTree E B X} (h : ∀ x, k x ≅ k' x
     br c k ≅ br c k' := equ_unfold.2 (.br c h)
 theorem brS_equ {c : B.I} {k k' : B.O c → CTree E B X} (h : ∀ x, k x ≅ k' x) :
     brS c k ≅ brS c k' := br_equ fun x => step_equ (h x)
+
+theorem lift_equ (h : t ≅ u) : CTree.lift.{u,v,w} t ≅ CTree.lift u := by
+  let R (a b : CTree.{u,max v w} E B (ULift.{w} X)) :=
+    ∃ t u : CTree E B X, t ≅ u ∧ a = lift t ∧ b = lift u
+  have next {t u : CTree E B X} (h : t ≅ u) : R (lift t) (lift u) := ⟨_, _, h, rfl, rfl⟩
+  refine equ_coind R ?_ _ _ (next h)
+  rintro _ _ ⟨t, u, h, rfl, rfl⟩
+  rw [observe_lift, observe_lift]
+  have ho := equ_unfold.1 h
+  generalize t.observe = o, u.observe = p at ho ⊢
+  cases ho with
+  | ret => exact .ret _
+  | stuck => exact .stuck
+  | step h => exact .step (next h)
+  | guard h => exact .guard (next h)
+  | vis e h => exact .vis e fun x => next (h x)
+  | br c h => exact .br c fun x => next (h x)
 
 end Equality
 
@@ -130,6 +153,53 @@ theorem bind_equ (ht : t ≅ t') (hk : ∀ x, k x ≅ k' x) : (t >>= k) ≅ (t' 
   | vis e h => exact .vis e fun x => .inl (next (h x))
   | br c h => exact .br c fun x => .inl (next (h x))
 
+/-- A common prefix with continuations related by `R` or structural equality. -/
+def BindClos (R : Rel (CTree E B X) (CTree E B X)) (a b : CTree E B X) : Prop :=
+  ∃ (Z : Type (max u v)) (t : CTree E B Z) (k k' : Z → CTree E B X),
+    (∀ z, R (k z) (k' z) ∨ k z ≅ k' z) ∧ a = t >>= k ∧ b = t >>= k'
+
+theorem BindClos.of_rel {R : Rel (CTree E B X) (CTree E B X)} {a b} (h : R a b) :
+    BindClos R a b :=
+  ⟨PUnit.{max u v + 1}, .ret ⟨⟩, fun _ => a, fun _ => b, fun _ => .inl h, rfl, rfl⟩
+
+/-- A guard after an arbitrary handler puts the related continuations below one observation. -/
+theorem EqF.bind_guard {R : Rel (CTree E B X) (CTree E B X)}
+    (t : CTree E B Y) (k k' : Y → CTree E B X) (hk : ∀ z, R (k z) (k' z)) :
+    EqF (BindClos R) (t >>= fun z => .guard (k z)).observe (t >>= fun z => .guard (k' z)).observe := by
+  have child (q : CTree E B Y) :
+      BindClos R (q >>= fun z => .guard (k z)) (q >>= fun z => .guard (k' z)) :=
+    ⟨Y, q >>= fun z => .guard (pure z), k, k', fun z => .inl (hk z),
+      by rw [bind_assoc]; rfl, by rw [bind_assoc]; rfl⟩
+  rw [observe_bind, observe_bind]
+  cases t.observe with
+  | ret z => exact .guard (.of_rel (hk z))
+  | stuck => exact .stuck
+  | step q => exact .step (child q)
+  | guard q => exact .guard (child q)
+  | vis e g => exact .vis e fun x => child (g x)
+  | br c g => exact .br c fun x => child (g x)
+
+/-- Coinduction may leave a common monadic prefix on each pair of children. -/
+theorem equ_coind_upto_bind (R : Rel (CTree E B X) (CTree E B X))
+    (h : ∀ t u, R t u → EqF (BindClos R) t.observe u.observe) : ∀ t u, R t u → t ≅ u := by
+  have base (a b : CTree E B X) (hab : R a b ∨ a ≅ b) : BindClos R a b :=
+    ⟨PUnit.{max u v + 1}, .ret ⟨⟩, fun _ => a, fun _ => b, fun _ => hab, rfl, rfl⟩
+  intro a b hab
+  refine equ_coind (BindClos R) ?_ a b (base a b (.inl hab))
+  rintro _ _ ⟨Z, t, k, k', hk, rfl, rfl⟩
+  have next (q : CTree E B Z) : BindClos R (q >>= k) (q >>= k') := ⟨Z, q, k, k', hk, rfl, rfl⟩
+  rw [observe_bind, observe_bind]
+  cases t.observe with
+  | ret z =>
+    rcases hk z with hz | hz
+    · exact h _ _ hz
+    · exact EqF.mono (fun a b he => base a b (.inr he)) (equ_unfold.1 hz)
+  | stuck => exact .stuck
+  | step q => exact .step (next q)
+  | guard q => exact .guard (next q)
+  | vis e k₀ => exact .vis e fun x => next (k₀ x)
+  | br c k₀ => exact .br c fun x => next (k₀ x)
+
 theorem bind_equ_l (ht : t ≅ t') : (t >>= k) ≅ (t' >>= k) :=
   bind_equ ht fun x => equ_refl (k x)
 
@@ -142,7 +212,7 @@ theorem map_equ (f : X → Y) (ht : t ≅ t') : (f <$> t) ≅ (f <$> t') := by
 
 end BindEqu
 
-variable {I : Type u} in
+variable {I : Type (max u v)} in
 /-- Pointwise equivalent loop bodies have equivalent iterations at the same state. -/
 theorem iter_equ {s s' : I → CTree E B (I ⊕ X)} (h : ∀ j, s j ≅ s' j) (i : I) :
     iter i s ≅ iter i s' := by
@@ -170,7 +240,7 @@ theorem iter_equ {s s' : I → CTree E B (I ⊕ X)} (h : ∀ j, s j ≅ s' j) (i
     exact turn (equ_unfold.1 hw)
 
 section Loops
-variable {I : Type u} {i : I} {s : I → CTree E B (I ⊕ X)}
+variable {I : Type (max u v)} {i : I} {s : I → CTree.{u,v} E B (I ⊕ X)}
 
 /-- Codiagonal law: both ways of continuing a nested iteration become one guarded back edge. -/
 theorem iter_codiagonal (k : I → CTree E B (I ⊕ (I ⊕ X))) (i : I) :
@@ -289,6 +359,9 @@ end Mismatch
 
 /-! ## Equations of atomic trees -/
 
+section Atomic
+variable {Y : Type u}
+
 @[simp] theorem bind_trigger (e : E.I) (k : E.O e → CTree E B Y) :
     CTree.trigger e >>= k = .vis e k := by
   simp [CTree.trigger]
@@ -304,6 +377,8 @@ end Mismatch
 @[simp] theorem bind_branch' {B₁ : Effect.{u}} [B₁ -< B] (c : B₁.I) (k : B₁.O c → CTree E B Y) :
     CTree.branch' B₁ c >>= k = .br' c k := by
   simp [CTree.branch']
+
+end Atomic
 
 section BindInv
 variable {t : CTree E B X} {k : X → CTree E B Y}

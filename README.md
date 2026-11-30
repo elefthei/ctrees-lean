@@ -17,8 +17,9 @@ lake exe cache get
 lake build
 ```
 
-The [TICL](https://github.com/vellvm/ticl) logic, languages, and examples remain in the repository
-but are not ported to the inductive core. See [migration status](PORTING.md#migration-status).
+The 41 scheduler-free [TICL](https://github.com/vellvm/ticl) modules build against the inductive
+core. The scheduler-dependent logic, languages, and examples are not yet in the build.
+See [migration status](PORTING.md#migration-status) for the module gate.
 
 ## Install
 
