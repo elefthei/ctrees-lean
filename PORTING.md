@@ -4,9 +4,10 @@ How the Rocq sources map to Lean, the conventions that changed, and what was lef
 part covers [vellvm/ctrees](https://github.com/vellvm/ctrees) (`theories/`), the second
 [vellvm/ticl](https://github.com/vellvm/ticl) (see [TISL](#tisl)).
 
-`Coinductive/CoInd.lean` and `ITree/{Effect,Definition,InterpM}.lean` are vendored verbatim from
-[coinductive-lean](https://github.com/ISTA-PLV/coinductive) @ `e9b076be`. The ctrees test
-`tests/UniverseCheck` is not portable (`PF` forces one universe).
+`Coinductive/CoInd.lean` and `ITree/` come from
+[coinductive-lean](https://github.com/ISTA-PLV/coinductive) @ `e9b076be`.
+`ITree/Definition.lean` imports `Coinductive.CoInd` directly to keep the CCPO order separate from
+Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to larger target monads.
 
 ## Layout
 
@@ -15,72 +16,55 @@ part covers [vellvm/ctrees](https://github.com/vellvm/ctrees) (`theories/`), the
 | `Core/{Utils,Index,CTreeDefinitions}.v` | `CTree/Core/{Utils,Index,Definitions}.lean` |
 | `coinduction` library (`tower.v`, `rel.v`) | `Coinductive/Tower.lean` (namespace `Coinduction`) |
 | `Eq/{Equ,Shallow}.v` | `CTree/Eq/Equ.lean` |
-| `Eq/{Trans,SSim,CSSim,SBisim,Visible,Epsilon,SSimAlt,SBisimAlt,WBisim,Trace,IterFacts}.v` | `CTree/Eq/*.lean` (same names) |
-| `Misc/{Pure,Head}.v` | `CTree/Misc/{Pure,Head}.lean` |
-| `Interp/*.v` | `CTree/Interp/*.lean` (same names) |
+| `Eq/{Trans,SBisim}.v` | `CTree/Eq/{Trans,SBisim}.lean` (strong transitions and bisimulation) |
+| Removed | `Eq/{SSim,CSSim,Visible,Epsilon,SSimAlt,SBisimAlt,WBisim,Trace,IterFacts}`, `Misc/Pure`, `Interp/{Internalize,Recursion,RecursionFacts,ITree}` |
 
 ## Conventions
 
-- `CTree` is extensional, so Rocq's structural equality `equ eq` (`≅`) is `=`. Equality coinduction
-  is `eq_coind`/`eq_coind_upto`.
-- `~` is `sbisim Eq` and `≈` is `wbisim`, both scoped to `namespace CTree`. Pous's `coinduction R H`
-  and `step` tactics are `coinduction R hR CIH` and `step`; the goal of `coinduction` must quantify
-  over every argument and hypothesis of the coinductive statement (`∀ t u, P t u → t ~ u`).
+- `CTree E B R` is inductive syntax in `Type (u+1)` for `R : Type u`. `iter i step` takes the state
+  first, and `observe` computes one layer. `map` and `bind` are structural; the monad laws hold for `=`.
+- `=` is syntactic. Rocq's `equ eq` is `≅` (`equ := OrderHom.gfp equF`). Use `equ_coind` or
+  `equ_coind_upto` to compare observations. Loop unfoldings such as `iter_unfold` yield `≅`, not `=`.
+- `sbisim L := OrderHom.gfp (sb L)`; `~` specialises it to equal labels. Both `≅` and `~` are
+  scoped to `CTree`. Pous's tactics are `coinduction R hR CIH` and `step`; leave the arguments and
+  hypotheses of the coinductive statement quantified in the goal (`∀ t u, P t u → t ~ u`).
+- Iteration guards back edges. `spinS`, `spinS_gen`, and `iterS` have a `guard` after each `step`
+  on a back edge. A guard is observable to `≅` but invisible to `~`.
+- The classes in `ITree/InterpM.lean` and `CTree/Core/Utils.lean` accept `Type u → Type v`,
+  including the tree monad `Type u → Type (u+1)`.
 - Effects are `ITree.Effect` (`I`, `O`), and handlers `E ~> M` are `(e : E.I) → M (E.O e)`. Rocq's
   `-<` is `Subeffect`. Lemmas that need every branch of an injected `br'` to be reachable also take
   `[LawfulSubeffect B₁ B]`; Rocq gets this for free.
-- Rocq `_id` rules over a shared answer type take `hO : F.O f = E.O e` plus `cast`.
-- Lean's `StateT` returns `(value, state)` and Rocq's `stateT` returns `(state, value)`. The
-  `Interp/FoldStateT` and `Interp/Refine` statements are flipped to match.
-- Renamed declarations:
-  - Predicates use Lean case: `isStuck`, `isPure`, `PureFinite`, `isSimple`, `Productive`,
-    `Epsilon`, `EpsilonDet`, `wfVal`, `updateValRel`, `HAction`, `runHAction`, `converseNeg`.
-  - Rocq `fold` is `foldM`, because `CTree.fold` is the coinductive constructor. `trans_ABr` is
-    `trans_AStep`.
-  - Generic names that clash take a relation prefix: `bind_chain_gen` becomes `sb_`/`ss'_`/`sb'_`/
-    `wb_chain_bind_gen`; `spinS_gen_nonempty` becomes `ssim_`/`cssim_`/`sbisim_spinS_gen_nonempty`;
-    RecursionFacts' `interp_trigger` becomes `interp_trigger_sbisim`.
+- The port retains Rocq's top-level `sbisim` equational theory rather than a lemma-for-lemma
+  translation: constructor congruences, guard laws, choice algebra, loop unfoldings, bind
+  congruence for equal labels, and inversions.
 - Rocq typeclass instances that only package lemmas (`Equivalence_*`, `PreOrder_*`, `Transitive_*`,
   `Reflexive_*`, `Proper` instances over `eq`) are theorems.
 
 ## Not ported
 
-- **Everything about `equ`**: the `Proper (equ …)`, `weq` and `Lequiv` instances, the
-  up-to-`equ` closures (`equ_clos*`), and `*_equ` lemmas. All are trivial for `=`.
+- Weak transitions, weak bisimulation, traces, and the separate simulation theories.
 - **Rocq-only tooling**: Ltac and tactic notations (`play`, `inv_trans`, `upto_bind`, `break`, …),
   printing-only notations, and `Arguments`/`Opaque`/`Typeclasses Opaque` directives.
-- **Chain-specialised duplicates of `_gen` rules** (`step_ss_*`, `step_css_*`, `step_sb_*` without
-  `_gen`, `sbisim_ssim_subrelation`, …). Dropping the `Proper` hypotheses makes the `_gen`
-  versions apply directly.
-- **By file**:
-  - `Core/Utils.v`: the `Injective`/`Deterministic` classes, which only Ltac uses.
-  - `Core/CTreeDefinitions.v`: `subst`, `cat`, `map` (use `>>=`, `>=>`, `<$>`). `Vis_eq1/2` and
-    `Br_eq1/2` are `vis_eq_vis_iff'` and `br_eq_br_iff'`.
-  - `Eq/Equ.v`, `Eq/Shallow.v`: `equ`, `observing`, `going` and their theory.
-  - `Eq/Trans.v`: the `Coproduct` section (`srtrans`/`sltrans`/`ltrans`/`rtrans`). It is unused
-    upstream, and `srtrans_`/`sltrans_` have no base constructor, so they are empty relations.
-  - `Eq/SBisim.v`: the `sbisim_clos` monotone function (the closure lemmas take its hypotheses
-    directly) and `bind_sbisim_cong(_gen)` (covered by `sbisim_clo_bind(_eq)`).
-  - `Eq/SBisimAlt.v`: `lift_rel3`, which only the `equ` closure uses.
-  - `Eq/WBisim.v`:
-    - `wbisimT`: RelationAlgebra packaging.
-    - `cnv_gfp`, `cnv_wbisim`: covered by `cnv_wt` and `wbisim_symm`.
-    - `wbisim_trans_back'`, `wbisim_wtrans_front_`: duplicates.
-    - `wb_step_inv`: `Abort`ed upstream.
-    - `spinS_nary_0`, `brS2_not_assoc`: commented out upstream.
-  - `Misc/Head.v`: `eq_haction`, `head_equ`.
-  - `Interp/Recursion.v`, `Interp/RecursionFacts.v`:
-    - `Proper_interp_mrec`, `rec_as_interp`: `Admitted` upstream.
-    - `mrec_fix`, `rec_fix`, `unfold_interp_mrec_h`, `euttge_interp_mrec(')`: commented out
-      upstream.
-  - `Interp/ITree.v`: `embed_eq`, `eq_itree_productive`. Lean's `ITree` equality is `=`. The
-    vendored ITree has no `eutt`, so `Interp/ITree.lean` defines it locally with the tower
-    (`EuttF`, `eutt`) to state and prove `embed_eutt`.
+- Chain-specialised duplicates of constructor rules and general label-update machinery for bind.
+
+## Migration status
+
+The following sources are retained for downstream migration. They are not exported by `CTree`
+or built by `lake build`:
+
+- `CTree/Misc/Head.lean`
+- `CTree/Interp/{Fold,FoldCTree,FoldStateT,Refine}.lean`
+- `Logic/`, `Lang/`, `Examples/`, and `Test/Logic.lean`
+
+When porting them, drop imports of removed modules. Case-split on `observe t` for transition
+proofs, use `≅` for behavioural unfoldings and `~` to discard guards. Use structural recursion
+for syntax traversals; express program loops with `iter` instead of `partial_fixpoint`.
 
 ## TISL
 
-Three more libraries port [vellvm/ticl](https://github.com/vellvm/ticl) (branch `lang/yield` @
-`3235488`; `theories/` minus the old languages, and `examples/`):
+The following layout describes the detached port of [vellvm/ticl](https://github.com/vellvm/ticl)
+(branch `lang/yield` @ `3235488`; `theories/` minus the old languages, and `examples/`).
 
 - `Logic` (namespace `Tisl`; `Tisl.Yield` for schedulers, `Tisl.CSL`/`Tisl.Pcm`/`Tisl.Heap` for
   separation): the logic, its ctree model and structural rules, interpreters, the cooperative
@@ -89,9 +73,8 @@ Three more libraries port [vellvm/ticl](https://github.com/vellvm/ticl) (branch 
 - `Examples` (namespace `Examples.<path>`): every example under `examples/CSL/` plus `Tick`,
   `HiddenBr`, `IndexedSyntax` and `Scheduling`.
 
-`Examples/CSL/Evidence.lean` is the port of `Evidence.v`: `#check` and `#print axioms` for each of
-its 238 roots. Every root depends only on `propext`, `Classical.choice` and `Quot.sound`:
-`lake env lean Examples/CSL/Evidence.lean`.
+`Examples/CSL/Evidence.lean` records the 238 roots of `Evidence.v`. Their axiom checks are
+outside the Phase 1 build.
 
 ### Layout
 
@@ -143,8 +126,7 @@ These extend the ctrees conventions above.
   `Lang/CoCSL/Runners{,Fair}.lean` are `by grind`. `grind` cannot rewrite under binders: a
   continuation that must reduce inside `fun _ => …` still needs `simp`.
 - Vectors are core `Vector` (`v[i]`, `v.set i x`, `Vector.cons`); `Fin.F1`/`Fin.FS i` are `0`/`i.succ`.
-- `CoFixpoint`s producing ctrees (`schedule_policy`, `refine_rr`, example workers) are
-  `partial_fixpoint`s.
+- The detached `CoFixpoint` translations still use `partial_fixpoint` and must migrate to `iter`.
 - Prop-valued inductives are UpperCamel (`NotDone`, `ReclaimCredit`); theorem names are verbatim.
 - Rocq `Let`s and section helpers that public statements mention are public `def`s.
 

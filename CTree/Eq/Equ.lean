@@ -2,18 +2,18 @@
 module
 
 public import CTree.Core.Definitions
+public import Coinductive.Tower
 
 /-!
 # Structural equality
 
-Rocq's coinductive structural equality `equ eq` (`≅`) is Lean's `=` on `CTree` (the type is
-extensional). This file provides the coinduction principle for equality (`eq_coind`), constructor
-mismatch lemmas, and the inversion lemmas of `bind` (← `Eq/Equ.v`, `Eq/Shallow.v`).
+Rocq's `equ eq` (`≅`) relates trees with matching observations at every depth.
+Lean equality distinguishes different loop presentations.
 -/
 
 @[expose] public section
 namespace CTree
-open Coinductive Lean.Order
+open Coinduction CTree
 open ITree (Effect)
 
 variable {E B : Effect.{u}} {R X Y : Type u}
@@ -49,34 +49,142 @@ theorem EqF.refl {R : CTree E B X → CTree E B X → Prop} (hR : ∀ t, R t t) 
   | .vis e _ => .vis e fun _ => hR _
   | .br c _ => .br c fun _ => hR _
 
-/-- Replaces Rocq's `coinduction` for `equ eq`: a bisimulation proves equality. -/
-theorem eq_coind (R : CTree E B X → CTree E B X → Prop)
-    (h : ∀ t u, R t u → EqF R t.unfold u.unfold) : ∀ t u, R t u → t = u := by
-  intro t u hR
-  ext n
-  induction n generalizing t u with
-  | zero => rfl
-  | succ n ih =>
-    have hF := h t u hR
-    rw [← fold_unfold t, ← fold_unfold u]
-    generalize t.unfold = ot, u.unfold = ou at hF
-    cases hF with
-    | ret => rfl
-    | stuck => rfl
-    | step h => simp [ih _ _ h]
-    | guard h => simp [ih _ _ h]
-    | vis e h => simp only [fold_vis_approx_1]; congr; funext x; exact ih _ _ (h x)
-    | br c h => simp only [fold_br_approx_1]; congr; funext x; exact ih _ _ (h x)
+theorem EqF.symm {R S : Rel (CTree E B X) (CTree E B X)} {o p}
+    (hr : ∀ a b, R a b → S b a) (h : EqF R o p) : EqF S p o := by
+  cases h <;> constructor <;> solve_by_elim
 
-/-- `eq_coind` up to equality. -/
-theorem eq_coind_upto (R : CTree E B X → CTree E B X → Prop)
-    (h : ∀ t u, R t u → EqF (fun a b => R a b ∨ a = b) t.unfold u.unfold) :
-    ∀ t u, R t u → t = u := by
+theorem EqF.trans {R S : Rel (CTree E B X) (CTree E B X)} {o p q}
+    (h : EqF R o p) (h' : EqF S p q) : EqF (fun a c => ∃ b, R a b ∧ S b c) o q := by
+  cases h <;> cases h' <;> constructor
+  all_goals first | exact ⟨_, ‹_›, ‹_›⟩ | exact fun _ => ⟨_, by solve_by_elim, by solve_by_elim⟩
+
+def equF : Rel (CTree E B X) (CTree E B X) →o Rel (CTree E B X) (CTree E B X) where
+  toFun R t u := EqF R t.observe u.observe
+  monotone' _ _ h _ _ := EqF.mono h
+
+def equ : Rel (CTree E B X) (CTree E B X) := OrderHom.gfp equF
+scoped infix:50 " ≅ " => equ
+
+section Equality
+variable {t u v : CTree E B X}
+
+theorem equ_unfold : t ≅ u ↔ EqF equ t.observe u.observe :=
+  ⟨gfp_pfp (b := equF) t u, b_chain (gfp_chain equF) t u⟩
+
+theorem equ_coind (R : Rel (CTree E B X) (CTree E B X))
+    (h : ∀ t u, R t u → EqF R t.observe u.observe) : ∀ t u, R t u → t ≅ u := equF.le_gfp h
+
+theorem equ_coind_upto (R : Rel (CTree E B X) (CTree E B X))
+    (h : ∀ t u, R t u → EqF (fun a b => R a b ∨ a ≅ b) t.observe u.observe) :
+    ∀ t u, R t u → t ≅ u := by
   intro t u hR
-  refine eq_coind (fun a b => R a b ∨ a = b) ?_ t u (.inl hR)
-  rintro a b (hab | rfl)
+  refine equ_coind (fun a b => R a b ∨ a ≅ b) ?_ t u (.inl hR)
+  rintro a b (hab | hab)
   · exact h a b hab
-  · exact EqF.refl (fun _ => .inr rfl) _
+  · exact EqF.mono (fun _ _ => Or.inr) (equ_unfold.1 hab)
+
+theorem eq_equ : t = u → t ≅ u := equ_coind Eq (by rintro t _ rfl; exact EqF.refl (fun _ => rfl) _) t u
+
+@[refl] theorem equ_refl (t : CTree E B X) : t ≅ t := eq_equ rfl
+
+theorem equ_of_observe_eq (h : t.observe = u.observe) : t ≅ u :=
+  equ_unfold.2 (h ▸ EqF.refl equ_refl _)
+
+@[symm] theorem equ_symm (h : t ≅ u) : u ≅ t :=
+  equ_coind (flip equ) (fun _ _ hab => EqF.symm (fun _ _ => id) (equ_unfold.1 hab)) u t h
+
+@[trans] theorem equ_trans (h : t ≅ u) (h' : u ≅ v) : t ≅ v := by
+  apply equ_coind (fun a c => ∃ b, a ≅ b ∧ b ≅ c) _ t v ⟨u, h, h'⟩
+  rintro a c ⟨b, hab, hbc⟩
+  exact (equ_unfold.1 hab).trans (equ_unfold.1 hbc)
+
+theorem equ_equivalence : Equivalence (@equ E B X) := ⟨equ_refl, equ_symm, equ_trans⟩
+
+theorem step_equ (h : t ≅ u) : t.step ≅ u.step := equ_unfold.2 (.step h)
+theorem guard_equ (h : t ≅ u) : t.guard ≅ u.guard := equ_unfold.2 (.guard h)
+theorem vis_equ {e : E.I} {k k' : E.O e → CTree E B X} (h : ∀ x, k x ≅ k' x) :
+    vis e k ≅ vis e k' := equ_unfold.2 (.vis e h)
+theorem br_equ {c : B.I} {k k' : B.O c → CTree E B X} (h : ∀ x, k x ≅ k' x) :
+    br c k ≅ br c k' := equ_unfold.2 (.br c h)
+theorem brS_equ {c : B.I} {k k' : B.O c → CTree E B X} (h : ∀ x, k x ≅ k' x) :
+    brS c k ≅ brS c k' := br_equ fun x => step_equ (h x)
+
+end Equality
+
+section BindEqu
+variable {t t' : CTree E B X} {k k' : X → CTree E B Y}
+
+theorem bind_equ (ht : t ≅ t') (hk : ∀ x, k x ≅ k' x) : (t >>= k) ≅ (t' >>= k') := by
+  let R (a b : CTree E B Y) := ∃ v w : CTree E B X, v ≅ w ∧ a = (v >>= k) ∧ b = (w >>= k')
+  have next {v w : CTree E B X} (h : v ≅ w) : R (v >>= k) (w >>= k') := ⟨v, w, h, rfl, rfl⟩
+  refine equ_coind_upto R ?_ _ _ (next ht)
+  rintro _ _ ⟨v, w, hvw, rfl, rfl⟩
+  rw [observe_bind, observe_bind]
+  have h := equ_unfold.1 hvw
+  generalize v.observe = o, w.observe = p at h ⊢
+  cases h with
+  | ret x => exact EqF.mono (fun _ _ => Or.inr) (equ_unfold.1 (hk x))
+  | stuck => exact .stuck
+  | step h => exact .step (.inl (next h))
+  | guard h => exact .guard (.inl (next h))
+  | vis e h => exact .vis e fun x => .inl (next (h x))
+  | br c h => exact .br c fun x => .inl (next (h x))
+
+theorem bind_equ_l (ht : t ≅ t') : (t >>= k) ≅ (t' >>= k) :=
+  bind_equ ht fun x => equ_refl (k x)
+
+theorem bind_equ_r (hk : ∀ x, k x ≅ k' x) : (t >>= k) ≅ (t >>= k') :=
+  bind_equ (equ_refl t) hk
+
+theorem map_equ (f : X → Y) (ht : t ≅ t') : (f <$> t) ≅ (f <$> t') := by
+  rw [map_eq_bind_pure, map_eq_bind_pure]
+  exact bind_equ_l ht
+
+end BindEqu
+
+variable {I : Type u} in
+/-- Pointwise equivalent loop bodies have equivalent iterations at the same state. -/
+theorem iter_equ {s s' : I → CTree E B (I ⊕ X)} (h : ∀ j, s j ≅ s' j) (i : I) :
+    iter i s ≅ iter i s' := by
+  let R (a b : CTree E B X) :=
+    (∃ j, a = iter j s ∧ b = iter j s') ∨
+    ∃ v w, v ≅ w ∧ a = (v >>= iterK s) ∧ b = (w >>= iterK s')
+  have next {v w : CTree E B (I ⊕ X)} (hw : v ≅ w) : R (v >>= iterK s) (w >>= iterK s') :=
+    .inr ⟨v, w, hw, rfl, rfl⟩
+  have turn {o p : CTreeF E B (I ⊕ X) (CTree E B (I ⊕ X))} (hw : EqF equ o p) :
+      EqF (fun a b => R a b ∨ a ≅ b) (o.bind (iterK s)) (p.bind (iterK s')) := by
+    cases hw with
+    | ret z => cases z with
+      | inl j => exact .guard (.inl (.inl ⟨j, rfl, rfl⟩))
+      | inr x => exact .ret x
+    | stuck => exact .stuck
+    | step hv => exact .step (.inl (next hv))
+    | guard hv => exact .guard (.inl (next hv))
+    | vis e hv => exact .vis e fun x => .inl (next (hv x))
+    | br c hv => exact .br c fun x => .inl (next (hv x))
+  refine equ_coind_upto R ?_ _ _ (.inl ⟨i, rfl, rfl⟩)
+  rintro _ _ (⟨j, rfl, rfl⟩ | ⟨v, w, hw, rfl, rfl⟩)
+  · simp only [observe_iter, observe_bind]
+    exact turn (equ_unfold.1 (h j))
+  · simp only [observe_bind]
+    exact turn (equ_unfold.1 hw)
+
+section Loops
+variable {I : Type u} {i : I} {s : I → CTree E B (I ⊕ X)}
+
+theorem iter_unfold : iter i s ≅ s i >>= iterK s := equ_of_observe_eq (observe_iter i s)
+theorem spin_unfold : (spin : CTree E B X) ≅ .guard .spin := equ_of_observe_eq rfl
+theorem spinS_unfold : (spinS : CTree E B X) ≅ .step (.guard .spinS) := equ_of_observe_eq rfl
+theorem spin_gen_unfold (c : B.I) : (spin_gen c : CTree E B X) ≅ .br c (fun _ => .guard (.spin_gen c)) :=
+  equ_of_observe_eq rfl
+theorem spinS_gen_unfold (c : B.I) : (spinS_gen c : CTree E B X) ≅ .brS c (fun _ => .guard (.spinS_gen c)) :=
+  equ_of_observe_eq rfl
+theorem forever_unfold (k : X → CTree E B X) (i : X) :
+    forever k i ≅ k i >>= fun j => .guard (forever k j) := equ_of_observe_eq (observe_forever k i)
+theorem iterS_unfold : iterS s i ≅ s i >>= fun
+    | .inl j => .step (.guard (iterS s j)) | .inr r => .ret r := equ_of_observe_eq (observe_iterS s i)
+
+end Loops
 
 /-! ## Constructor mismatches -/
 
@@ -85,63 +193,64 @@ variable {r r' : R} {t t' : CTree E B R} {e e' : E.I} {c c' : B.I}
   {ke : E.O e → CTree E B R} {ke' : E.O e' → CTree E B R}
   {kc : B.O c → CTree E B R} {kc' : B.O c' → CTree E B R}
 
-theorem ne_of_unfold {t u : CTree E B R} (h : t.unfold ≠ u.unfold := by simp) : t ≠ u :=
-  fun e => h (e ▸ rfl)
-
-@[simp] theorem pure_ne_stuck : (pure r : CTree E B R) ≠ .stuck := ne_of_unfold
-@[simp] theorem pure_ne_step : (pure r : CTree E B R) ≠ .step t' := ne_of_unfold
-@[simp] theorem pure_ne_guard : (pure r : CTree E B R) ≠ .guard t' := ne_of_unfold
-@[simp] theorem pure_ne_vis : (pure r : CTree E B R) ≠ .vis e' ke' := ne_of_unfold
-@[simp] theorem pure_ne_br : (pure r : CTree E B R) ≠ .br c' kc' := ne_of_unfold
-@[simp] theorem stuck_ne_pure : (.stuck : CTree E B R) ≠ pure r' := ne_of_unfold
-@[simp] theorem stuck_ne_step : (.stuck : CTree E B R) ≠ .step t' := ne_of_unfold
-@[simp] theorem stuck_ne_guard : (.stuck : CTree E B R) ≠ .guard t' := ne_of_unfold
-@[simp] theorem stuck_ne_vis : (.stuck : CTree E B R) ≠ .vis e' ke' := ne_of_unfold
-@[simp] theorem stuck_ne_br : (.stuck : CTree E B R) ≠ .br c' kc' := ne_of_unfold
-@[simp] theorem step_ne_pure : (.step t : CTree E B R) ≠ pure r' := ne_of_unfold
-@[simp] theorem step_ne_stuck : (.step t : CTree E B R) ≠ .stuck := ne_of_unfold
-@[simp] theorem step_ne_guard : (.step t : CTree E B R) ≠ .guard t' := ne_of_unfold
-@[simp] theorem step_ne_vis : (.step t : CTree E B R) ≠ .vis e' ke' := ne_of_unfold
-@[simp] theorem step_ne_br : (.step t : CTree E B R) ≠ .br c' kc' := ne_of_unfold
-@[simp] theorem guard_ne_pure : (.guard t : CTree E B R) ≠ pure r' := ne_of_unfold
-@[simp] theorem guard_ne_stuck : (.guard t : CTree E B R) ≠ .stuck := ne_of_unfold
-@[simp] theorem guard_ne_step : (.guard t : CTree E B R) ≠ .step t' := ne_of_unfold
-@[simp] theorem guard_ne_vis : (.guard t : CTree E B R) ≠ .vis e' ke' := ne_of_unfold
-@[simp] theorem guard_ne_br : (.guard t : CTree E B R) ≠ .br c' kc' := ne_of_unfold
-@[simp] theorem vis_ne_pure : (.vis e ke : CTree E B R) ≠ pure r' := ne_of_unfold
-@[simp] theorem vis_ne_stuck : (.vis e ke : CTree E B R) ≠ .stuck := ne_of_unfold
-@[simp] theorem vis_ne_step : (.vis e ke : CTree E B R) ≠ .step t' := ne_of_unfold
-@[simp] theorem vis_ne_guard : (.vis e ke : CTree E B R) ≠ .guard t' := ne_of_unfold
-@[simp] theorem vis_ne_br : (.vis e ke : CTree E B R) ≠ .br c' kc' := ne_of_unfold
-@[simp] theorem br_ne_pure : (.br c kc : CTree E B R) ≠ pure r' := ne_of_unfold
-@[simp] theorem br_ne_stuck : (.br c kc : CTree E B R) ≠ .stuck := ne_of_unfold
-@[simp] theorem br_ne_step : (.br c kc : CTree E B R) ≠ .step t' := ne_of_unfold
-@[simp] theorem br_ne_guard : (.br c kc : CTree E B R) ≠ .guard t' := ne_of_unfold
-@[simp] theorem br_ne_vis : (.br c kc : CTree E B R) ≠ .vis e' ke' := ne_of_unfold
+@[simp] theorem pure_ne_stuck : (pure r : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem pure_ne_step : (pure r : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem pure_ne_guard : (pure r : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem pure_ne_vis : (pure r : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem pure_ne_br : (pure r : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem stuck_ne_pure : (.stuck : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem stuck_ne_step : (.stuck : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem stuck_ne_guard : (.stuck : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem stuck_ne_vis : (.stuck : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem stuck_ne_br : (.stuck : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem step_ne_pure : (.step t : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem step_ne_stuck : (.step t : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem step_ne_guard : (.step t : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem step_ne_vis : (.step t : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem step_ne_br : (.step t : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem guard_ne_pure : (.guard t : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem guard_ne_stuck : (.guard t : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem guard_ne_step : (.guard t : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem guard_ne_vis : (.guard t : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem guard_ne_br : (.guard t : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem vis_ne_pure : (.vis e ke : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem vis_ne_stuck : (.vis e ke : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem vis_ne_step : (.vis e ke : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem vis_ne_guard : (.vis e ke : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem vis_ne_br : (.vis e ke : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem br_ne_pure : (.br c kc : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem br_ne_stuck : (.br c kc : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem br_ne_step : (.br c kc : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem br_ne_guard : (.br c kc : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem br_ne_vis : (.br c kc : CTree E B R) ≠ .vis e' ke' := nofun
 
 @[simp] theorem pure_eq_pure_iff : (pure r : CTree E B R) = pure r' ↔ r = r' := by
   simp [← ret_eq_pure]
 
 theorem vis_eq_vis_iff' : (.vis e ke : CTree E B R) = .vis e' ke' ↔ e = e' ∧ HEq ke ke' := by
-  constructor
-  · intro h
-    have := congrArg CTree.unfold h
-    simp only [unfold_vis, CTreeF.vis.injEq] at this
-    exact this
-  · rintro ⟨rfl, h⟩; cases h; rfl
+  simp only [CTree.vis.injEq]
 
 theorem br_eq_br_iff' : (.br c kc : CTree E B R) = .br c' kc' ↔ c = c' ∧ HEq kc kc' := by
-  constructor
-  · intro h
-    have := congrArg CTree.unfold h
-    simp only [unfold_br, CTreeF.br.injEq] at this
-    exact this
-  · rintro ⟨rfl, h⟩; cases h; rfl
+  simp only [CTree.br.injEq]
 
-theorem spin_ne_pure : (CTree.spin : CTree E B R) ≠ pure r := by rw [unfold_spin]; simp
-theorem spin_ne_stuck : (CTree.spin : CTree E B R) ≠ .stuck := by rw [unfold_spin]; simp
-theorem spinS_ne_pure : (CTree.spinS : CTree E B R) ≠ pure r := by rw [unfold_spinS]; simp
-theorem spinS_ne_stuck : (CTree.spinS : CTree E B R) ≠ .stuck := by rw [unfold_spinS]; simp
+theorem spin_ne_pure : (CTree.spin : CTree E B R) ≠ pure r := nofun
+theorem spin_ne_stuck : (CTree.spin : CTree E B R) ≠ .stuck := nofun
+theorem spinS_ne_pure : (CTree.spinS : CTree E B R) ≠ pure r := nofun
+theorem spinS_ne_stuck : (CTree.spinS : CTree E B R) ≠ .stuck := nofun
+
+theorem not_equ_of_observe {t u : CTree E B R}
+    (h : ¬ EqF (fun _ _ => True) t.observe u.observe) : ¬ t ≅ u :=
+  fun H => h (EqF.mono (fun _ _ _ => trivial) (equ_unfold.1 H))
+@[simp] theorem spin_not_equ_pure : ¬ (spin : CTree E B R) ≅ pure r :=
+  not_equ_of_observe (by simp only [observe_spin, observe_pure]; intro h; cases h)
+@[simp] theorem spin_not_equ_stuck : ¬ (spin : CTree E B R) ≅ .stuck :=
+  not_equ_of_observe (by simp only [observe_spin, observe_stuck]; intro h; cases h)
+@[simp] theorem spinS_not_equ_pure : ¬ (spinS : CTree E B R) ≅ pure r :=
+  not_equ_of_observe (by simp only [observe_spinS, observe_pure]; intro h; cases h)
+@[simp] theorem spinS_not_equ_stuck : ¬ (spinS : CTree E B R) ≅ .stuck :=
+  not_equ_of_observe (by simp only [observe_spinS, observe_stuck]; intro h; cases h)
+@[simp] theorem spin_not_equ_spinS : ¬ (spin : CTree E B R) ≅ spinS :=
+  not_equ_of_observe (by simp only [observe_spin, observe_spinS]; intro h; cases h)
 
 end Mismatch
 
@@ -155,10 +264,6 @@ end Mismatch
     CTree.branch c >>= k = .br c k := by
   simp [CTree.branch]
 
-@[simp] theorem bind_branchS (c : B.I) (k : B.O c → CTree E B Y) :
-    CTree.branchS c >>= k = .brS c k := by
-  simp [CTree.branchS]
-
 @[simp] theorem bind_trigger' {E₁ : Effect.{u}} [E₁ -< E] (e : E₁.I) (k : E₁.O e → CTree E B Y) :
     CTree.trigger' E₁ e >>= k = .vis' e k := by
   simp [CTree.trigger']
@@ -167,55 +272,66 @@ end Mismatch
     CTree.branch' B₁ c >>= k = .br' c k := by
   simp [CTree.branch']
 
-@[simp] theorem bind_branchS' {B₁ : Effect.{u}} [B₁ -< B] (c : B₁.I) (k : B₁.O c → CTree E B Y) :
-    CTree.branchS' B₁ c >>= k = .brS' c k := by
-  simp [CTree.branchS']
-
-@[simp] theorem map_spin (f : X → Y) : f <$> (CTree.spin : CTree E B X) = .spin := by
-  simp [← bind_pure_comp]
-
-@[simp] theorem map_spinS (f : X → Y) : f <$> (CTree.spinS : CTree E B X) = .spinS := by
-  simp [← bind_pure_comp]
-
-/-! ## Inversion of `bind` -/
-
 section BindInv
 variable {t : CTree E B X} {k : X → CTree E B Y}
 
-theorem pure_eq_bind_inv {r : Y} (h : t >>= k = pure r) : ∃ x, t = pure x ∧ k x = pure r := by
-  cases t <;> simp_all
+theorem observe_bind_ret_inv {r : Y} (h : (t >>= k).observe = .ret r) :
+    ∃ x, t.observe = .ret x ∧ (k x).observe = .ret r := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact ⟨x, rfl, h⟩
+  | _ => cases h
 
-theorem stuck_eq_bind_inv (h : t >>= k = .stuck) :
-    (∃ x, t = pure x ∧ k x = .stuck) ∨ t = .stuck := by
-  cases t <;> simp_all
+theorem observe_bind_stuck_inv  (h : (t >>= k).observe = .stuck) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .stuck) ∨
+      t.observe = .stuck := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | stuck => exact .inr rfl
+  | _ => cases h
 
-theorem guard_eq_bind_inv {u : CTree E B Y} (h : t >>= k = .guard u) :
-    (∃ x, t = pure x ∧ k x = .guard u) ∨ ∃ t', t = .guard t' ∧ t' >>= k = u := by
-  cases t <;> simp_all
+theorem observe_bind_guard_inv {u : CTree E B Y} (h : (t >>= k).observe = .guard u) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .guard u) ∨
+      ∃ t', t.observe = .guard t' ∧ u = t' >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | guard t' => cases h; exact .inr ⟨_, rfl, rfl⟩
+  | _ => cases h
 
-theorem step_eq_bind_inv {u : CTree E B Y} (h : t >>= k = .step u) :
-    (∃ x, t = pure x ∧ k x = .step u) ∨ ∃ t', t = .step t' ∧ t' >>= k = u := by
-  cases t <;> simp_all
+theorem observe_bind_step_inv {u : CTree E B Y} (h : (t >>= k).observe = .step u) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .step u) ∨
+      ∃ t', t.observe = .step t' ∧ u = t' >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | step t' => cases h; exact .inr ⟨_, rfl, rfl⟩
+  | _ => cases h
 
-theorem vis_eq_bind_inv {e : E.I} {h : E.O e → CTree E B Y} (H : t >>= k = .vis e h) :
-    (∃ x, t = pure x ∧ k x = .vis e h) ∨ ∃ k₀, t = .vis e k₀ ∧ ∀ x, h x = k₀ x >>= k := by
-  cases t with
-  | vis e' k₀ =>
-    simp only [vis_bind, vis_eq_vis_iff'] at H
-    obtain ⟨rfl, H⟩ := H
-    cases H
-    exact .inr ⟨k₀, rfl, fun _ => rfl⟩
-  | _ => simp_all
+theorem observe_bind_vis_inv {e : E.I} {g : E.O e → CTree E B Y} (h : (t >>= k).observe = .vis e g) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .vis e g) ∨
+      ∃ k₀, t.observe = .vis e k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | vis _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩
+  | _ => cases h
 
-theorem br_eq_bind_inv {c : B.I} {h : B.O c → CTree E B Y} (H : t >>= k = .br c h) :
-    (∃ x, t = pure x ∧ k x = .br c h) ∨ ∃ k₀, t = .br c k₀ ∧ ∀ x, h x = k₀ x >>= k := by
-  cases t with
-  | br c' k₀ =>
-    simp only [br_bind, br_eq_br_iff'] at H
-    obtain ⟨rfl, H⟩ := H
-    cases H
-    exact .inr ⟨k₀, rfl, fun _ => rfl⟩
-  | _ => simp_all
+theorem observe_bind_br_inv {c : B.I} {g : B.O c → CTree E B Y} (h : (t >>= k).observe = .br c g) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .br c g) ∨
+      ∃ k₀, t.observe = .br c k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | br _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩
+  | _ => cases h
 
 end BindInv
 
