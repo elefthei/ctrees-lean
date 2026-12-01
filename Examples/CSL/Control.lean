@@ -13,7 +13,7 @@ public import Logic.CTree.Trace
 @[expose] public section
 namespace Examples.CSL.Control
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
-open ITree (Effect)
+open Event (Effect)
 
 def ctx0 : Ctx := []
 def state0 : SSig := (managed_empty, (ctx0, 0))

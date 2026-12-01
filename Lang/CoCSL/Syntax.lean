@@ -17,7 +17,7 @@ raw head/CPS equations of single source instructions under a continuation
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Syntax -/
 

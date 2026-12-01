@@ -15,7 +15,7 @@ their triggers, and the types of threads, scheduled computations and pools
 @[expose] public section
 namespace Tisl
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- Cooperative scheduling point (Rocq `Yield : yieldE unit`). -/
 @[implicit_reducible] def yieldE : Effect.{0} := ⟨PUnit, fun _ => PUnit⟩

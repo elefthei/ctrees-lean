@@ -1,10 +1,10 @@
 /- SPDX-License-Identifier: Apache-2.0 -/
--- Vendored verbatim from https://github.com/ISTA-PLV/coinductive @ e9b076be95c23b03577cd3041ce55f20df214a9b
+-- Adapted from https://github.com/ISTA-PLV/coinductive @ e9b076be95c23b03577cd3041ce55f20df214a9b
 module
 
 @[expose] public section
 
-namespace ITree
+namespace Event
 
 structure Effect : Type (u + 1) where
   I : Type u
@@ -48,3 +48,5 @@ instance (priority:=mid) instSubSumL {E₁ : Effect} {E₂ : Effect} {E' : Effec
 
 instance (priority:=low) instSubSumR {E₁ : Effect} {E₂ : Effect} {E' : Effect} [sub : E₁ -< E₂] : E₁ -< E' ⊕ₑ E₂ where
   map t := let ⟨i, f⟩ := (sub.map t); ⟨.inr i, f⟩
+
+end Event

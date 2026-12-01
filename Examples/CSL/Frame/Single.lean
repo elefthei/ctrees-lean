@@ -17,7 +17,7 @@ framable, and the prefix check frames an `AG` of the emit loop
 namespace Examples.CSL.Frame.Single
 open CTree Tisl Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
 open Examples.CSL.Frame.Shared
-open ITree (Effect)
+open Event (Effect)
 
 /-- Read cell `1` and write its successor. -/
 def p : CProg Unit := .bind (.read 1) fun v => .write 1 (v + 1)

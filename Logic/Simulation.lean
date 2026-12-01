@@ -15,8 +15,8 @@ prefix guards and predecessor worlds (← `Logic/Simulation.v`).
 universe u r m
 
 namespace Tisl
-open ITree (Effect)
-open Coinduction
+open Event (Effect)
+open CTree.FixedPoint
 
 /-- Relations on events. The answers of related events are related by `HEq` where needed. -/
 def event_rel (E : Effect.{u}) : Type u := E.I → E.I → Prop

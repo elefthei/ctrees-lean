@@ -19,8 +19,8 @@ missing reads/writes/CAS are stuck, a failed CAS leaves the state unchanged, and
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Tisl.Heap Tisl.Pcm
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl.Heap Tisl.Pcm
+open Event (Effect h_sum)
 
 /-- Extensional equality of managed heaps from pointwise equivalence. -/
 theorem managed_heap_ext (m m' : ManagedHeap) : m ≈ m' → m = m' := by

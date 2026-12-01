@@ -15,7 +15,7 @@ emissions (← `examples/CSL/Queue/Sequential.v`).
 namespace Examples.CSL.Queue.Sequential
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Examples.CSL.Queue.Representation
   Examples.CSL.Queue.Operations
-open ITree (Effect)
+open Event (Effect)
 
 /-- The queue's events: heap, (unused) context, and payload emission. -/
 abbrev qE : Effect.{0} := heapE ⊕ₑ stateE Ctx ⊕ₑ writerE Nat

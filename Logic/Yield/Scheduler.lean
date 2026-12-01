@@ -16,7 +16,7 @@ depend on the scheduler).
 @[expose] public section
 namespace Tisl.Yield
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- The round-robin choice among `n+1` slots at `cursor`. -/
 def rr_pick (n cursor : Nat) : Fin (n + 1) := ⟨cursor % (n + 1), Nat.mod_lt _ (Nat.succ_pos n)⟩
@@ -70,7 +70,7 @@ def br_alts [Bn -< B] : (m : Nat) → (Fin (m + 1) → CTree.{u,v} E B X) → CT
   | 0, k => k 0
   | m + 1, k => CTree.brn (m + 2) k
 
-open Coinduction in
+open CTree.FixedPoint in
 theorem br_alts_sbisim [Bn -< B] (m : Nat) {k k' : Fin (m + 1) → CTree.{u,v} E B X}
     (h : ∀ a, k a ~ k' a) : br_alts m k ~ br_alts m k' := by
   cases m with
@@ -92,7 +92,7 @@ theorem trans_br_alts [Bn -< B] [LawfulSubeffect Bn B] (m : Nat) {k : Fin (m + 1
   | zero => rwa [fin1_eq a] at h
   | succ m => exact trans_br' (B₁ := Bn) (c := ⟨m + 2⟩) (k := fun x => k x.down) ⟨a⟩ h
 
-open Coinduction in
+open CTree.FixedPoint in
 /-- Interpreting a state handler through the alternatives. -/
 theorem interp_state_br_alts_sb [Bn -< B] {X S : Type u}
     (h : (e : E.I) → StateT S (CTree.{_,0} F B) (E.O e))

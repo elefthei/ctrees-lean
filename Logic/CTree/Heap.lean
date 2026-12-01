@@ -14,7 +14,7 @@ step (← `CTree/Logic/Heap.v`).
 @[expose] public section
 namespace Tisl
 open CTree Tisl.Heap
-open ITree (Effect)
+open Event (Effect h_sum)
 
 section HeapNoStep
 variable {F G B : Effect.{0}} {Sig : Type}

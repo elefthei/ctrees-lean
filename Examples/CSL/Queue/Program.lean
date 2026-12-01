@@ -22,7 +22,7 @@ open CTree Tisl Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Layout Examples.CSL.Queue.Operations
 open Examples.CSL.Queue.Alternating Examples.CSL.Queue.Trace Examples.CSL.Queue.Frame
 open Examples.CSL.Queue.Separation
-open ITree (Effect)
+open Event (Effect h_sum)
 
 /-! ## Programs -/
 

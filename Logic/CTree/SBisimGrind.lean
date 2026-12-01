@@ -24,8 +24,8 @@ guards vanish (`sb_guard`).
 universe u v
 
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 variable {E C : Effect.{u}} {X Y : Type (max u v)}
 

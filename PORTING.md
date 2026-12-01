@@ -4,17 +4,16 @@ How the Rocq sources map to Lean, the conventions that changed, and what was lef
 part covers [vellvm/ctrees](https://github.com/vellvm/ctrees) (`theories/`), the second
 [vellvm/ticl](https://github.com/vellvm/ticl) (see [TISL](#tisl)).
 
-`Coinductive/CoInd.lean` and `ITree/` come from
+`Event/Effect.lean` adapts indexed effects and subeffects from
 [coinductive-lean](https://github.com/ISTA-PLV/coinductive) @ `e9b076be`.
-`ITree/Definition.lean` imports `Coinductive.CoInd` directly to keep the CCPO order separate from
-Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to larger target monads.
+Choice trees use inductive syntax; the project does not build an interaction-tree coalgebra.
 
 ## Layout
 
 | Rocq | Lean |
 |---|---|
 | `Core/{Utils,Index,CTreeDefinitions}.v` | `CTree/Core/{Utils,Index,Definitions}.lean` |
-| `coinduction` library (`tower.v`, `rel.v`) | `Coinductive/Tower.lean` (namespace `Coinduction`) |
+| `coinduction` library (`tower.v`, `rel.v`) | `CTree/Eq/FixedPoint.lean` (proof rules over `Mathlib.Order.FixedPoints`) |
 | `Eq/{Equ,Shallow}.v` | `CTree/Eq/Equ.lean` |
 | `Eq/{Trans,SBisim}.v` | `CTree/Eq/{Trans,SBisim}.lean` (strong transitions and bisimulation) |
 | Removed | `Eq/{SSim,CSSim,Visible,Epsilon,SSimAlt,SBisimAlt,WBisim,Trace,IterFacts}`, `Misc/Pure`, `Interp/{Internalize,Recursion,RecursionFacts,ITree}` |
@@ -34,10 +33,8 @@ Mathlib's order. `ITree/InterpM.lean` generalises the iteration classes to large
   hypotheses of the coinductive statement quantified in the goal (`∀ t u, P t u → t ~ u`).
 - Iteration guards back edges. `spinS`, `spinS_gen`, and `iterS` have a `guard` after each `step`
   on a back edge. A guard is observable to `≅` but invisible to `~`.
-- The classes in `ITree/InterpM.lean` and `CTree/Core/Utils.lean` accept `Type u → Type v`,
-  including the tree monad `Type u → Type (u+1)`.
-- Effects are `ITree.Effect` (`I`, `O`), and handlers `E ~> M` are `(e : E.I) → M (E.O e)`. Rocq's
-  `-<` is `Subeffect`. Lemmas that need every branch of an injected `br'` to be reachable also take
+- Effects are `Event.Effect` (`I`, `O`); `Event.Handler E M` sends each `e : E.I` to `M (E.O e)`.
+  Rocq's `-<` is `Event.Subeffect`. Lemmas that need every branch of an injected `br'` to be reachable also take
   `[LawfulSubeffect B₁ B]`; Rocq gets this for free.
 - The port retains Rocq's top-level `sbisim` equational theory rather than a lemma-for-lemma
   translation: constructor congruences, guard laws, choice algebra, loop unfoldings, bind

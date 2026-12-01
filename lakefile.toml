@@ -4,13 +4,10 @@ description = "Choice Trees: a Lean 4 port of the Rocq ctrees library (coinducti
 keywords = ["coinduction", "bisimulation", "semantics", "interaction-trees"]
 license = "MIT"
 licenseFiles = ["LICENSE", "LICENSE-APACHE"]
-defaultTargets = ["Coinductive", "ITree", "CTree", "Logic", "Lang", "Examples", "Test"]
+defaultTargets = ["Event", "CTree", "Logic", "Lang", "Examples", "Test"]
 
 [[lean_lib]]
-name = "Coinductive"
-
-[[lean_lib]]
-name = "ITree"
+name = "Event"
 
 [[lean_lib]]
 name = "CTree"

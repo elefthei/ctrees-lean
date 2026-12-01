@@ -18,8 +18,8 @@ runner (← `CTree/Interp/Yield/Policy.v`).
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-! ## Handlers and the instrumented runner -/
 

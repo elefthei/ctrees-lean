@@ -15,8 +15,8 @@ the world, `obs e v` records the observation, and `val x` finishes in `done x` (
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 open Yield (br_alts)
 
 variable {E B : Effect.{u}} {X Y : Type (max u v)}

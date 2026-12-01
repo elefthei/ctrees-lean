@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import ITree.Effect
+public import Event.Effect
 
 /-!
 # Kripke worlds
@@ -15,7 +15,7 @@ The worlds of the TICL Kripke models: no observation yet (`pure`), a visible eve
 universe u r
 
 namespace Tisl
-open ITree (Effect)
+open Event (Effect)
 
 variable {E : Effect.{u}}
 

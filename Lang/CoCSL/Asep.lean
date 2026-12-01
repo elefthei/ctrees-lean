@@ -14,8 +14,8 @@ corresponding TICL judgments, and the fork bridges specialise them to `run_nd (b
 
 @[expose] public section
 namespace CoCSL
-open CTree Coinduction Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Notation
+open Event (Effect)
 
 /-- Every tree conditionally simulates itself up to `owned_result_rel`. -/
 private theorem csim_owned_refl (t : AsepTree) : csim event_eq owned_result_rel t t := by

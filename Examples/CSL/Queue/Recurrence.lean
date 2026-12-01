@@ -19,7 +19,7 @@ needed (← `examples/CSL/Queue/Recurrence.v`).
 namespace Examples.CSL.Queue.Recurrence
 open CTree Tisl Tisl.Notation Tisl.Heap Tisl.Ctx Tisl.CSL Examples.CSL.Queue.Representation
   Examples.CSL.Queue.Operations Examples.CSL.Queue.Sequential
-open ITree (Effect)
+open Event (Effect h_sum)
 
 section Recurrence
 /- `hdr` is the queue header, `nl` the observed element, `kb` the occurrence bound and `P` any

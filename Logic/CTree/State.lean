@@ -18,8 +18,8 @@ is `(x, σ)` here; Rocq `relation (I * Σ * WorldW W)` is a relation on `I × S 
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 
 section StateLemmas
 variable {E B : Effect.{u}} {S W : Type u} (h : (e : E.I) → StateT S (ctreeW.{u,0} W B) (E.O e))

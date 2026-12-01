@@ -14,7 +14,7 @@ rules, and the formula-level corollaries used downstream (← `Lang/CoCSL/Mod.v`
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 local notation "WN" => writerE (CSLObs (Nat × Nat))
 set_option quotPrecheck false in

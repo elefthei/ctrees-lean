@@ -16,7 +16,7 @@ lemmas, so some constructors carry semantic `entails` premises. `soundness` foll
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 
 section SyntacticEntailment
 variable {E B : Effect.{u}}

@@ -15,8 +15,8 @@ transitions (← `CTree/Logic/EG.v`).
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 
 section BasicLemmas
 variable {E B : Effect.{u}} {X : Type (max u v)}

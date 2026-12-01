@@ -17,7 +17,7 @@ Two processes own cells `1` and `2`. Each process's facts are proved standalone 
 @[expose] public section
 namespace Examples.CSL.Frame.Shared
 open CTree Tisl Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
-open ITree (Effect)
+open Event (Effect h_sum)
 
 universe v
 

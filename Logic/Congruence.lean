@@ -16,8 +16,8 @@ of the until/always modalities (← `Logic/Congruence.v`). The model family `M` 
 universe u r m
 
 namespace Tisl
-open ITree (Effect)
-open Coinduction Notation
+open Event (Effect)
+open CTree.FixedPoint Notation
 
 /-- Semantic implication at a model type (Rocq `impl_ticl X b`). -/
 def impl_ticl (M : Effect.{u} → Effect.{u} → Type r → Type m) {E : Effect.{u}} (B : Effect.{u})

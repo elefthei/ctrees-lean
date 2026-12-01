@@ -15,8 +15,8 @@ monotonicity, properness under `owned_equ` and selection stability of view predi
 
 @[expose] public section
 namespace CoCSL
-open CTree Tisl Tisl.CSL Tisl.Pcm Coinduction
-open ITree (Effect)
+open CTree Tisl Tisl.CSL Tisl.Pcm CTree.FixedPoint
+open Event (Effect)
 
 /-! ## A Kripke model of a bare transition relation -/
 

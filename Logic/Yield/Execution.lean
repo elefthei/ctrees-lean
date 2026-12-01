@@ -16,8 +16,8 @@ scheduling decision is visible: a silent selection step under nondeterministic s
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-! ## Turn-structured emission
 

@@ -14,7 +14,7 @@ observes `tock` forever (← `examples/Tick.v`).
 @[expose] public section
 namespace Examples.Tick
 open CTree Tisl Tisl.Notation
-open ITree (Effect)
+open Event (Effect)
 
 /-- The two clock events (Rocq `Tick`, `Tock : tickE unit`). -/
 inductive TickOp

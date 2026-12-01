@@ -17,7 +17,7 @@ namespace Examples.CSL.Queue.Ticl
 open CTree Tisl Tisl.Notation Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Layout
 open Examples.CSL.Queue.Separation Examples.CSL.Queue.Program Examples.CSL.Queue.Composition
-open ITree (Effect)
+open Event (Effect)
 
 /-- `parallel_queues u v` forks `worker 2 v` and continues as `worker 1 u`: the fair pool is
 `#v[worker 2 v, worker 1 u]` focused on the parent. -/

@@ -14,7 +14,7 @@ TICL ctree layer (← `CTree/Core.v`, `CTree/Events/State.v`).
 @[expose] public section
 namespace Tisl
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 variable {E F B : Effect.{u}} {X Y : Type (max u v)}
 
@@ -34,12 +34,6 @@ def forever_from {E B : Effect.{0}} (b : Nat → CTree.{_,0} E B PUnit) (i : Nat
 def loop (b : CTree.{_,0} E B (PUnit.{u + 1} ⊕ PUnit.{u + 1})) : CTree.{_,0} E B PUnit.{u + 1} :=
   CTree.iter (PUnit.unit : PUnit.{u+1}) fun _ => b
 
-/-- Case analysis on an event sum: a handler for `E1 ⊕ₑ E2` from handlers for each side. -/
-def h_sum {E1 E2 : Effect.{u}} {M : Type u → Type v} (h1 : (e : E1.I) → M (E1.O e))
-    (h2 : (e : E2.I) → M (E2.O e)) : (e : (E1 ⊕ₑ E2).I) → M ((E1 ⊕ₑ E2).O e)
-  | .inl e => h1 e
-  | .inr e => h2 e
-
 /-- `n` administrative guards in front of `t`. -/
 def guards : Nat → CTree.{u,v} E B X → CTree.{u,v} E B X
   | 0, t => t
@@ -55,7 +49,7 @@ def guards : Nat → CTree.{u,v} E B X → CTree.{u,v} E B X
   | zero => rfl
   | succ n ih => simp [ih]
 
-open Coinduction in
+open CTree.FixedPoint in
 @[grind .] theorem guards_sbisim (n : Nat) (t : CTree.{u,v} E B X) : guards n t ~ t := by
   induction n with
   | zero => exact sbisim_refl t

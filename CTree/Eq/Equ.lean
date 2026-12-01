@@ -2,7 +2,7 @@
 module
 
 public import CTree.Core.Definitions
-public import Coinductive.Tower
+public import CTree.Eq.FixedPoint
 
 /-!
 # Structural equality
@@ -15,8 +15,8 @@ Lean equality distinguishes different loop presentations.
 universe u v w
 
 namespace CTree
-open Coinduction CTree
-open ITree (Effect)
+open CTree.FixedPoint CTree
+open Event (Effect)
 
 variable {E B : Effect.{u}} {R X Y : Type (max u v)}
 

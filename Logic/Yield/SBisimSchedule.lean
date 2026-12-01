@@ -14,8 +14,8 @@ Transition lifting from the focused thread to the scheduler, and the main congru
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 section SchedulerTransitions
 variable {E B : Effect.{0}} [Bn -< B] (sch : Scheduler)

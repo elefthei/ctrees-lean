@@ -15,8 +15,8 @@ iteration with well-founded or natural-number ranks, and loop invariants for `AG
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 
 section IterLemmas
 variable {E B : Effect.{u}} {X I : Type (max u v)} {o : Option (Type (max u v))}

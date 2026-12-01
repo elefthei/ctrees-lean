@@ -7,7 +7,7 @@ public import CTree.Interp.Fold
 
 @[expose] public section
 namespace CTree
-open ITree (Effect Subeffect)
+open Event (Effect Handler Subeffect)
 
 variable {E C : Effect.{u}} {S : Type u}
 
@@ -42,7 +42,7 @@ def get [stateE S -< E] : CTree.{u,0} E C S := CTree.trigger' (stateE S) StateOp
 def put [stateE S -< E] (s : S) : CTree.{u,0} E C PUnit := CTree.trigger' (stateE S) (StateOp.put s)
 
 /-- The standard handler of the state effect. -/
-def h_state : (e : (stateE S).I) → StateT S (CTree.{u,0} E C) ((stateE S).O e)
+def h_state : Handler (stateE S) (StateT S (CTree.{u,0} E C))
   | .get => fun s => pure (s, s)
   | .put s' => fun _ => pure (⟨⟩, s')
 

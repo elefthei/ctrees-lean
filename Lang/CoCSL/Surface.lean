@@ -20,8 +20,8 @@ denotation; expression, singleton-scheduler, flow-preserving statement and raw `
 @[expose] public section
 namespace CoCSL
 universe v
-open CTree Coinduction Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
+open Event (Effect)
 
 /-! ## Source loops: actual observations sustain AG; guard-only divergence does not -/
 

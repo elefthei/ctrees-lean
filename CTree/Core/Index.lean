@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import ITree.Effect
+public import Event.Effect
 
 /-!
 # Branching indices
@@ -12,7 +12,7 @@ the branch choices (← `Core/Index.v`).
 
 @[expose] public section
 namespace CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- Nullary branching, encoding stuck processes. -/
 @[implicit_reducible] def B0 : Effect.{u} := ⟨PUnit, fun _ => PEmpty⟩

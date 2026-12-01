@@ -21,7 +21,7 @@ minus the policy family in `Lang/CoCSL/RunnersFair.lean`).
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Runners -/
 

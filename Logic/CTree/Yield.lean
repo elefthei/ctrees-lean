@@ -18,8 +18,8 @@ yielding pools (`ClosedTurns`, `RankedTurns`), and the exact normal forms of ret
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 
 universe u v
 
@@ -33,13 +33,13 @@ variable {E B : Effect.{u}} [Bn -< B] [LawfulSubeffect Bn B] {X : Type (max u v)
   {w w' : World.{u,max u v} E}
 
 private theorem bn_reach (n : Nat) (j : Fin n) :
-    ∃ y, ((ITree.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n⟩ : Bn.I)).2 y).down = j :=
+    ∃ y, ((Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n⟩ : Bn.I)).2 y).down = j :=
   let ⟨y, hy⟩ := LawfulSubeffect.map_surj (E₁ := Bn) (E₂ := B) (⟨n⟩ : Bn.I) ⟨j⟩
   ⟨y, by rw [hy]⟩
 
 private theorem ktrans_brSn {n : Nat} {k : Fin n → CTree.{u,v} E B X} {t' : CTree.{u,v} E B X} :
     ktrans (CTree.brSn n k) w t' w' ↔ ∃ j, t' = k j ∧ w = w' ∧ NotDone w := by
-  refine (ktrans_brS (c := (ITree.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n⟩ : Bn.I)).1)).trans
+  refine (ktrans_brS (c := (Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n⟩ : Bn.I)).1)).trans
     ⟨fun ⟨y, h⟩ => ⟨_, h⟩, fun ⟨j, h⟩ => ?_⟩
   obtain ⟨y, rfl⟩ := bn_reach (B := B) n j
   exact ⟨y, h⟩
@@ -48,7 +48,7 @@ private theorem can_step_brSn {n : Nat} {k : Fin (n + 1) → CTree.{u,v} E B X} 
     can_step (CTree.brSn (n + 1) k) w ↔ NotDone w :=
   ⟨can_step_not_done, fun hd =>
     let ⟨y, _⟩ := bn_reach (B := B) (n + 1) 0
-    (can_step_brS (c := (ITree.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n + 1⟩ : Bn.I)).1) y).2 hd⟩
+    (can_step_brS (c := (Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨n + 1⟩ : Bn.I)).1) y).2 hd⟩
 
 end BrSn
 

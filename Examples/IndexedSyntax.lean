@@ -17,7 +17,7 @@ failing `example`s (← `examples/IndexedSyntax.v`).
 @[expose] public section
 namespace Examples.IndexedSyntax
 open CTree Tisl Tisl.Notation
-open ITree (Effect)
+open Event (Effect)
 
 /-- Rocq `cleft` on an until formula: its right operand holds now. -/
 private theorem u_match {E B : Effect.{u}} {X : Type u} {i : Option (Type u)} {q : Ticlq}

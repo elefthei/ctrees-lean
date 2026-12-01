@@ -16,8 +16,8 @@ remaining definitions of that file).
 
 @[expose] public section
 namespace Tisl.CSL
-open CTree Coinduction Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield Tisl.Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield Tisl.Notation
+open Event (Effect)
 
 /-! ## Worlds, trees and state assertions -/
 

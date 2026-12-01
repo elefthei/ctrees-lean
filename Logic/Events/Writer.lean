@@ -14,7 +14,7 @@ and the instrumentation handlers that leave a log event behind after a semantic 
 @[expose] public section
 namespace Tisl
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- The empty effect (ITree's `void1`). -/
 @[implicit_reducible] def void1 : Effect.{u} := ⟨PEmpty, fun e => e.elim⟩

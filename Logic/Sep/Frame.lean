@@ -21,8 +21,8 @@ allocation frames when both heaps share the first-fit witness (`ticl_csl_alloc_f
 
 @[expose] public section
 namespace Tisl.CSL
-open CTree Coinduction Notation Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
+open Event (Effect h_sum)
 
 universe v
 

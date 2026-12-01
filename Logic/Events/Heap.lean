@@ -13,7 +13,7 @@ The heap effect (read, write, allocate, free, compare-and-swap) and its triggers
 @[expose] public section
 namespace Tisl
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- Heap operations (Rocq `HRead`, `HWrite`, `HAlloc`, `HFree`, `HCAS`). -/
 inductive HeapOp

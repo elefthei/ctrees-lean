@@ -2,7 +2,7 @@
 module
 
 public import CTree.Eq.Trans
-public import Coinductive.Tower
+public import CTree.Eq.FixedPoint
 
 /-!
 # Strong bisimulation
@@ -18,8 +18,8 @@ Rocq `step` on a goal `sbisim L t u` is `sbisim_unfold.2`; on a hypothesis it is
 universe u v w
 
 namespace CTree
-open ITree (Effect)
-open Coinduction
+open Event (Effect)
+open CTree.FixedPoint
 
 variable {E F C D : Effect.{u}} {X Y X' Y' : Type (max u v)}
 
@@ -96,20 +96,6 @@ theorem lift_sbisim {t : CTree E C X} {u : CTree E D Y} (h : t ~ u) :
 section Homogeneous
 variable {L : Label.{u,v} E → Label.{u,v} E → Prop} {R : Rel (CTree E C X) (CTree E C X)}
 
-theorem ss_flip (hL : ∀ l l', L l l' → L l' l) {S : Rel (CTree E C X) (CTree E C X)}
-    {t u : CTree E C X} (h : ss (flip L) S t u) : ss L S t u := fun l t' ht =>
-  let ⟨l', u', h₁, h₂, h₃⟩ := h l t' ht
-  ⟨l', u', h₁, h₂, hL _ _ h₃⟩
-
-/-- For symmetric `L`, `sb L` is the symmetrisation of `ss L` (Rocq `sbisim_sym`). -/
-theorem sb_symmetrical (hL : ∀ l l', L l l' → L l' l) :
-    Symmetrical (converse (CTree E C X)) (sb L) (ss L) where
-  invol _ := rfl
-  eq S := funext fun t => funext fun u => propext <| by
-    change ss L S t u ∧ ss (flip L) (flip S) u t ↔ ss L S t u ∧ ss L (flip S) u t
-    exact ⟨fun h => ⟨h.1, ss_flip hL h.2⟩,
-      fun h => ⟨h.1, ss_flip (L := flip L) (fun _ _ h => hL _ _ h) (h.2 : ss L (flip S) u t)⟩⟩
-
 theorem sb_chain_refl (hL : ∀ l, L l l) (hR : Chain (sb L) R) : ∀ t, R t t :=
   refl_chain (b := sb L) (fun _ _ ih _ =>
     ⟨fun l t' ht => ⟨l, t', ht, ih t', hL l⟩, fun l t' ht => ⟨l, t', ht, ih t', hL l⟩⟩) R hR
@@ -121,7 +107,7 @@ theorem sb_symm (hL : ∀ l l', L l l' → L l' l) (hR : ∀ t u, R t u → R u 
 
 theorem sb_chain_symm (hL : ∀ l l', L l l' → L l' l) (hR : Chain (sb L) R) :
     ∀ t u, R t u → R u t :=
-  symm_symchain (sb_symmetrical hL) R hR
+  symm_chain (b := sb L) (fun _ _ ih _ _ => sb_symm hL ih) R hR
 
 theorem sb_chain_trans (hL : ∀ l₁ l₂ l₃, L l₁ l₂ → L l₂ l₃ → L l₁ l₃) (hR : Chain (sb L) R) :
     ∀ t u v, R t u → R u v → R t v :=

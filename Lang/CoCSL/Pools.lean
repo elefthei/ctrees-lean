@@ -16,7 +16,7 @@ all-`ret` pools (← `Lang/CoCSL/Mod.v`, lines 12442-12636).
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Notation
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Closed turns, selection, and structural rules -/
 

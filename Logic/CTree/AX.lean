@@ -13,7 +13,7 @@ tree; the target `ψ` ranges over formulas of every index (← `CTree/Logic/AX.v
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 open Yield (br_alts)
 
 section BasicLemmas

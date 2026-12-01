@@ -6,7 +6,7 @@ import Lang
 
 namespace Test.Logic
 open Tisl Tisl.Notation
-open ITree (Effect)
+open Event (Effect)
 
 /-! Phase 1: generic logic on a toy Kripke structure without transitions -/
 

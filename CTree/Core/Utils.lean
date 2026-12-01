@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import ITree.Effect
+public import Event.Handler
 
 /-!
 # Utilities
@@ -12,11 +12,11 @@ of a relation, and the sum of two relations (← `Core/Utils.v`).
 
 @[expose] public section
 namespace CTree
-open ITree (Effect)
+open Event (Effect Handler)
 
 /-- Monads that can trigger the events of `E`. -/
 class MonadTrigger (E : Effect.{u}) (M : Type u → Type v) where
-  mtrigger : (e : E.I) → M (E.O e)
+  mtrigger : Handler E M
 
 /-- Monads that can branch over the indices of `B`. -/
 class MonadBr (B : Effect.{u}) (M : Type u → Type v) where

@@ -19,8 +19,8 @@ for logged instrumentation events `log s >>= fun _ => k` (← `CTree/Logic/Bind.
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 
 /-! ## Shallow kernels -/
 

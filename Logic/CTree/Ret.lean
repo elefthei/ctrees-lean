@@ -18,7 +18,7 @@ Return nodes are indistinguishable by prefix formulas, whatever value and type t
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 
 section RetLemmas
 variable {E B : Effect.{u}} {X Y : Type (max u v)} {w : World.{u,max u v} E}

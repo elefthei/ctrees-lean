@@ -6,10 +6,10 @@ represents a loop, and `map` and `bind` recurse on the syntax. `observe` compute
 putting a `guard` before each new loop turn.
 
 Lean equality distinguishes loop presentations. Behavioural equality (`≅`) and strong bisimulation
-(`~`) are greatest fixed points in Mathlib. `Coinductive/Tower.lean` provides the `coinduction` and
-`step` tactics from [Pous's coinduction library](https://github.com/damien-pous/coinduction).
+(`~`) use `OrderHom.gfp` from `Mathlib.Order.FixedPoints`. `CTree.Eq.FixedPoint` provides
+the proof rules and tactics for reasoning up to bisimulation.
 
-The default build checks `Coinductive`, `ITree`, `CTree`, `Logic`, `Lang`, all examples, and the
+The default build checks `Event`, `CTree`, `Logic`, `Lang`, all examples, and the
 three `Test` modules with Lean and Mathlib `v4.36.0`. From a checkout:
 
 ```sh
@@ -37,8 +37,7 @@ For the inductive API, pin the revision containing the migration instead of `v0.
 Reservoir listing (as `elefthei/ctrees`) is pending: Reservoir indexes repositories on its own and
 has not picked this one up yet. Once it does, `scope = "elefthei"` can replace the `git` line.
 
-The vendored libraries keep their module names (`Coinductive.CoInd`, `ITree.*`), so this package
-cannot be required alongside coinductive-lean itself.
+`import Event` provides indexed effects, subeffects, and event handlers without importing trees.
 
 ## Equivalences
 
@@ -61,7 +60,7 @@ Nondeterministic choice satisfies the expected laws up to `~`:
 import CTree
 open CTree
 
-variable {E : ITree.Effect.{0}} {X : Type} (t u v : CTree E B2 X)
+variable {E : Event.Effect.{0}} {X : Type} (t u v : CTree E B2 X)
 
 -- Hidden choice is associative, commutative and idempotent.
 example : CTree.br2 (.br2 t u) v ~ .br2 t (.br2 u v) := br2_assoc t u v
@@ -73,5 +72,6 @@ example : CTree.brS2 t t ~ .step t := brS2_idem t
 
 ## License
 
-MIT ([LICENSE](LICENSE)), as is the Rocq original. The vendored files `Coinductive/CoInd.lean` and
-`ITree/` keep their Apache-2.0 headers; their license text is in [LICENSE-APACHE](LICENSE-APACHE).
+MIT ([LICENSE](LICENSE)), as is the Rocq original. The indexed effects adapted from
+[coinductive-lean](https://github.com/ISTA-PLV/coinductive) retain their
+[Apache-2.0 license](LICENSE-APACHE).

@@ -15,7 +15,7 @@ alphabet-specific emission, its log trace `queue_turn_logs`, and the corresponde
 @[expose] public section
 namespace Examples.CSL.Queue.Operations
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Examples.CSL.Queue.Representation
-open ITree (Effect)
+open Event (Effect h_sum)
 
 /-- The memory operations of one rotation; `emit_value` chooses the observation alphabet. -/
 def queue_turn {E B : Effect.{0}} [heapE -< E] {X : Type}

@@ -18,7 +18,7 @@ managed-state relation (← `Lang/CoCSL/Frame.v`).
 namespace CoCSL
 universe u
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm
-open ITree (Effect)
+open Event (Effect)
 
 /-- `okE` admits every event the expression can trigger. -/
 def exp_ok (okE : CEff.I → Prop) : CExp → Prop

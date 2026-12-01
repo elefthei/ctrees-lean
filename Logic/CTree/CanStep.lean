@@ -14,8 +14,8 @@ which is exactly strong bisimilarity to `pure x` (← `CTree/Logic/CanStep.v`).
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation
+open Event (Effect)
 open Yield (br_alts)
 
 section CanStepCtrees

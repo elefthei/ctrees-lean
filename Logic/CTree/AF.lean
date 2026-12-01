@@ -13,7 +13,7 @@ by the head constructor of the tree (← `CTree/Logic/AF.v`).
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 open Yield (br_alts)
 
 section BasicLemmas

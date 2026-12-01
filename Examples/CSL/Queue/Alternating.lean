@@ -15,7 +15,7 @@ decision after each completed turn (← `examples/CSL/Queue/Alternating.v`).
 namespace Examples.CSL.Queue.Alternating
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Examples.CSL.Queue.Representation
   Examples.CSL.Queue.Operations
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## A turn -/
 

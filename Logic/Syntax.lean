@@ -16,7 +16,7 @@ properties (← `Logic/Syntax.v`).
 universe u r
 
 namespace Tisl
-open ITree (Effect)
+open Event (Effect)
 
 /-- Path quantifiers. -/
 inductive Ticlq

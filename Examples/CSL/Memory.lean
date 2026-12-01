@@ -17,7 +17,7 @@ observation is logged under `.inl`; selections use `.inr slot` (← `examples/CS
 @[expose] public section
 namespace Examples.CSL.Memory
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Fixtures -/
 

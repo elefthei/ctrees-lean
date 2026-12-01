@@ -21,7 +21,7 @@ action of its owner. `project` keeps exactly one lineage, in its original order
 @[expose] public section
 namespace Tisl.CSL
 open CTree Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Lineages -/
 

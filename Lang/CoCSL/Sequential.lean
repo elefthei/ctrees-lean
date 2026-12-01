@@ -16,7 +16,7 @@ first missing address (← `Lang/CoCSL/Sequential.v`).
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx
-open ITree (Effect)
+open Event (Effect h_sum)
 
 /-- No yield, fork, or variable read (`.var` itself yields). -/
 def yield_fork_free {A : Type} (p : CProg A) : Prop := prog_ok (user_only (E := sE)) p

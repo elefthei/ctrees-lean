@@ -16,7 +16,7 @@ nondeterministic runner (← `Lang/CoCSL/Owned.v`).
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Pcm
-open ITree (Effect)
+open Event (Effect)
 
 universe u
 

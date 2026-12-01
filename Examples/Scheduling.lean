@@ -22,7 +22,7 @@ which unfolds the scheduler one tree node at a time.
 @[expose] public section
 namespace Examples.Scheduling
 open CTree Tisl Tisl.Yield
-open ITree (Effect Subeffect)
+open Event (Effect Subeffect)
 
 /-- Pulse events (Rocq `Pulse n : pulseE unit`). -/
 @[implicit_reducible] def pulseE : Effect.{0} := ⟨Nat, fun _ => PUnit⟩

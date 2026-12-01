@@ -15,8 +15,8 @@ execution with infinitely many visible actions of each lineage gives existential
 
 @[expose] public section
 namespace Tisl.CSL
-open CTree Coinduction Notation Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
+open Event (Effect)
 
 /-- Native return of a canonical-runner tree (Rocq `entails (SSig * unit) true (CRet R)`). -/
 local notation "retP " R => (entails (Ticl.ret R) : AsepPred)

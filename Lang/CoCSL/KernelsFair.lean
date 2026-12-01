@@ -17,7 +17,7 @@ names are `rr_scheduler` instances, kept only where used downstream (← `Lang/C
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
-open ITree (Effect)
+open Event (Effect)
 
 local notation "WR" => writerE (CSLObs (Nat × Nat) ⊕ Nat)
 set_option quotPrecheck false in

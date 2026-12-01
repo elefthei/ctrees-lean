@@ -19,7 +19,7 @@ inversion, determinism, and the scheduler laws turning a focused segment into it
 @[expose] public section
 namespace Tisl.Yield
 open CTree
-open ITree (Effect)
+open Event (Effect)
 
 /-- Raw equivalence is bisimilarity. -/
 theorem equ_sbisim {E B : Effect.{u}} {X : Type u} (t u : CTree.{u,0} E B X) (h : t = u) : t ~ u :=

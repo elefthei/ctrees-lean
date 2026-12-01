@@ -18,8 +18,8 @@ then steps:
 universe u v w
 
 namespace CTree
-open Coinduction
-open ITree (Effect Subeffect)
+open CTree.FixedPoint
+open Event (Effect Subeffect)
 
 /-- Labels of the LTS. `val` labels are not statically typed by the return type: typing them makes
 lemmas about `bind` awkward to state. -/

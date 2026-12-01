@@ -15,8 +15,8 @@ after each scheduling point, conditional on `SchedulerProgress`
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction Tisl.Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl.Notation
+open Event (Effect)
 
 /-- The world that offers live slot `i`. -/
 def offer_live_slot {E : Effect.{0}} (n : Nat) (i : LiveSlot n) : TiclL.{0,1} (scheduler_observedE E) :=

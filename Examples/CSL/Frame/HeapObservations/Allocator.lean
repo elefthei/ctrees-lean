@@ -20,7 +20,7 @@ recurrence from retained observations (← `examples/CSL/Frame/HeapObservations.
 
 @[expose] public section
 namespace Examples.CSL.Frame.HeapObservations
-open CTree Coinduction Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
+open CTree CTree.FixedPoint Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
 open Examples.CSL.Allocator.Layout Examples.CSL.Allocator.Program Examples.CSL.Allocator.Model
 open Examples.CSL.Allocator.Execution Examples.CSL.Allocator.Liveness Examples.CSL.Allocator.Replay
 open Examples.CSL.Queue.Layout Examples.CSL.Queue.Program

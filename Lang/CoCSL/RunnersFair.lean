@@ -15,7 +15,7 @@ singleton runners (← `Lang/CoCSL/Mod.v`, lines 560-1494, policy and round-robi
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## The policy-generic kernel -/
 

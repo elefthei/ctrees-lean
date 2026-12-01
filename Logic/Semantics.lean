@@ -2,7 +2,7 @@
 module
 
 public import Logic.Syntax
-public import Coinductive.Tower
+public import CTree.Eq.FixedPoint
 
 /-!
 # TICL semantics
@@ -16,8 +16,8 @@ until modalities `Auc`/`Euc`, the coinductive always modalities `agc`/`egc`, and
 universe u r m
 
 namespace Tisl
-open ITree (Effect)
-open Coinduction
+open Event (Effect)
+open CTree.FixedPoint
 
 variable {M : Effect.{u} → Effect.{u} → Type r → Type m} {E B : Effect.{u}} [Kripke M E B]
   {X : Type r}

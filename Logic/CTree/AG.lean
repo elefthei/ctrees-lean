@@ -13,7 +13,7 @@ tree; silently diverging trees satisfy no `AG` formula (← `CTree/Logic/AG.v`).
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 
 section BasicLemmas
 variable {E B : Effect.{u}} {X : Type (max u v)}

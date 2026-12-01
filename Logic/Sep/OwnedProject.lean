@@ -17,7 +17,7 @@ and `weak_next` is sound and conditionally complete for the projected clock
 @[expose] public section
 namespace Tisl.CSL
 open CTree Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## Heads of a focused slot -/
 

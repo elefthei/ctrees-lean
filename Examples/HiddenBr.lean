@@ -18,7 +18,7 @@ fail if native `ret` is ever weakened to that terminal-next property (← `examp
 @[expose] public section
 namespace Examples.HiddenBr
 open CTree Tisl Tisl.Notation Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 def two : Fin 2 → CTree void1 Bn Nat :=
   fun i => if i = 0 then pure 1 else pure 2

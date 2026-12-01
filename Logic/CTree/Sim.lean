@@ -20,8 +20,8 @@ every target transition backward; it is a shallow Kripke simulation in the sense
 universe u v
 
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 section ConditionalSimulation
 variable {E B : Effect.{u}} {X : Type (max u v)}

@@ -17,8 +17,8 @@ nondeterministic selection is not (← `CTree/Interp/Yield/Fair.v`).
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction Tisl.Notation
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl.Notation
+open Event (Effect)
 
 /-- Raw handler equations remain valid after relabelling. -/
 theorem relabel_equ_sb {W X : Type} (t u : ctreeW.{0,0} W Bn X) (h : t ≅ u) :

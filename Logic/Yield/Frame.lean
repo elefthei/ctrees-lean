@@ -17,8 +17,8 @@ policy after projecting selections to steps) and event-renaming `translate`
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-- Lift an event predicate through a left summand; left events are always admitted. -/
 def okE_lift {F E : Effect.{u}} (okE : E.I → Prop) : (F ⊕ₑ E).I → Prop
@@ -193,7 +193,7 @@ theorem framable_schedule [Bn -< B] (sch : Scheduler) (n : Nat) (ts : Pool E B n
         show framableF okE R (project_scheduled (CTree.br _ fun x => _)).observe
         rw [project_scheduled_br, observe_br]
         refine .br _ _ (fun y => guards_to_step_guard _ (sched_gts _ _)) fun y => ?_
-        let j := ((ITree.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨a+2⟩ : Bn.I)).2 y).down
+        let j := ((Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨a+2⟩ : Bn.I)).2 y).down
         exact guard_R _ (sched_R _ _ (guard_R _ (ih _ ts (some (pick j).1) (pick j).2 hbf hfr)))
   · cases n with
     | zero => exact i.elim0

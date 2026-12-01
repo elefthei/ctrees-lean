@@ -7,10 +7,10 @@ public import CTree.Eq.SBisim
 
 @[expose] public section
 namespace CTree
+open Event (Effect Handler Subeffect)
 
 section Translate
-open Coinduction CTree
-open ITree (Effect)
+open FixedPoint CTree
 universe u v
 variable {E F B : Effect.{u}} {X Y I : Type (max u v)}
 
@@ -156,8 +156,7 @@ theorem translate_lift (t : CTree.{u,v} E B X) :
 end Translate
 
 section interpWith
-open Coinduction CTree
-open ITree (Effect Subeffect)
+open FixedPoint CTree
 universe u v
 variable {E F C D : Effect.{u}} [C -< D] {X Y I : Type (max u v)}
 variable {A : E.I → Type (max u v)}
@@ -251,14 +250,14 @@ end interpWith
 section interpLaws
 universe u
 open CTree
-open ITree (Effect Subeffect)
 variable {E F C D : Effect.{u}} [C -< D] {X Y I : Type u}
 
 /-- Implement events with `h`, guarding the continuation of each handled node. -/
-def interp (h : (e : E.I) → CTree.{u,0} F D (E.O e)) {X : Type u} (t : CTree.{u,0} E C X) : CTree.{u,0} F D X :=
+def interp (h : Handler E (CTree.{u,0} F D)) {X : Type u}
+    (t : CTree.{u,0} E C X) : CTree.{u,0} F D X :=
   interpWith h (fun _ => id) t
 
-variable (h : (e : E.I) → CTree.{u,0} F D (E.O e))
+variable (h : Handler E (CTree.{u,0} F D))
 
 @[simp] theorem interp_ret (x : X) : interp h (pure x : CTree.{u,0} E C X) = pure x := rfl
 @[simp] theorem interp_stuck : interp h (.stuck : CTree.{u,0} E C X) = .stuck := rfl
@@ -303,14 +302,14 @@ end interpLaws
 section interpLLaws
 universe u v
 open CTree
-open ITree (Effect Subeffect)
 variable {E F C D : Effect.{u}} [C -< D] {X Y I : Type (max u v)}
 
 /-- Run a small handler in a native-result tree. -/
-def interpL (h : (e : E.I) → CTree.{u,0} F D (E.O e)) {X : Type (max u v)} (t : CTree.{u,v} E C X) : CTree.{u,v} F D X :=
+def interpL (h : Handler E (CTree.{u,0} F D)) {X : Type (max u v)}
+    (t : CTree.{u,v} E C X) : CTree.{u,v} F D X :=
   interpWith (fun e => lift.{u,0,v} (h e)) (fun _ => ULift.down) t
 
-variable (h : (e : E.I) → CTree.{u,0} F D (E.O e))
+variable (h : Handler E (CTree.{u,0} F D))
 
 @[simp] theorem interpL_ret (x : X) : interpL h (pure x : CTree.{u,v} E C X) = pure x := rfl
 @[simp] theorem interpL_stuck : interpL h (.stuck : CTree.{u,v} E C X) = .stuck := rfl
@@ -352,8 +351,7 @@ theorem interpL_equ {t u : CTree.{u,v} E C X} (he : t ≅ u) : interpL h t ≅ i
 end interpLLaws
 
 section interpStateWith
-open Coinduction CTree
-open ITree (Effect Subeffect)
+open FixedPoint CTree
 universe u v
 variable {E F C D : Effect.{u}} [C -< D] {X Y I : Type (max u v)}
 variable {S : Type u} {A : E.I → Type (max u v)}
@@ -485,14 +483,14 @@ end interpStateWith
 section interp_stateLaws
 universe u
 open CTree
-open ITree (Effect Subeffect)
 variable {E F C D : Effect.{u}} [C -< D] {S : Type u} {X Y I : Type u}
 
 /-- Interpret events in state, threading the latest state through each loop back edge. -/
-def interp_state (h : (e : E.I) → StateT S (CTree.{u,0} F D) (E.O e)) {X : Type u} (t : CTree.{u,0} E C X) : StateT S (CTree.{u,0} F D) X :=
+def interp_state (h : Handler E (StateT S (CTree.{u,0} F D))) {X : Type u}
+    (t : CTree.{u,0} E C X) : StateT S (CTree.{u,0} F D) X :=
   interpStateWith h (fun _ => id) t
 
-variable (h : (e : E.I) → StateT S (CTree.{u,0} F D) (E.O e))
+variable (h : Handler E (StateT S (CTree.{u,0} F D)))
 
 @[simp] theorem interp_state_ret (r : X) (s : S) :
     interp_state h (pure r : CTree E C X) s = pure (r, s) := rfl
@@ -557,14 +555,14 @@ end interp_stateLaws
 section interp_stateLLaws
 universe u v
 open CTree
-open ITree (Effect Subeffect)
 variable {E F C D : Effect.{u}} [C -< D] {S : Type u} {X Y I : Type (max u v)}
 
 /-- Run a small state handler in a native-result tree. -/
-def interp_stateL (h : (e : E.I) → StateT S (CTree.{u,0} F D) (E.O e)) {X : Type (max u v)} (t : CTree.{u,v} E C X) : S → CTree.{u,v} F D (X × S) :=
+def interp_stateL (h : Handler E (StateT S (CTree.{u,0} F D))) {X : Type (max u v)}
+    (t : CTree.{u,v} E C X) : S → CTree.{u,v} F D (X × S) :=
   interpStateWith (fun e s => lift.{u,0,v} (h e s)) (fun _ => ULift.down) t
 
-variable (h : (e : E.I) → StateT S (CTree.{u,0} F D) (E.O e))
+variable (h : Handler E (StateT S (CTree.{u,0} F D)))
 
 @[simp] theorem interp_stateL_ret (r : X) (s : S) :
     interp_stateL h (pure r : CTree.{u,v} E C X) s = pure (r, s) := rfl

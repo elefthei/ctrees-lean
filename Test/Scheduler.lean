@@ -6,7 +6,7 @@ import all Init.Data.Array.Basic  -- Reduce `eraseIdx` when the fork parent retu
 
 namespace Test.Scheduler
 open CTree CTree.CTree Tisl Tisl.Yield
-open ITree (Effect)
+open Event (Effect)
 
 /-! Native terminal values, including returns above and below the event universe. -/
 

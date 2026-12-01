@@ -1,8 +1,6 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import ITree.Effect
-public import ITree.InterpM
 public import CTree.Core.Utils
 public import CTree.Core.Index
 
@@ -17,7 +15,7 @@ Behavioural structural equality is `equ` (`CTree.Eq.Equ`), not syntactic identit
 @[expose] public section
 universe u v w w'
 namespace CTree
-open ITree (Effect Subeffect)
+open Event (Effect Subeffect)
 
 inductive CTree (E B : Effect.{u}) : Type (max u v) → Type (max u v + 1) where
   | ret {R : Type (max u v)} (r : R) : CTree E B R
@@ -483,11 +481,6 @@ theorem observe_iterS (s : I → CTree E B (I ⊕ R)) (i : I) :
 end
 
 /-! ## Instances -/
-
-instance : ITree.MonadIter (CTree.{u,v} E B) := ⟨fun f i => .iter i f⟩
-
-@[simp] theorem iter_eq (f : I → CTree E B (I ⊕ R)) (i : I) :
-    ITree.MonadIter.iter f i = .iter i f := rfl
 
 instance {E₁ : Effect.{u}} [E₁ -< E] : MonadTrigger E₁ (CTree.{u,0} E B) := ⟨CTree.trigger' E₁⟩
 instance {B₁ : Effect.{u}} [B₁ -< B] : MonadBr B₁ (CTree.{u,0} E B) := ⟨CTree.branch' B₁⟩

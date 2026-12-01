@@ -18,8 +18,8 @@ Foundation of the scheduler congruence results: equivalence up to finitely many 
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-- Reflexive, symmetric, transitive closure (Rocq `clos_refl_sym_trans`). -/
 inductive EqvGen {α : Sort _} (r : α → α → Prop) : α → α → Prop

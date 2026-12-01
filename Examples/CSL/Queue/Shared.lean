@@ -20,7 +20,7 @@ namespace Examples.CSL.Queue.Shared
 open CTree Tisl Tisl.Notation Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Operations Examples.CSL.Queue.Layout
 open Examples.CSL.Queue.Trace Examples.CSL.Queue.Frame Examples.CSL.Queue.Program
-open ITree (Effect)
+open Event (Effect)
 
 /-! ## One worker turn as an exact source segment -/
 

@@ -5,7 +5,7 @@ import CTree
 
 namespace Test
 open CTree CTree.CTree
-open ITree (Effect)
+open Event (Effect)
 
 variable {E B : Effect.{0}} {R : Type}
 
@@ -32,7 +32,7 @@ example {S T : Type} (t : CTree E B R) (k : R → CTree E B S) (h : S → CTree 
 /-! The tower tactics operate on Mathlib fixed points. -/
 
 section Tower
-open Coinduction
+open CTree.FixedPoint
 
 def constB (p : Prop) : Rel Nat Nat →o Rel Nat Nat := OrderHom.const _ fun _ _ => p
 

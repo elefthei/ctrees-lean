@@ -16,8 +16,8 @@ pool with the residual continuation, for every scheduler (← `CTree/Interp/Yiel
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-! ## Sequential threads -/
 

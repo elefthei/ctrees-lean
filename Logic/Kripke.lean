@@ -14,7 +14,7 @@ pairs of a model and a world; models only step from non-terminal worlds (← `Lo
 universe u r m
 
 namespace Tisl
-open ITree (Effect)
+open Event (Effect)
 
 /-- A Kripke structure on the models `M E B X`. -/
 class Kripke (M : Effect.{u} → Effect.{u} → Type r → Type m) (E B : Effect.{u}) where

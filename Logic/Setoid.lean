@@ -15,8 +15,8 @@ TICL formula, including suffix formulas with postconditions (← `Logic/Setoid.v
 universe u r m
 
 namespace Tisl
-open ITree (Effect)
-open Coinduction
+open Event (Effect)
+open CTree.FixedPoint
 
 /-- `meq` is an equivalence on `M E B X` and the square
 `meq s t`, `ktrans s w s' w'` ⟹ `∃ t', ktrans t w t' w' ∧ meq s' t'` commutes. -/

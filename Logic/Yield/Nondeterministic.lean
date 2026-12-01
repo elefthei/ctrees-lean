@@ -14,8 +14,8 @@ observation to one silent step, then interprets user effects with an arbitrary s
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 section NondeterministicInterpretation
 variable {E F B : Effect.{0}} [Bn -< B] {Sg : Type}
@@ -183,7 +183,7 @@ theorem interp_schedule_nd_select [LawfulSubeffect Bn B] (n : Nat) (ts : Pool E 
     simp only [CTree.brSn, CTree.brS', CTree.br']
     obtain ⟨y, -⟩ := LawfulSubeffect.map_surj (E₁ := Bn) (E₂ := B) (⟨1⟩ : Bn.I) ⟨0⟩
     refine sbisim_symm (sb_br_l _ y _ _ fun x => ?_)
-    rw [fin1_eq ((ITree.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨1⟩ : Bn.I)).2 x).down]
+    rw [fin1_eq ((Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨1⟩ : Bn.I)).2 x).down]
     exact sb_step (sbisim_symm (guards_sbisim 3 _))
   | succ m =>
     apply sbisim_equ_l (interp_schedule_nd_select_succ_exact handler m ts σ)

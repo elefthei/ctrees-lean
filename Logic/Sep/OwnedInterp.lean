@@ -13,8 +13,8 @@ actions and raw interpreted transitions (← `CTree/Interp/CSL/Owned.v`, lines 2
 
 @[expose] public section
 namespace Tisl.CSL
-open CTree Coinduction Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
-open ITree (Effect)
+open CTree CTree.FixedPoint Tisl.Heap Tisl.Ctx Tisl.Pcm Tisl.Yield
+open Event (Effect)
 
 /-! ## Erasability -/
 

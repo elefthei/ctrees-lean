@@ -15,8 +15,8 @@ Lean's `StateT` returns `(value, state)`; Rocq's returns `(state, value)`.
 
 @[expose] public section
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect h_sum)
 
 /-- Interpret `stateE S` events into the writer monad with ghost state `S`. -/
 def instr_stateE {S : Type u} {B : Effect.{u}} {X : Type u} (t : CTree.{_,0} (stateE S) B X) (σ : S) :

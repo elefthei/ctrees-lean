@@ -16,8 +16,8 @@ public import Logic.Interp.Refine
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-- The round-robin runner: the `rr_scheduler` instance of the event-only policy runner. -/
 abbrev interp_schedule_rr {E : Effect.{0}} {W Sg : Type}

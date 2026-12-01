@@ -19,8 +19,8 @@ branch-free (← `CTree/Interp/Yield/SBisim.v`, lines 1097-1139 and 1450-1897). 
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 /-- Instrumented scheduling respects pointwise-equal pools. -/
 theorem instr_schedule_pool_equ {Sg : Type} {B : Effect.{0}} [Bn -< B] (n : Nat)

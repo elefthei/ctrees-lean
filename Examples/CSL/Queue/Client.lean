@@ -19,7 +19,7 @@ open CTree Tisl Tisl.Notation Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield Co
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Layout Examples.CSL.Queue.Operations
 open Examples.CSL.Queue.Trace Examples.CSL.Queue.Frame Examples.CSL.Queue.Program
 open Examples.CSL.Queue.Shared
-open ITree (Effect)
+open Event (Effect)
 
 def read_queue_head (hdr : Nat) : CProg (Nat × Nat) :=
   .bind (.read (hdr + 1)) fun a =>

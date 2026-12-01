@@ -23,7 +23,7 @@ namespace Examples.CSL.Queue.Composition
 open CTree Tisl Tisl.Notation Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield CoCSL
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Operations
 open Examples.CSL.Queue.Separation Examples.CSL.Queue.Program Examples.CSL.Queue.Shared
-open ITree (Effect)
+open Event (Effect)
 
 section Composition
 /- `fh` is the header of the queue whose progress we are proving, `gh` the other one. -/

@@ -16,8 +16,8 @@ counterexamples; ordinary pool scheduling uses the event-only policy interpreter
 @[expose] public section
 universe u v
 namespace Tisl
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 open Tisl.Yield (rr_pick)
 
 section Refine

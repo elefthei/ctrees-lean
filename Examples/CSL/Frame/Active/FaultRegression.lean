@@ -23,7 +23,7 @@ theorem invalid_write_stuck :
         (region 2 5, ([], 0))) = none := by
   rw [finish_sample_succ, interp_schedule_nd_user_observe sh 1 _ 0 (.inl (.write 1 4))
     (fun _ => pure ⟨⟩) _ (congrArg CTree.observe (source_raw_write_head 1 4 _))]
-  simp only [sh, h_sum]
+  simp only [sh, Event.h_sum]
   rw [heap_handlerW_wr_none _ 1 _ _ _ 4 (by simp [region, hsingle]), lift_stuck, stuck_bind]
   rfl
 

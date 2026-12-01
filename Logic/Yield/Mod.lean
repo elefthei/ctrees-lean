@@ -18,8 +18,8 @@ forks (← `CTree/Interp/Yield/Mod.v`, after `br_alts`).
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 section Scheduler
 variable {E B : Effect.{0}}

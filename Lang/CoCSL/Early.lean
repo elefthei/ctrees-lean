@@ -16,7 +16,7 @@ of the ND runner and of the policy kernel (with their round-robin instances) and
 @[expose] public section
 namespace CoCSL
 open CTree Tisl Tisl.CSL Tisl.Yield Tisl.Heap Tisl.Ctx Tisl.Notation
-open ITree (Effect)
+open Event (Effect h_sum)
 
 /-! ## Expression and control equations -/
 

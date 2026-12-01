@@ -16,7 +16,7 @@ ND and RR), and the silent spin loop (← `examples/CSL/Frame/HeapObservations.v
 namespace Examples.CSL.Frame.HeapObservations
 open CTree Tisl Tisl.Heap Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation CoCSL
 open Examples.CSL.Frame.Shared (rr_obs)
-open ITree (Effect)
+open Event (Effect)
 
 universe v
 

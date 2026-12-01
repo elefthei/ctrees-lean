@@ -18,7 +18,7 @@ open CTree Tisl Tisl.Heap Tisl.Pcm Tisl.Ctx Tisl.CSL Tisl.Yield Tisl.Notation Co
 open Examples.CSL.Frame.Shared
 open Examples.CSL.Queue.Representation Examples.CSL.Queue.Operations Examples.CSL.Queue.Layout
 open Examples.CSL.Queue.Trace Examples.CSL.Queue.Program Examples.CSL.Queue.Shared
-open ITree (Effect)
+open Event (Effect)
 
 universe v
 

@@ -17,9 +17,9 @@ to strong bisimulation (← `CTree/Interp/Yield/Observed.v`).
 
 @[expose] public section
 namespace Tisl.Yield
-open CTree Coinduction
+open CTree CTree.FixedPoint
 universe v
-open ITree (Effect)
+open Event (Effect)
 
 /-- A live slot of a pool of size `n`. -/
 abbrev LiveSlot (n : Nat) : Type := Fin n

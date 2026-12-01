@@ -23,8 +23,8 @@ finite branch signature `Bn` (← `CTree/Interp/CSL/Mod.v`).
 
 @[expose] public section
 namespace Tisl.CSL
-open CTree Coinduction Notation Tisl.Heap Tisl.Ctx Tisl.Yield
-open ITree (Effect)
+open CTree CTree.FixedPoint Notation Tisl.Heap Tisl.Ctx Tisl.Yield
+open Event (Effect h_sum)
 
 /-! ## Effects and interpretation state -/
 

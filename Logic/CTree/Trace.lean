@@ -15,8 +15,8 @@ observation batches (`emit_batches`) (← `CTree/Trace.v`).
 
 @[expose] public section
 namespace Tisl
-open CTree Coinductive Coinduction
-open ITree (Effect)
+open CTree CTree.FixedPoint
+open Event (Effect)
 
 universe u v r w
 

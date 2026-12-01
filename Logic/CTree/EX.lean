@@ -15,7 +15,7 @@ keep a transition of a selected branch, visible branches/steps/events expose one
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 
 section BasicLemmas
 variable {E B : Effect.{u}} {X : Type (max u v)} {i : Option (Type (max u v))}

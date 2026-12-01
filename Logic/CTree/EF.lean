@@ -13,7 +13,7 @@ event or branch one response or branch suffices (← `CTree/Logic/EF.v`).
 @[expose] public section
 namespace Tisl
 open CTree Notation
-open ITree (Effect)
+open Event (Effect)
 
 section BasicLemmas
 variable {E B : Effect.{u}} {X : Type (max u v)} {i : Option (Type (max u v))}
