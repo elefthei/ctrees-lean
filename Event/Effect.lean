@@ -10,6 +10,9 @@ structure Effect : Type (u + 1) where
   I : Type u
   O : I → Type u
 
+/-- The empty effect (Rocq `void1`). -/
+@[implicit_reducible] def voidE : Effect.{u} := ⟨PEmpty, fun e ↦ nomatch e⟩
+
 -- `implicit_reducible` (and not `reducible`) so that `SumE.I`/`SumE.O` reduce when implicit
 -- arguments are checked for defeq, without exposing `SumE` to type class search.
 -- All `Effect` definitions follow the same pattern.
