@@ -27,6 +27,10 @@ abbrev Pred (α : Type u) := α → Prop
 @[simp] theorem Rel.sInf_apply {α : Type u} {β : Type v} {T : Set (Rel α β)} {x : α} {y : β} :
     sInf T x y ↔ ∀ R ∈ T, R x y := by simp [_root_.sInf_apply, iInf_apply, iInf_Prop_eq]
 
+@[simp] theorem Rel3.sInf_apply {ι : Type w} {α : Type u} {β : Type v} {T : Set (ι → Rel α β)}
+    {i : ι} {x : α} {y : β} : sInf T i x y ↔ ∀ R ∈ T, R i x y := by
+  simp [_root_.sInf_apply, iInf_apply, iInf_Prop_eq]
+
 section Tower
 variable {X : Type u} [CompleteLattice X] (b : X →o X)
 
@@ -117,7 +121,8 @@ private meta partial def gfpApp? (e : Expr) : MetaM (Option (Expr × Array Expr)
 private meta def infApply : Nat → MetaM Name
   | 1 => pure ``Pred.sInf_apply
   | 2 => pure ``Rel.sInf_apply
-  | k => throwError "coinduction: expected a predicate or binary relation, got arity {k}"
+  | 3 => pure ``Rel3.sInf_apply
+  | k => throwError "coinduction: expected arity 1, 2 or 3, got {k}"
 
 /-- `coinduction R hR CIH` on a goal `∀ xs, gfp b args` (the head may be a definition unfolding
 to `gfp b`) introduces a chain element `R` with `hR : Chain b R` and the coinduction hypothesis
