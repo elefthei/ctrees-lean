@@ -59,10 +59,10 @@ theorem guard_equ_trans (t u v : CTree E B X) (h₁ : guard_equ t u) (h₂ : gua
 /-- Forgetting finitely many leading guards is a strong bisimulation. -/
 theorem guard_equ_sbisim (t u : CTree E B X) (h : guard_equ t u) : t ~ u := by
   induction h with
-  | rel h =>
+  | @rel _ y h =>
     rcases h with he | hg
-    · exact equ_sbisim (equ_of_observe_eq he)
-    · exact sbisim_trans (equ_sbisim (equ_of_observe_eq (hg.trans (observe_guard _).symm))) (sb_guard _)
+    · exact sbisim_of_observe_eq he
+    · exact sbisim_trans (sbisim_of_observe_eq (u := .guard y) hg) (sb_guard y)
   | refl => exact sbisim_refl _
   | symm _ ih => exact sbisim_symm ih
   | trans _ _ ih₁ ih₂ => exact sbisim_trans ih₁ ih₂
@@ -155,68 +155,6 @@ end PoolSBisim
 section SchedulerTransitions
 variable {E B : Effect.{0}} [Bn -< B] (sch : Scheduler)
 
-theorem schedule_policy_empty_equ (v : Pool E B 0) (st : sch.sched_state) :
-    schedule_policy sch 0 v none st ≅ .ret ⟨⟩ :=
-  equ_of_observe_eq (schedule_policy_empty_none sch v st)
-
-theorem schedule_policy_focused_ret_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (h : v[i].observe = .ret ⟨⟩) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .guard (schedule_policy sch n (v.eraseIdx i) none st) :=
-  equ_of_observe_eq (schedule_policy_focused_ret sch n v i st h)
-
-theorem schedule_policy_focused_stuck_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (h : v[i].observe = .stuck) :
-    schedule_policy sch (n + 1) v (some i) st ≅ .stuck :=
-  equ_of_observe_eq (schedule_policy_focused_stuck sch n v i st h)
-
-theorem schedule_policy_focused_guard_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (st : sch.sched_state) (h : v[i].observe = .guard t) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .guard (schedule_policy sch (n + 1) (v.set i t) (some i) st) :=
-  equ_of_observe_eq (schedule_policy_focused_guard sch n v i t st h)
-
-theorem schedule_policy_focused_step_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (st : sch.sched_state) (h : v[i].observe = .step t) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .step (.guard (schedule_policy sch (n + 1) (v.set i t) (some i) st)) :=
-  equ_of_observe_eq (schedule_policy_focused_step sch n v i t st h)
-
-theorem schedule_policy_focused_br_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    {c : B.I} (k : B.O c → Thread E B) (st : sch.sched_state) (h : v[i].observe = .br c k) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .br c fun j => .guard (schedule_policy sch (n + 1) (v.set i (k j)) (some i) st) :=
-  equ_of_observe_eq (schedule_policy_focused_br sch n v i k st h)
-
-theorem schedule_policy_focused_yield_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (st : sch.sched_state) (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .guard (schedule_policy sch (n + 1) (v.set i (k ⟨⟩)) none st) :=
-  equ_of_observe_eq (schedule_policy_focused_yield sch n v i k st h)
-
-theorem schedule_policy_focused_fork_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (st : sch.sched_state) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .guard (schedule_policy sch (n + 2) (Vector.cons (k true) (v.set i (k false)))
-        (some i.succ) st) :=
-  equ_of_observe_eq (schedule_policy_focused_fork sch n v i k st h)
-
-theorem schedule_policy_focused_user_event_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (e : E.I) (k : E.O e → Thread E B) (st : sch.sched_state)
-    (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    schedule_policy sch (n + 1) v (some i) st ≅
-      .vis (.inl e) fun x => .guard (schedule_policy sch (n + 1) (v.set i (k x)) (some i) st) :=
-  equ_of_observe_eq (schedule_policy_focused_user_event sch n v i e k st h)
-
-/-- Unfocused selection (Rocq's dependent `match` on the arity is `br_alts`). -/
-theorem schedule_policy_no_focus_equ (n : Nat) (v : Pool E B (n + 1)) (st : sch.sched_state) :
-    schedule_policy sch (n + 1) v none st ≅
-      br_alts (E := E ⊕ₑ schedE) (sch.sched_arity n st) fun a =>
-        .vis (.inr (slot_index (sch.sched_pick n st a).1))
-          fun _ => .guard (schedule_policy sch (n + 1) v (some (sch.sched_pick n st a).1)
-            (sch.sched_pick n st a).2) :=
-  schedule_policy_no_focus_nonempty sch n v st
-
 /-- `m+1` alternatives are bisimilar to an `(m+1)`-ary hidden branch. -/
 theorem br_alts_brn [LawfulSubeffect Bn B] {F : Effect.{0}} {X : Type v} (m : Nat)
     (k : Fin (m + 1) → CTree.{0,v} F B X) : br_alts m k ~ CTree.brn (m + 1) k := by
@@ -237,7 +175,7 @@ theorem schedule_policy_select_bisim [LawfulSubeffect Bn B] (n : Nat) (v : Pool 
         .vis (.inr (slot_index (sch.sched_pick n st a).1))
           fun _ => schedule_policy sch (n + 1) v (some (sch.sched_pick n st a).1)
             (sch.sched_pick n st a).2 := by
-  refine sbisim_trans (equ_sbisim (schedule_policy_no_focus_equ sch n v st)) ?_
+  refine sbisim_trans (sbisim_of_observe_eq (schedule_policy_no_focus_nonempty sch n v st)) ?_
   refine sbisim_trans (br_alts_sbisim _ fun a => sb_vis _ fun _ => sb_guard _) (br_alts_brn _ _)
 
 theorem schedule_policy_pool_proper (n : Nat) (v w : Pool E B n) (focus : Option (Fin n))
@@ -249,11 +187,6 @@ end SchedulerTransitions
 
 section Guards
 variable {E B : Effect.{u}} {X : Type (max u v)}
-
-theorem guards_equ (n : Nat) (t u : CTree.{u,v} E B X) (h : t ≅ u) : guards n t ≅ guards n u := by
-  induction n with
-  | zero => exact h
-  | succ _ ih => exact CTree.guard_equ ih
 
 theorem guards_add (n m : Nat) (t : CTree E B X) : guards (n + m) t = guards n (guards m t) := by
   induction n with
@@ -318,17 +251,17 @@ pure guard round consumes at least one guard on both sides (Rocq `galignF`). -/
 inductive GalignF (R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)) :
     Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)
   | guard {t u} (n m : Nat) (t' u' : CTree E B X) :
-      t ≅ guards (n + 1) t' → u ≅ guards (m + 1) u' → R t' u' → GalignF R t u
+      GuardPrefix (n + 1) t t' → GuardPrefix (m + 1) u u' → R t' u' → GalignF R t u
   | ret {t u} (n m : Nat) (r : X) :
-      t ≅ guards n (.ret r) → u ≅ guards m (.ret r) → GalignF R t u
+      GuardPrefix n t (.ret r) → GuardPrefix m u (.ret r) → GalignF R t u
   | br {t u} (n m : Nat) (c : B.I) (k k' : B.O c → CTree E B X) :
-      t ≅ guards n (.br c k) → u ≅ guards m (.br c k') → (∀ i, R (k i) (k' i)) → GalignF R t u
+      GuardPrefix n t (.br c k) → GuardPrefix m u (.br c k') → (∀ i, R (k i) (k' i)) → GalignF R t u
   | vis {t u} (n m : Nat) (e : E.I) (k k' : E.O e → CTree E B X) :
-      t ≅ guards n (.vis e k) → u ≅ guards m (.vis e k') → (∀ x, R (k x) (k' x)) →
+      GuardPrefix n t (.vis e k) → GuardPrefix m u (.vis e k') → (∀ x, R (k x) (k' x)) →
       GalignF R t u
-  | stuck {t u} (n m : Nat) : t ≅ guards n .stuck → u ≅ guards m .stuck → GalignF R t u
+  | stuck {t u} (n m : Nat) : GuardPrefix n t .stuck → GuardPrefix m u .stuck → GalignF R t u
   | step {t u} (n m : Nat) (t' u' : CTree E B X) :
-      t ≅ guards n (.step t') → u ≅ guards m (.step u') → R t' u' → GalignF R t u
+      GuardPrefix n t (.step t') → GuardPrefix m u (.step u') → R t' u' → GalignF R t u
 
 /-- The functor of `galigned`. -/
 def galignF : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X) →o Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X) where
@@ -353,41 +286,40 @@ theorem galigned_coind (R : Rel (CTree E B X) (CTree E B X)) (h : ∀ t u, R t u
   le_gfp (b := galignF) (x := R) h t u hR
 
 theorem galign_guard {t u : CTree E B X} (n m : Nat) (t' u' : CTree E B X)
-    (ht : t ≅ guards (n + 1) t') (hu : u ≅ guards (m + 1) u') (h : galigned t' u') :
+    (ht : GuardPrefix (n + 1) t t') (hu : GuardPrefix (m + 1) u u') (h : galigned t' u') :
     galigned t u := galigned_unfold.2 (.guard n m t' u' ht hu h)
 
-theorem galign_ret {t u : CTree E B X} (n m : Nat) (r : X) (ht : t ≅ guards n (.ret r))
-    (hu : u ≅ guards m (.ret r)) : galigned t u := galigned_unfold.2 (.ret n m r ht hu)
+theorem galign_ret {t u : CTree E B X} (n m : Nat) (r : X) (ht : GuardPrefix n t (.ret r))
+    (hu : GuardPrefix m u (.ret r)) : galigned t u := galigned_unfold.2 (.ret n m r ht hu)
 
 theorem galign_br {t u : CTree E B X} (n m : Nat) (c : B.I) (k k' : B.O c → CTree E B X)
-    (ht : t ≅ guards n (.br c k)) (hu : u ≅ guards m (.br c k')) (h : ∀ i, galigned (k i) (k' i)) :
+    (ht : GuardPrefix n t (.br c k)) (hu : GuardPrefix m u (.br c k')) (h : ∀ i, galigned (k i) (k' i)) :
     galigned t u := galigned_unfold.2 (.br n m c k k' ht hu h)
 
 theorem galign_vis {t u : CTree E B X} (n m : Nat) (e : E.I) (k k' : E.O e → CTree E B X)
-    (ht : t ≅ guards n (.vis e k)) (hu : u ≅ guards m (.vis e k'))
+    (ht : GuardPrefix n t (.vis e k)) (hu : GuardPrefix m u (.vis e k'))
     (h : ∀ x, galigned (k x) (k' x)) : galigned t u := galigned_unfold.2 (.vis n m e k k' ht hu h)
 
-theorem galign_stuck {t u : CTree E B X} (n m : Nat) (ht : t ≅ guards n .stuck)
-    (hu : u ≅ guards m .stuck) : galigned t u := galigned_unfold.2 (.stuck n m ht hu)
+theorem galign_stuck {t u : CTree E B X} (n m : Nat) (ht : GuardPrefix n t .stuck)
+    (hu : GuardPrefix m u .stuck) : galigned t u := galigned_unfold.2 (.stuck n m ht hu)
 
 theorem galign_step {t u : CTree E B X} (n m : Nat) (t' u' : CTree E B X)
-    (ht : t ≅ guards n (.step t')) (hu : u ≅ guards m (.step u')) (h : galigned t' u') :
+    (ht : GuardPrefix n t (.step t')) (hu : GuardPrefix m u (.step u')) (h : galigned t' u') :
     galigned t u := galigned_unfold.2 (.step n m t' u' ht hu h)
 
-theorem galigned_equ (t u a b : CTree E B X) (ht : t ≅ a) (hu : u ≅ b) (h : galigned t u) :
-    galigned a b := by
+theorem galigned_observe_eq {t u a b : CTree E B X} (ht : t.observe = a.observe)
+    (hu : u.observe = b.observe) (h : galigned t u) : galigned a b := by
+  have rebase {n} {x y z : CTree E B X} (e : x.observe = y.observe) (p : GuardPrefix n x z) :
+      GuardPrefix n y z := by
+    simpa only [Nat.zero_add] using (GuardPrefix.of_observe e.symm).append p
   apply galigned_unfold.2
   cases galigned_unfold.1 h with
-  | guard n m t' u' et eu ha =>
-    exact .guard n m t' u' (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu) ha
-  | ret n m r et eu => exact .ret n m r (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu)
-  | br n m c k k' et eu ha =>
-    exact .br n m c k k' (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu) ha
-  | vis n m e k k' et eu ha =>
-    exact .vis n m e k k' (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu) ha
-  | stuck n m et eu => exact .stuck n m (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu)
-  | step n m t' u' et eu ha =>
-    exact .step n m t' u' (equ_trans (equ_symm ht) et) (equ_trans (equ_symm hu) eu) ha
+  | guard n m t' u' et eu ha => exact .guard n m t' u' (rebase ht et) (rebase hu eu) ha
+  | ret n m r et eu => exact .ret n m r (rebase ht et) (rebase hu eu)
+  | br n m c k k' et eu ha => exact .br n m c k k' (rebase ht et) (rebase hu eu) ha
+  | vis n m e k k' et eu ha => exact .vis n m e k k' (rebase ht et) (rebase hu eu) ha
+  | stuck n m et eu => exact .stuck n m (rebase ht et) (rebase hu eu)
+  | step n m t' u' et eu ha => exact .step n m t' u' (rebase ht et) (rebase hu eu) ha
 
 theorem galigned_sym (t u : CTree E B X) (h : galigned t u) : galigned u t := by
   refine galigned_coind (fun u t => galigned t u) ?_ u t h
@@ -401,26 +333,24 @@ theorem galigned_sym (t u : CTree E B X) (h : galigned t u) : galigned u t := by
   | .step n m t' u' ht hu h => exact .step m n u' t' hu ht h
 
 theorem galigned_stuck : galigned (.stuck : CTree.{u,v} E B X) .stuck :=
-  galign_stuck 0 0 (equ_refl _) (equ_refl _)
+  galign_stuck 0 0 (.refl _) (.refl _)
 
 theorem galigned_refl (t : CTree E B X) : galigned t t := by
   refine galigned_coind (fun a b => a = b) ?_ t t rfl
   rintro t _ rfl
-  have et := equ_toTree t
-  generalize t.observe = ot at et
-  cases ot with
-  | ret r => exact .ret 0 0 r et et
-  | stuck => exact .stuck 0 0 et et
-  | step s => exact .step 0 0 s s et et rfl
-  | guard g => exact .guard 0 0 g g et et rfl
-  | vis e k => exact .vis 0 0 e k k et et fun _ => rfl
-  | br c k => exact .br 0 0 c k k et et fun _ => rfl
+  cases et : t.observe with
+  | ret r => exact .ret 0 0 r (.of_observe et) (.of_observe et)
+  | stuck => exact .stuck 0 0 (.of_observe et) (.of_observe et)
+  | step s => exact .step 0 0 s s (.of_observe et) (.of_observe et) rfl
+  | guard g => exact .guard 0 0 g g (.cons et (.refl _)) (.cons et (.refl _)) rfl
+  | vis e k => exact .vis 0 0 e k k (.of_observe et) (.of_observe et) fun _ => rfl
+  | br c k => exact .br 0 0 c k k (.of_observe et) (.of_observe et) fun _ => rfl
 
-private theorem match_right {u b next v : CTree.{u,v} E B X} {l : Label.{u,v} E}
-    (eu : u ≅ b) (tr : trans l b v) (ha : galigned next v) :
-    ∃ u', trans l u u' ∧ galigned next u' := by
-  obtain ⟨w, hw, he⟩ := trans_equ_r eu tr
-  exact ⟨w, hw, galigned_equ _ _ _ _ (equ_refl _) (equ_symm he) ha⟩
+private theorem peel {n} {t q z : CTree.{u,v} E B X} (p : GuardPrefix (n+1) t z)
+    (h : t.observe = .guard q) : GuardPrefix n q z := by
+  obtain ⟨r, hr, tail⟩ := GuardPrefix.succ_iff.1 p
+  cases CTreeF.guard.inj (h.symm.trans hr)
+  exact tail
 
 /-- Replay the given finite transition, consuming only its actual observed layers. -/
 theorem galigned_match {l : Label.{u,v} E} {T : CTreeF.{u,v,_} E B X (CTree.{u,v} E B X)}
@@ -430,44 +360,42 @@ theorem galigned_match {l : Label.{u,v} E} {T : CTreeF.{u,v,_} E B X (CTree.{u,v
   case guard ih =>
     rcases galigned_unfold.1 h with ⟨n,m,t',u',et,eu,ha⟩ | ⟨n,m,r,et,eu⟩ |
       ⟨n,m,c,k,k',et,eu,ha⟩ | ⟨n,m,e,k,k',et,eu,ha⟩ | ⟨n,m,et,eu⟩ | ⟨n,m,t',u',et,eu,ha⟩
-    all_goals have he := equ_unfold.1 et; rw [ht] at he
-    · cases he with
-      | guard hc =>
-        cases n with
-        | zero =>
-          obtain ⟨v, hv, hn⟩ := ih _ u' rfl (galigned_equ _ _ _ _ (equ_symm hc) (equ_refl _) ha)
-          exact match_right eu (guards_trans (m+1) hv) hn
-        | succ n => exact ih _ u rfl (galign_guard n m t' u' hc eu ha)
+    · have tail := peel et ht
+      cases n with
+      | zero =>
+        obtain ⟨v, hv, hn⟩ := ih _ u' rfl
+          (galigned_observe_eq (GuardPrefix.zero_iff.1 tail).symm rfl ha)
+        exact ⟨v, eu.trans_iff.2 hv, hn⟩
+      | succ n => exact ih _ u rfl (galign_guard n m _ _ tail eu ha)
     all_goals
       cases n with
-      | zero => cases he
+      | zero => cases ht.symm.trans (GuardPrefix.zero_iff.1 et)
       | succ n =>
-        cases he with
-        | guard hc =>
-          apply ih _ u rfl
-          first
-          | exact galign_ret n m _ hc eu
-          | exact galign_br n m _ _ _ hc eu ha
-          | exact galign_vis n m _ _ _ hc eu ha
-          | exact galign_stuck n m hc eu
-          | exact galign_step n m _ _ hc eu ha
+        have tail := peel et ht
+        apply ih _ u rfl
+        first
+        | exact galign_ret n m _ tail eu
+        | exact galign_br n m _ _ _ tail eu ha
+        | exact galign_vis n m _ _ _ tail eu ha
+        | exact galign_stuck n m tail eu
+        | exact galign_step n m _ _ tail eu ha
   all_goals
     rcases galigned_unfold.1 h with ⟨n,m,t',u',et,eu,ha⟩ | ⟨n,m,r,et,eu⟩ |
       ⟨n,m,c,k,k',et,eu,ha⟩ | ⟨n,m,e,k,k',et,eu,ha⟩ | ⟨n,m,et,eu⟩ | ⟨n,m,t',u',et,eu,ha⟩
+    · obtain ⟨_, hg, _⟩ := GuardPrefix.succ_iff.1 et
+      cases ht.symm.trans hg
     all_goals
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases n <;> cases he
-  case br.br.zero.br x _ _ _ _ ih _ hk =>
-    obtain ⟨v, hv, hn⟩ := ih _ _ rfl (galigned_equ _ _ _ _ (equ_symm (hk x)) (equ_refl _) (ha x))
-    exact match_right eu (guards_trans m (trans_br x hv)) hn
-  case step.step.zero.step hc =>
-    exact match_right eu (guards_trans m (trans_step _))
-      (galigned_equ _ _ _ _ (equ_symm hc) (equ_refl _) ha)
-  case obs.vis.zero.vis x _ hk =>
-    exact match_right eu (guards_trans m (trans_vis x _))
-      (galigned_equ _ _ _ _ (equ_symm (hk x)) (equ_refl _) (ha x))
-  case val.ret.zero.ret => exact match_right eu (guards_trans m (trans_ret _)) galigned_stuck
+      cases n
+      case succ n =>
+        obtain ⟨_, hg, _⟩ := GuardPrefix.succ_iff.1 et
+        cases ht.symm.trans hg
+      cases ht.symm.trans (GuardPrefix.zero_iff.1 et)
+  case br.br.zero.refl x _ _ _ _ ih =>
+    obtain ⟨v, hv, hn⟩ := ih _ _ rfl (ha x)
+    exact ⟨v, eu.trans_iff.2 (trans_br x hv), hn⟩
+  case step.step.zero.refl => exact ⟨_, eu.trans_iff.2 (trans_step _), ha⟩
+  case obs.vis.zero.refl x => exact ⟨_, eu.trans_iff.2 (trans_vis x _), ha x⟩
+  case val.ret.zero.refl => exact ⟨_, eu.trans_iff.2 (trans_ret _), galigned_stuck⟩
 
 theorem galigned_trans (t u next : CTree.{u,v} E B X) (l : Label.{u,v} E) (h : galigned t u)
     (tr : trans l t next) : ∃ other, trans l u other ∧ galigned next other :=

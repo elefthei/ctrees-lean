@@ -157,7 +157,7 @@ theorem interp_nd_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
   rw [source_raw_var]
   refine sbisim_trans (interp_nd_get_ctx n ts i _ s) ?_
   simp only [h]
-  exact equ_sbisim (interp_schedule_nd_stuck_set sh n ts i s)
+  exact sbisim_of_observe_eq (u := .stuck) (interp_schedule_nd_stuck_set sh n ts i s)
 
 /-! ## Focused source instructions under the nondeterministic runner -/
 
@@ -244,15 +244,15 @@ theorem interp_nd_focus_set_observe_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : 
 
 theorem interp_nd_source_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (σ : SSig) :
-    interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ ≅
-      interp_schedule_nd sh (n + 1)
+    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ).observe =
+      (interp_schedule_nd sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
           | none => K none
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
-        (some i) σ := by
-  apply equ_of_observe_eq ∘ interp_nd_focus_set_observe_eq n ts i σ
+        (some i) σ).observe := by
+  apply interp_nd_focus_set_observe_eq n ts i σ
   exact source_raw_until body K
 
 /-! ## Handler-resolved equations -/
@@ -352,8 +352,7 @@ theorem interp_nd_source_alloc_first (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fi
   intro hs hb hf hfirst
   rw [source_raw_alloc_head]
   have H := segment_nd_focused_user sh n ts i (.inl (.alloc size)) (fun x => K (some x)) ((h, allocs), (ctx, c))
-  have hr := sbisim_trans (equ_sbisim (sh_alloc_first (A := Nat × Nat) h allocs size base
-    (ctx, c) hs hb hf hfirst)) (guards_sbisim _ _)
+  have hr := (sh_alloc_first (A := Nat × Nat) h allocs size base (ctx, c) hs hb hf hfirst).sbisim
   exact sbisim_trans H (sbisim_clo_bind_eq (lift_sbisim hr) (fun _ => sbisim_refl _))
 
 theorem interp_nd_source_read_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -452,9 +451,6 @@ theorem exact_source_until {A : Type} (body : CProg (Option A)) (K : Option Unit
   rintro ⟨r, hs, ht⟩
   exact ⟨r, .equ (source_raw_until body K) hs rfl, ht⟩
 
-private theorem response_equ {X : Type} {t u : ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X}
-    (h : t = u) : csl_equ X t u := h ▸ equ_refl _
-
 theorem exact_source_read (a v : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn)
     (σ' : SSig) :
@@ -465,7 +461,7 @@ theorem exact_source_read (a v : Nat) (K : Option Nat → Thread sE Bn) (h alloc
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_read_head]
   refine .user _ _ _ _ _ [] logs residual σ' ?_ hseg
-  exact response_equ (heap_handlerW_rd_some CSLObs.heap a h allocs (ctx, c) v hr)
+  exact heap_handlerW_rd_some CSLObs.heap a h allocs (ctx, c) v hr
 
 theorem exact_source_write (a v : Nat) (K : Option Unit → Thread sE Bn) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn)
@@ -481,7 +477,7 @@ theorem exact_source_write (a v : Nat) (K : Option Unit → Thread sE Bn) (h all
     refine ⟨residual, ?_, htail⟩
     rw [source_raw_write_head]
     refine .user _ _ _ PUnit.unit _ [CSLObs.heap (upd h a v, allocs)] logs residual σ' ?p hseg
-    case p => exact response_equ (heap_handlerW_wr_some CSLObs.heap a h allocs (ctx, c) v w hw)
+    case p => exact heap_handlerW_wr_some CSLObs.heap a h allocs (ctx, c) v w hw
 
 /-- The raw handler equation `csl_emit_handler_log` is the response certificate here. -/
 theorem exact_source_emit (tag block : Nat) (K : Option Unit → Thread sE Bn)
@@ -494,7 +490,7 @@ theorem exact_source_emit (tag block : Nat) (K : Option Unit → Thread sE Bn)
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_emit_head]
   refine .user _ _ _ PUnit.unit _ [CSLObs.emit (stamp (tag, block) c)] logs residual σ' ?p hseg
-  case p => exact response_equ (csl_emit_handler_log (tag, block) memory ctx c)
+  case p => exact csl_emit_handler_log (tag, block) memory ctx c
 
 theorem exact_source_cas_success (a expected desired : Nat) (K : Option Bool → Thread sE Bn)
     (h allocs : Heap) (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat)))
@@ -507,7 +503,7 @@ theorem exact_source_cas_success (a expected desired : Nat) (K : Option Bool →
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_cas_head]
   refine .user _ _ _ _ _ [CSLObs.heap (upd h a desired, allocs)] logs residual σ' ?_ hseg
-  exact response_equ (heap_handlerW_cas_success CSLObs.heap a expected desired h allocs (ctx, c) hr)
+  exact heap_handlerW_cas_success CSLObs.heap a expected desired h allocs (ctx, c) hr
 
 theorem exact_source_cas_failure (a expected desired current : Nat)
     (K : Option Bool → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat)
@@ -520,7 +516,7 @@ theorem exact_source_cas_failure (a expected desired current : Nat)
   refine ⟨residual, ?_, htail⟩
   rw [source_raw_cas_head]
   refine .user _ _ _ _ _ [] logs residual σ' ?_ hseg
-  exact response_equ (heap_handlerW_cas_failure CSLObs.heap a expected desired current h allocs (ctx, c) hr hne)
+  exact heap_handlerW_cas_failure CSLObs.heap a expected desired current h allocs (ctx, c) hr hne
 
 theorem exact_source_free (base : Nat) (K : Option Unit → Thread sE Bn)
     (memory memory' : ManagedHeap) (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat)))
@@ -537,10 +533,10 @@ theorem exact_source_free (base : Nat) (K : Option Unit → Thread sE Bn)
   cases base with
   | zero =>
     refine .user _ _ _ PUnit.unit _ [] logs residual σ' ?p hseg
-    case p => exact response_equ hh
+    case p => exact hh
   | succ b =>
     refine .user _ _ _ PUnit.unit _ [CSLObs.heap memory'] logs residual σ' ?p hseg
-    case p => exact response_equ hh
+    case p => exact hh
 
 theorem exact_source_yield (K : Option Unit → Thread sE Bn) (σ : SSig) (target : Thread sE Bn) :
     guard_equ (K (some ())) target →

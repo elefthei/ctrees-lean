@@ -28,7 +28,7 @@ theorem run_step (hdr a : Nat) (ns : List Nat) (v : Nat) (vs : List Nat) (h allo
         (run hdr ((rot_heap hdr a (ns.headD 0) (zof hdr ns) h, allocs), (ctx, c + 1))) := by
   intro hq
   unfold run rotate
-  apply sbisim_equ_l (interp_state_unfold_iter _ _ _ _)
+  apply sbisim_trans (sbisim_of_observe_eq (interp_state_unfold_iter _ _ _ _))
   refine sbisim_trans (sbisim_clo_bind_eq (rot_body_spec hdr a ns v vs h allocs ctx c hq)
     fun _ => sbisim_refl _) ?_
   rw [emit_list_ret_bind]

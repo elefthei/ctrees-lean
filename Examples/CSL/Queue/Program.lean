@@ -214,7 +214,7 @@ private theorem interp_rr_worker (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
           none m p.down.2) := by
   show interp_schedule_rr sh (n + 1)
     (ts.set i (denote_flow (.untilNone _) >>= fun _ => pure ⟨⟩)) (some i) m s ~ _
-  refine sbisim_equ_l (interp_rr_until_none _ _ _ _ _ _ _) ?_
+  refine sbisim_trans (sbisim_of_observe_eq (interp_rr_until_none _ _ _ _ _ _ _)) ?_
   rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_rotate_once n ts i q hdr _ m s)
     (sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_)

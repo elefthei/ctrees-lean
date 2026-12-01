@@ -48,11 +48,11 @@ theorem offered_in_scheduler_prefix_implies_AF (n : Nat) (i : LiveSlot n)
     (hp : OfferedInSchedulerPrefix n i t) : entails (AF (offer_live_slot n i)) t w := by
   induction hp generalizing w with
   | here k hobs =>
-    apply (entails_equ _ (equ_of_observe_eq
+    apply (proper_entails_meq _ (sbisim_of_observe_eq
       (u := CTree.vis (E := scheduler_observedE E) (.inl (.offered (live_slot_ref i))) k) hobs)).2
     exact (af_vis PUnit.unit).1 (.inr ⟨hnd, fun _ => .matchA (offer_live_slot_now n i _)⟩)
   | later obs k hobs _ ih =>
-    apply (entails_equ _ (equ_of_observe_eq
+    apply (proper_entails_meq _ (sbisim_of_observe_eq
       (u := CTree.vis (E := scheduler_observedE E) (.inl obs) k) hobs)).2
     exact (af_vis PUnit.unit).1 (.inr ⟨hnd, fun _ => ih _ (.obs _ _)⟩)
 

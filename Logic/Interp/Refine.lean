@@ -97,14 +97,9 @@ theorem branchfree_invariant (R : CTree E B A → Prop)
   coinduction _ _ CIH
   exact fun t ht => branchfreeF_mono CIH (hstep t ht)
 
-theorem branchfree_equ {t u : CTree E B A} (h : t ≅ u) (ht : BranchFree t) : BranchFree u := by
-  refine branchfree_invariant (fun a => ∃ b, b ≅ a ∧ BranchFree b) ?_ _ ⟨t, h, ht⟩
-  rintro a ⟨b, he, hb⟩
-  have he := equ_unfold.1 he
-  have hb := (branchfree_unfold b).1 hb
-  generalize b.observe = ob, a.observe = oa at he hb ⊢
-  cases he <;> cases hb <;> constructor
-  all_goals first | exact ⟨_, ‹_›, ‹_›⟩ | exact fun x => ⟨_, by solve_by_elim, by solve_by_elim⟩
+theorem branchfree_of_observe_eq {t u : CTree E B A} (h : t.observe = u.observe)
+    (ht : BranchFree t) : BranchFree u :=
+  (branchfree_unfold u).2 (h ▸ (branchfree_unfold t).1 ht)
 
 theorem bf_ret (x : A) : BranchFree (pure x : CTree E B A) :=
   (branchfree_unfold _).2 (by simpa using .ret x)

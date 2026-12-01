@@ -386,8 +386,8 @@ def head_confined (c : OwnedCfg) : Prop :=
 
 /-! ## Equivalence and transition congruence
 
-Rocq `≅` is Lean `=`, so `slot_equ` is equality of slots and `owned_equ` collapses to equality of
-configurations (`tp_equ_eq`, `owned_equ_eq`); the congruence lemmas below follow from it. -/
+`slot_equ` is equality of slots, and `owned_equ` collapses to equality of configurations
+(`tp_equ_eq`, `owned_equ_eq`); the congruence lemmas below follow from it. -/
 
 theorem Forall2_slot_refl (l : List (Thread sE Bn × Side)) : Forall2 slot_equ l l := by
   induction l with
@@ -533,21 +533,10 @@ theorem headed_equ (t t' u : Thread sE Bn) : t = t' → headed t u → headed t'
 /-- A finite head of a self-guarded tree is itself guarded: it cannot expose a primitive or a
 return. -/
 theorem self_guard_headed_guard (t u : Thread sE Bn) :
-    t ≅ .guard t → headed t u → ∃ v, u.observe = .guard v := by
+    t.observe = .guard t → headed t u → ∃ v, u.observe = .guard v := by
   rintro hself ⟨_, z, path, hz⟩
-  have along {n} {a b : Thread sE Bn} (p : GuardPath n a b) : a ≅ .spin → b ≅ .spin := by
-    induction p with
-    | nil => exact id
-    | cons ho _ ih =>
-      intro h
-      have he := equ_unfold.1 h
-      rw [ho, observe_spin] at he
-      cases he with | guard hq => exact ih hq
-  have he := equ_unfold.1 (along path (equ_guard_fixed_spin hself))
-  rw [observe_spin] at he
-  rw [← hz]
-  generalize z.observe = o at he ⊢
-  cases he with | guard _ => exact ⟨_, rfl⟩
+  obtain ⟨v, hv⟩ := GuardDiverges.of_self_guard hself _ z path
+  exact ⟨v, hz.symm.trans hv⟩
 
 theorem sel_step_equ (c d : OwnedCfg) (n : Nat) (v w : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (a : OwnedAction) (c' : OwnedCfg) :

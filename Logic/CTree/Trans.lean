@@ -247,39 +247,17 @@ instance KripkeSetoidSBisim : KripkeSetoid CTree.{u,v} E B X (sbisim Eq) where
   equiv := sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩
   ktrans_semiproper := ktrans_sbisim
 
-/-- Entailment depends on observed behavior, not on loop syntax. -/
-theorem entails_equ {i} (φ : Ticl.{u,max u v} E i) (h : t ≅ u) : entails φ t w ↔ entails φ u w :=
-  proper_entails_meq φ (equ_sbisim h)
+/-- Equal first observations give the same transitions, including the actual residual tree. -/
+theorem ktrans_iff_of_observe_eq (h : t.observe = u.observe) : ktrans t w t' w' ↔ ktrans u w t' w' :=
+  ⟨ktrans_of_trans fun _ => (trans_iff_of_observe_eq h).mp,
+   ktrans_of_trans fun _ => (trans_iff_of_observe_eq h).mpr⟩
 
-theorem ktrans_equ_l (h : t ≅ u) (tr : ktrans t w t' w') :
-    ∃ u', ktrans u w u' w' ∧ t' ≅ u' := by
-  cases tr with
-  | tau hd tr =>
-    obtain ⟨v, hv, he⟩ := trans_equ_l h tr
-    exact ⟨v, .tau hd hv, he⟩
-  | obs e x hd tr =>
-    obtain ⟨v, hv, he⟩ := trans_equ_l h tr
-    exact ⟨v, .obs e x hd hv, he⟩
-  | done x tr =>
-    obtain ⟨v, hv, he⟩ := trans_equ_l h tr
-    exact ⟨v, .done x hv, he⟩
-  | finish e x r tr =>
-    obtain ⟨v, hv, he⟩ := trans_equ_l h tr
-    exact ⟨v, .finish e x r hv, he⟩
+theorem entails_of_observe_eq {i} (φ : Ticl.{u,max u v} E i) (h : t.observe = u.observe) :
+    entails φ t w ↔ entails φ u w :=
+  proper_entails_meq φ (sbisim_of_observe_eq h)
 
-theorem ktrans_equ_r {u'} (h : t ≅ u) (tr : ktrans u w u' w') :
-    ∃ t', ktrans t w t' w' ∧ t' ≅ u' := by
-  obtain ⟨v, hv, he⟩ := ktrans_equ_l (equ_symm h) tr
-  exact ⟨v, hv, equ_symm he⟩
-
-theorem can_step_equ (h : t ≅ u) : can_step t w ↔ can_step u w := by
-  constructor
-  · rintro ⟨v, z, tr⟩
-    obtain ⟨v', hv, _⟩ := ktrans_equ_l h tr
-    exact ⟨v', z, hv⟩
-  · rintro ⟨v, z, tr⟩
-    obtain ⟨v', hv, _⟩ := ktrans_equ_r h tr
-    exact ⟨v', z, hv⟩
+theorem can_step_of_observe_eq (h : t.observe = u.observe) : can_step t w ↔ can_step u w :=
+  proper_can_step (meq := sbisim Eq) (sbisim_of_observe_eq h)
 
 /-- `P` respects strong bisimulation in its tree argument
 (Rocq `Proper (sbisim eq ==> eq ==> iff) P`). -/

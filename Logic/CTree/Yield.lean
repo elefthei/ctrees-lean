@@ -360,7 +360,7 @@ section PoolDefs
 variable {E B : Effect.{0}} {W Sg : Type} (handler : (e : E.I) → StateT Sg (ctreeW.{0,0} W B) (E.O e))
 
 /-- Exact structural response relation for thread segments. -/
-abbrev exactW : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop := fun _ t u => t ≅ u
+abbrev exactW : (Y : Type) → ctreeW.{0,0} W B Y → ctreeW.{0,0} W B Y → Prop := fun _ t u => t = u
 
 /-- Every slot closes an exact turn back to itself from every invariant state. -/
 def ClosedTurns {G : Type} {n : Nat} (ts : Pool E B (n + 1)) (Inv : G → Sg → Prop) : Prop :=

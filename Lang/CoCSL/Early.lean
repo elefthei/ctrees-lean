@@ -119,10 +119,6 @@ theorem interp_nd_source_alloc_zero (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin
   rw [heap_handlerW_alloc_zero, lift_stuck, stuck_bind]
   exact sbisim_refl _
 
-private theorem lift_spin_equ {E B : Effect.{0}} {X : Type} :
-    CTree.lift.{0,0,1} (CTree.spin : CTree.{0,0} E B X) ≅ CTree.spin :=
-  equ_guard_fixed_spin (lift_equ spin_unfold)
-
 theorem interp_nd_source_alloc_no_space (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (size : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap) (ctx : Ctx) (c : Nat) :
     0 < size → (∀ base, 0 < base → ¬ block_free h base size) →
@@ -131,10 +127,7 @@ theorem interp_nd_source_alloc_no_space (n : Nat) (ts : Pool sE Bn (n + 1)) (i :
       (CTree.spin : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) := by
   intro Pos Full
   refine sbisim_trans (interp_nd_alloc_head n ts i size K _) ?_
-  apply sbisim_equ_l (bind_equ_l (equ_trans
-    (lift_equ (heap_handlerW_alloc_no_space _ h allocs size _ Pos Full)) lift_spin_equ))
-  rw [spin_bind]
-  exact sbisim_refl _
+  exact ((heap_handlerW_alloc_no_space_guards _ h allocs size _ Pos Full).lift.bind _).sbisim_spin
 
 theorem interp_nd_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (t : Thread sE Bn) (σ : SSig) :
@@ -145,16 +138,16 @@ theorem interp_nd_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
 
 theorem interp_nd_source_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (σ : SSig) :
-    interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ ≅
-      interp_schedule_nd sh (n + 1)
+    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ).observe =
+      (interp_schedule_nd sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
             denote_flow body >>= fun flow =>
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) σ :=
-  equ_of_observe_eq (interp_nd_focus_set_observe_eq n ts i σ (source_raw_while_unfold test body K))
+          else K (some ()))) (some i) σ).observe :=
+  interp_nd_focus_set_observe_eq n ts i σ (source_raw_while_unfold test body K)
 
 /-! ## Focused equations under a scheduling policy -/
 
@@ -231,12 +224,7 @@ theorem interp_fair_alloc_no_space (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin 
     (fun x => K (some x)) st _ rfl) ?_
   show CTree.lift (translate relabel_log
     (heap_handlerW CSLObs.heap (.alloc size) ((h, allocs), (ctx, c)))) >>= _ ~ _
-  apply sbisim_equ_l (bind_equ_l (lift_equ (translate_equ _
-    (heap_handlerW_alloc_no_space _ h allocs size _ Pos Full))))
-  rw [CTree.translate_spin]
-  apply sbisim_equ_l (bind_equ_l lift_spin_equ)
-  rw [spin_bind]
-  exact sbisim_refl _
+  exact (((heap_handlerW_alloc_no_space_guards _ h allocs size _ Pos Full).translate relabel_log).lift.bind _).sbisim_spin
 
 theorem interp_fair_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (t : Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
@@ -248,18 +236,17 @@ theorem interp_fair_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
 theorem interp_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
     (σ : SSig) :
-    interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
-        (some i) st σ ≅
-      interp_schedule_fair sch sh (n + 1)
+    (interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
+        (some i) st σ).observe =
+      (interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
             denote_flow body >>= fun flow =>
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) st σ :=
-  equ_of_observe_eq (interp_fair_focus_set_observe_eq sch n ts i st σ
-    (source_raw_while_unfold test body K))
+          else K (some ()))) (some i) st σ).observe :=
+  interp_fair_focus_set_observe_eq sch n ts i st σ (source_raw_while_unfold test body K)
 
 end FairKernel
 
@@ -331,16 +318,16 @@ theorem interp_rr_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
 theorem interp_rr_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (cursor : Nat)
     (σ : SSig) :
-    interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
-        (some i) cursor σ ≅
-      interp_schedule_rr sh (n + 1)
+    (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
+        (some i) cursor σ).observe =
+      (interp_schedule_rr sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
             denote_flow body >>= fun flow =>
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) cursor σ :=
+          else K (some ()))) (some i) cursor σ).observe :=
   interp_fair_while_unfold rr_scheduler n ts i test body K cursor σ
 
 /-! ## Observable emission and cooperative selection -/

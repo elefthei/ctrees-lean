@@ -103,9 +103,8 @@ theorem instr_flow_head {A : Type} (p : CProg A) (e : sE.I)
     instr_flow_erased p s ~
       (sh e s >>= fun r => interp_state sh (interp_thread (k r.1)) r.2) := by
   intro Hp
-  apply sbisim_equ_l _ (interp_state_thread_user sh e k s)
-  exact interp_state_equ sh (interp_equ handle_yield (interp_equ handle_thread
-    (equ_of_observe_eq Hp))) s
+  refine sbisim_trans (sbisim_of_observe_eq ?_) (interp_state_thread_user sh e k s)
+  simp only [instr_flow_erased, interp_thread, interp_yield, observe_interp_state, observe_interp, Hp, observe_vis]
 
 /-- Read an owned cell and continue with its value in the standalone erased run. -/
 theorem instr_flow_read {A : Type} (a v : Nat) (k : Nat → CProg A) (s : SSig) :
@@ -327,7 +326,7 @@ theorem instr_flow_alloc_no_space {A : Type} (size : Nat) (k : Nat → CProg A) 
     (by simp [denote_flow, heap_alloc, CTree.trigger', CTree.vis']; exact ⟨rfl, rfl⟩)) ?_
   obtain ⟨⟨h, al⟩, aux⟩ := s
   simp only [sh, h_sum]
-  apply sbisim_equ_l (bind_equ_l (heap_handlerW_alloc_no_space _ h al size aux Pos Full))
+  apply sbisim_trans (sbisim_clo_bind_eq (heap_handlerW_alloc_no_space _ h al size aux Pos Full) (fun _ => sbisim_refl _))
   rw [bind_spin]
   exact sbisim_refl _
 

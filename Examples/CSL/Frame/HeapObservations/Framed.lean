@@ -176,7 +176,7 @@ theorem two_log_iterator_recurrence (σ : Bool) (w : World.{0,0} (writerE Bool))
     (fun _ _ _ => ⟨(), false, [true, false], nofun, two_log_body_run _, trivial⟩)
     (fun o t v Hv H => by rw [← log_vis o t]; exact af_log Hv H)
     (fun _ _ v _ Hv => ?_) () σ w trivial Hw
-  apply (entails_equ _ (interp_state_unfold_iter _ two_log_body _ _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter _ two_log_body _ _)).2
   refine (proper_entails_meq _
     (sbisim_clo_bind_eq (two_log_body_run _) fun _ => sbisim_refl _)).2 ?_
   rw [emit_list_ret_bind]

@@ -387,7 +387,7 @@ theorem remote_poll_not_pending (base : Nat) (client : Bool) (pc : remote_pc) :
   obtain ⟨kp, ep⟩ := remote_residual_first_event base client RPoll
   obtain ⟨kq, eq⟩ := remote_residual_first_event base client pc
   have Hvis : CTree.vis _ kp ~ CTree.vis _ kq :=
-    sbisim_equ_l (equ_of_observe_eq ep.symm) (sbisim_equ_r (equ_of_observe_eq eq.symm) he)
+    sbisim_trans (sbisim_of_observe_eq ep.symm) (sbisim_trans he (sbisim_of_observe_eq eq))
   have hev := sbisim_vis_invT (0 : Nat) Hvis
   cases pc with
   | RPoll => exact hpc rfl

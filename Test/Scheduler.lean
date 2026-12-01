@@ -160,7 +160,7 @@ private def yielding {E B : Effect.{0}} : Thread E B :=
 
 example {E B : Effect.{0}} {W S : Type}
     (h : (e : E.I) → StateT S (ctreeW.{0,0} W B) (E.O e)) (s : S) :
-    ThreadSegment h (fun _ t u => t ≅ u) yielding s [] (pure ⟨⟩) s :=
+    ThreadSegment h (fun _ t u => t = u) yielding s [] (pure ⟨⟩) s :=
   .equ (u := .vis (.inl ⟨⟩) (fun _ => pure ⟨⟩)) rfl (.yield (fun _ => pure ⟨⟩) s) rfl
 
 open Tisl.CSL
@@ -178,7 +178,7 @@ example (c d : OwnedCfg) (a : OwnedAction) :
 
 example (t : Thread sE Bn) (ht : unguarded t) : ¬ headed spin t := by
   intro h
-  obtain ⟨q, hq⟩ := self_guard_headed_guard _ t (equ_of_observe_eq rfl) h
+  obtain ⟨q, hq⟩ := self_guard_headed_guard _ t rfl h
   exact ht q hq
 
 example {E B : Effect.{0}} : galigned (spin : Thread E B) spin := galigned_refl _

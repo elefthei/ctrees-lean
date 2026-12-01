@@ -9,7 +9,7 @@ public import CTree.Core.Index
 
 `CTree E B R` is inductive syntax with an explicit `iter` constructor for loops.
 `observe` computes one layer, unfolding loops only far enough to expose a node.
-Behavioural structural equality is `equ` (`CTree.Eq.Equ`), not syntactic identity.
+Equality compares syntax; equal observations also identify the exact residual trees.
 -/
 
 @[expose] public section
@@ -479,6 +479,147 @@ theorem observe_iterS (s : I → CTree E B (I ⊕ R)) (i : I) :
   cases a <;> rfl
 
 end
+
+/-! ## Constructor mismatches -/
+
+section Mismatch
+variable {r r' : R} {t t' : CTree E B R} {e e' : E.I} {c c' : B.I}
+  {ke : E.O e → CTree E B R} {ke' : E.O e' → CTree E B R}
+  {kc : B.O c → CTree E B R} {kc' : B.O c' → CTree E B R}
+
+@[simp] theorem pure_ne_stuck : (pure r : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem pure_ne_step : (pure r : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem pure_ne_guard : (pure r : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem pure_ne_vis : (pure r : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem pure_ne_br : (pure r : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem stuck_ne_pure : (.stuck : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem stuck_ne_step : (.stuck : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem stuck_ne_guard : (.stuck : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem stuck_ne_vis : (.stuck : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem stuck_ne_br : (.stuck : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem step_ne_pure : (.step t : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem step_ne_stuck : (.step t : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem step_ne_guard : (.step t : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem step_ne_vis : (.step t : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem step_ne_br : (.step t : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem guard_ne_pure : (.guard t : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem guard_ne_stuck : (.guard t : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem guard_ne_step : (.guard t : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem guard_ne_vis : (.guard t : CTree E B R) ≠ .vis e' ke' := nofun
+@[simp] theorem guard_ne_br : (.guard t : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem vis_ne_pure : (.vis e ke : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem vis_ne_stuck : (.vis e ke : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem vis_ne_step : (.vis e ke : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem vis_ne_guard : (.vis e ke : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem vis_ne_br : (.vis e ke : CTree E B R) ≠ .br c' kc' := nofun
+@[simp] theorem br_ne_pure : (.br c kc : CTree E B R) ≠ pure r' := nofun
+@[simp] theorem br_ne_stuck : (.br c kc : CTree E B R) ≠ .stuck := nofun
+@[simp] theorem br_ne_step : (.br c kc : CTree E B R) ≠ .step t' := nofun
+@[simp] theorem br_ne_guard : (.br c kc : CTree E B R) ≠ .guard t' := nofun
+@[simp] theorem br_ne_vis : (.br c kc : CTree E B R) ≠ .vis e' ke' := nofun
+
+@[simp] theorem pure_eq_pure_iff : (pure r : CTree E B R) = pure r' ↔ r = r' := by
+  simp [← ret_eq_pure]
+
+theorem vis_eq_vis_iff' : (.vis e ke : CTree E B R) = .vis e' ke' ↔ e = e' ∧ HEq ke ke' := by
+  simp only [CTree.vis.injEq]
+
+theorem br_eq_br_iff' : (.br c kc : CTree E B R) = .br c' kc' ↔ c = c' ∧ HEq kc kc' := by
+  simp only [CTree.br.injEq]
+
+theorem spin_ne_pure : (CTree.spin : CTree E B R) ≠ pure r := nofun
+theorem spin_ne_stuck : (CTree.spin : CTree E B R) ≠ .stuck := nofun
+theorem spinS_ne_pure : (CTree.spinS : CTree E B R) ≠ pure r := nofun
+theorem spinS_ne_stuck : (CTree.spinS : CTree E B R) ≠ .stuck := nofun
+
+end Mismatch
+
+/-! ## Equations of atomic trees -/
+
+section Atomic
+variable {Y : Type u}
+
+@[simp] theorem bind_trigger (e : E.I) (k : E.O e → CTree E B Y) :
+    CTree.trigger e >>= k = .vis e k := by
+  simp [CTree.trigger]
+
+@[simp] theorem bind_branch (c : B.I) (k : B.O c → CTree E B Y) :
+    CTree.branch c >>= k = .br c k := by
+  simp [CTree.branch]
+
+@[simp] theorem bind_trigger' {E₁ : Effect.{u}} [E₁ -< E] (e : E₁.I) (k : E₁.O e → CTree E B Y) :
+    CTree.trigger' E₁ e >>= k = .vis' e k := by
+  simp [CTree.trigger']
+
+@[simp] theorem bind_branch' {B₁ : Effect.{u}} [B₁ -< B] (c : B₁.I) (k : B₁.O c → CTree E B Y) :
+    CTree.branch' B₁ c >>= k = .br' c k := by
+  simp [CTree.branch']
+
+end Atomic
+
+section BindInv
+variable {X Y : Type (max u v)}
+variable {t : CTree E B X} {k : X → CTree E B Y}
+
+theorem observe_bind_ret_inv {r : Y} (h : (t >>= k).observe = .ret r) :
+    ∃ x, t.observe = .ret x ∧ (k x).observe = .ret r := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact ⟨x, rfl, h⟩
+  | _ => cases h
+
+theorem observe_bind_stuck_inv  (h : (t >>= k).observe = .stuck) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .stuck) ∨
+      t.observe = .stuck := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | stuck => exact .inr rfl
+  | _ => cases h
+
+theorem observe_bind_guard_inv {u : CTree E B Y} (h : (t >>= k).observe = .guard u) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .guard u) ∨
+      ∃ t', t.observe = .guard t' ∧ u = t' >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | guard t' => cases h; exact .inr ⟨_, rfl, rfl⟩
+  | _ => cases h
+
+theorem observe_bind_step_inv {u : CTree E B Y} (h : (t >>= k).observe = .step u) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .step u) ∨
+      ∃ t', t.observe = .step t' ∧ u = t' >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | step t' => cases h; exact .inr ⟨_, rfl, rfl⟩
+  | _ => cases h
+
+theorem observe_bind_vis_inv {e : E.I} {g : E.O e → CTree E B Y} (h : (t >>= k).observe = .vis e g) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .vis e g) ∨
+      ∃ k₀, t.observe = .vis e k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | vis _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩
+  | _ => cases h
+
+theorem observe_bind_br_inv {c : B.I} {g : B.O c → CTree E B Y} (h : (t >>= k).observe = .br c g) :
+    (∃ x, t.observe = .ret x ∧ (k x).observe = .br c g) ∨
+      ∃ k₀, t.observe = .br c k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [observe_bind] at h
+  generalize t.observe = o at *
+  cases o with
+  | ret x => exact .inl ⟨x, rfl, h⟩
+  | br _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩
+  | _ => cases h
+
+end BindInv
 
 /-! ## Instances -/
 

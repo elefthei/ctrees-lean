@@ -78,17 +78,16 @@ theorem sb_chain_guards_r {R : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X)} (h
 def emit_turn_batches (batch : I → List (List W)) (next : I → I) (i : I) : ctreeW.{u,v} W B X :=
   .iter (ULift.up.{v} i) fun j => emit_turns (batch j.down) (pure (.inl (.up (next j.down))))
 
-theorem emit_turn_batches_unfold (batch : I → List (List W)) (next : I → I) (i : I) :
-    (emit_turn_batches batch next i : ctreeW.{u,v} W B X) ≅
-      emit_turns (batch i) (.guard (emit_turn_batches batch next (next i))) := by
-  apply equ_trans iter_unfold
-  rw [emit_turns_ret_bind]
-  exact equ_refl _
+theorem observe_emit_turn_batches (batch : I → List (List W)) (next : I → I) (i : I) :
+    (emit_turn_batches batch next i : ctreeW.{u,v} W B X).observe =
+      (emit_turns (batch i) (.guard (emit_turn_batches batch next (next i)))).observe := by
+  rw [emit_turn_batches, observe_iter, emit_turns_ret_bind]; rfl
 
 theorem emit_turn_batches_unfold_sbisim (batch : I → List (List W)) (next : I → I) (i : I) :
     (emit_turn_batches batch next i : ctreeW.{u,v} W B X) ~
       emit_turns (batch i) (emit_turn_batches batch next (next i) : ctreeW.{u,v} W B X) := by
-  exact sbisim_equ_l (emit_turn_batches_unfold batch next i) (emit_turns_sbisim _ (sb_guard _))
+  exact sbisim_trans (sbisim_of_observe_eq (observe_emit_turn_batches batch next i))
+    (emit_turns_sbisim _ (sb_guard _))
 
 /-- A root family that runs its own turn batch each round is the batch loop. A nonempty batch
 always begins with a visible step, which makes the coinduction productive. -/
@@ -131,7 +130,7 @@ def model_nd (s : St) : ctreeW.{0,v} W B X :=
     | none => .stuck
     | some (next, logs) => emit_list logs (pure (.inl (.up next)))
 
-private theorem observe_model_nd (s : St) :
+theorem observe_model_nd (s : St) :
     (model_nd n actor step s : ctreeW.{0,v} W B X).observe =
       (CTree.brSn (n + 1) fun i =>
         match step (actor i) s with
@@ -143,21 +142,13 @@ private theorem observe_model_nd (s : St) :
   congr 1; funext x
   split <;> simp [emit_list_ret_bind]; rfl
 
-theorem unfold_model_nd (s : St) :
-    (model_nd n actor step s : ctreeW.{0,v} W B X) ≅
-      CTree.brSn (n + 1) fun i =>
-        match step (actor i) s with
-        | none => .stuck
-        | some (next, logs) => emit_list logs (.guard (model_nd n actor step next)) := by
-  exact equ_of_observe_eq (observe_model_nd n actor step s)
-
 theorem unfold_model_nd_sbisim (s : St) :
     (model_nd n actor step s : ctreeW.{0,v} W B X) ~
       CTree.brSn (n + 1) fun i =>
         match step (actor i) s with
         | none => .stuck
         | some (next, logs) => emit_list logs (model_nd n actor step next : ctreeW.{0,v} W B X) := by
-  apply sbisim_equ_l (unfold_model_nd n actor step s)
+  apply sbisim_trans (sbisim_of_observe_eq (observe_model_nd n actor step s))
   step
   refine step_sb_brSn_id fun i => ?_
   split
@@ -194,7 +185,7 @@ def model_rr (s : St) (cursor : Nat) : ctreeW.{0,v} (W ⊕ Nat) B X :=
       | none => .stuck
       | some (next, logs) => emit_list (logs.map .inl) (pure (.inl (.up (next, j.down.2 + 1))))
 
-private theorem observe_model_rr (s : St) (cursor : Nat) :
+theorem observe_model_rr (s : St) (cursor : Nat) :
     (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X).observe =
       (CTree.vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n cursor))) fun _ =>
         match step (actor (rr_pick n cursor)) s with
@@ -207,15 +198,6 @@ private theorem observe_model_rr (s : St) (cursor : Nat) :
   congr 1; funext x
   split <;> simp [emit_list_ret_bind]; rfl
 
-theorem unfold_model_rr (s : St) (cursor : Nat) :
-    (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X) ≅
-      .vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n cursor))) fun _ =>
-        match step (actor (rr_pick n cursor)) s with
-        | none => .stuck
-        | some (next, logs) =>
-          emit_list (logs.map .inl) (.guard (model_rr n actor step next (cursor + 1))) := by
-  exact equ_of_observe_eq (observe_model_rr n actor step s cursor)
-
 theorem unfold_model_rr_sbisim (s : St) (cursor : Nat) :
     (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X) ~
       .vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n cursor))) fun _ =>
@@ -224,7 +206,7 @@ theorem unfold_model_rr_sbisim (s : St) (cursor : Nat) :
         | some (next, logs) =>
           emit_list (logs.map .inl)
             (model_rr n actor step next (cursor + 1) : ctreeW.{0,v} (W ⊕ Nat) B X) := by
-  apply sbisim_equ_l (unfold_model_rr n actor step s cursor)
+  apply sbisim_trans (sbisim_of_observe_eq (observe_model_rr n actor step s cursor))
   refine sb_vis (E := writerE (W ⊕ Nat)) _ fun _ => ?_
   split
   · exact sbisim_refl _
@@ -232,48 +214,32 @@ theorem unfold_model_rr_sbisim (s : St) (cursor : Nat) :
 
 /-- Round-robin model congruence in the state (through any relation `R` the step respects) and
 in the cursor modulo the pool size. -/
-theorem model_rr_equ (R : St → St → Prop)
+theorem model_rr_sbisim (R : St → St → Prop)
     (hstep : ∀ a s t, R s t →
       Option.Rel (fun p q => R p.1 q.1 ∧ p.2 = q.2) (step a s) (step a t)) :
     ∀ s t cursor cursor', R s t → cursor % (n + 1) = cursor' % (n + 1) →
-      (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X) ≅
-        model_rr n actor step t cursor' := by
-  intro s t cursor cursor' hst hmod
-  refine equ_coind_upto (fun a b => ∃ (logs : List (W ⊕ Nat)) (g : Bool) (s t : St) (c c' : Nat),
-      R s t ∧ c % (n + 1) = c' % (n + 1) ∧
-      a = emit_list logs
-        (bif g then .guard (model_rr n actor step s c) else model_rr n actor step s c) ∧
-      b = emit_list logs
-        (bif g then .guard (model_rr n actor step t c') else model_rr n actor step t c'))
-    ?_ _ _ ⟨[], false, s, t, cursor, cursor', hst, hmod, rfl, rfl⟩
-  rintro _ _ ⟨logs, g, s, t, c, c', hst, hmod, rfl, rfl⟩
-  match logs, g with
-  | o :: logs, g =>
-    simp only [emit_list_cons, observe_vis]
-    exact .vis _ fun _ => .inl ⟨logs, g, s, t, c, c', hst, hmod, rfl, rfl⟩
-  | [], true =>
-    simp only [emit_list_nil, Bool.cond_true, observe_guard]
-    exact .guard (.inl ⟨[], false, s, t, c, c', hst, hmod, rfl, rfl⟩)
-  | [], false =>
-    have hnext : (c + 1) % (n + 1) = (c' + 1) % (n + 1) := by
-      rw [Nat.add_mod, hmod, ← Nat.add_mod]
-    simp only [emit_list_nil, Bool.cond_false]
-    rw [observe_model_rr n actor step s c, observe_model_rr n actor step t c', rr_pick_mod_congr hmod,
-      observe_vis, observe_vis]
-    refine .vis _ fun _ => ?_
-    have hr := hstep (actor (rr_pick n c')) s t hst
-    revert hr
-    generalize step (actor (rr_pick n c')) s = os
-    generalize step (actor (rr_pick n c')) t = ot
-    intro hr
-    cases hr with
-    | none => exact .inr (equ_refl _)
-    | some h =>
-      rename_i p q
-      obtain ⟨sn, ln⟩ := p
-      obtain ⟨tn, tl⟩ := q
-      obtain ⟨hr, rfl⟩ := h
-      exact .inl ⟨ln.map .inl, true, sn, tn, c + 1, c' + 1, hr, hnext, rfl, rfl⟩
+      (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X) ~
+        (model_rr n actor step t cursor' : ctreeW.{0,v} (W ⊕ Nat) B X) := by
+  coinduction S hS cih
+  intro s t c c' hst hmod
+  refine sbisim_clos_sb (.step hS) _ _ _ _ (unfold_model_rr_sbisim n actor step s c) ?_
+    (sbisim_symm (unfold_model_rr_sbisim n actor step t c'))
+  rw [rr_pick_mod_congr hmod]
+  refine step_sb_vis_id_gen (E := writerE (W ⊕ Nat)) _ _ _ fun _ => ⟨?_, rfl⟩
+  have hr := hstep (actor (rr_pick n c')) s t hst
+  revert hr
+  generalize step (actor (rr_pick n c')) s = os
+  generalize step (actor (rr_pick n c')) t = ot
+  intro hr
+  cases hr with
+  | none => exact sb_chain_refl (fun _ => rfl) hS _
+  | some h =>
+    rename_i p q
+    obtain ⟨sn, logs⟩ := p
+    obtain ⟨tn, logs'⟩ := q
+    obtain ⟨hr, rfl⟩ := h
+    exact emit_list_chain hS _ (cih sn tn (c + 1) (c' + 1) hr (by
+      rw [Nat.add_mod, hmod, ← Nat.add_mod]))
 
 end ModelRR
 
@@ -339,12 +305,12 @@ theorem model_rr_run_turns : ∀ len cursor s last turns,
         obtain ⟨rfl, rfl⟩ := hrun
         have := ih (cursor + 1) next last' tail hrest
         rw [Nat.add_right_comm] at this
-        apply sbisim_equ_l (unfold_model_rr n actor step s cursor)
+        apply sbisim_trans (unfold_model_rr_sbisim n actor step s cursor)
         rw [hstep]
         simp only [rr_run_obs, rr_turn_obs, List.cons_append,
           emit_list_cons, emit_list_app]
         exact sb_vis (E := writerE (W ⊕ Nat)) _ fun _ =>
-          emit_list_sbisim _ (sb_guard_l this)
+          emit_list_sbisim _ this
 
 end ModelReplay
 
@@ -429,8 +395,8 @@ theorem model_rr_emit_batches {St Act W I : Type} {X : Type v} {B : Effect.{0}} 
   refine sbisim_trans
     (model_rr_run_turns n actor step period cursor (boundary i) last (batch i) hrun)
     (emit_list_sbisim _ ?_)
-  exact CTree.equ_sbisim (model_rr_equ n actor step R hstep last (boundary (next i))
-    (cursor + period) cursor hlast hcursor)
+  exact model_rr_sbisim n actor step R hstep last (boundary (next i))
+    (cursor + period) cursor hlast hcursor
 
 /-! ## Realizing an abstract execution by its model -/
 
@@ -508,7 +474,7 @@ structure PoolSimulation {E B : Effect.{0}} {W Sg St Act : Type} (n : Nat)
   simulation_total : ∀ who s, Inv s → ∃ s' event, step who s = some (s', event) ∧ Inv s'
   simulation_segment : ∀ who s s' event σ, Inv s → agree σ s → step who s = some (s', event) →
     ∃ residual σ',
-      ThreadSegment handler (fun _ t u => t ≅ u) (pool_of s)[slot who] σ event residual σ' ∧
+      ThreadSegment handler (fun _ t u => t = u) (pool_of s)[slot who] σ event residual σ' ∧
       agree σ' s' ∧ guard_equ residual (pool_of s')[slot who] ∧
       ∀ j, j ≠ slot who → (pool_of s)[j] = (pool_of s')[j]
 
@@ -525,7 +491,7 @@ theorem selected_turn_segment (ts : Pool E B (n + 1)) (s : St) (who : Act) (s' :
     (event : List W) (σ : Sg) (hinv : Inv s) (hagree : agree σ s)
     (hpool : pool_guard_equ ts (pool_of s)) (hstep : step who s = some (s', event)) :
     ∃ residual σ',
-      ThreadSegment handler (fun _ t u => t ≅ u) ts[slot who] σ event residual σ' ∧
+      ThreadSegment handler (fun _ t u => t = u) ts[slot who] σ event residual σ' ∧
       agree σ' s' ∧ pool_guard_equ (ts.set (slot who) residual) (pool_of s') := by
   obtain ⟨residual, σ', hseg, hagree', htail, hframe⟩ :=
     Hsim.simulation_segment who s s' event σ hinv hagree hstep
@@ -549,9 +515,9 @@ theorem pool_simulation_turn_nd [Bn -< B] (ts : Pool E B (n + 1)) (s : St) (who 
           (interp_schedule_nd handler (n + 1) (ts.set (slot who) residual) none σ') := by
   obtain ⟨residual, σ', hseg, hagree', hpool'⟩ :=
     selected_turn_segment Hsim ts s who s' event σ hinv hagree hpool hstep
-  exact ⟨residual, σ', hagree', hpool', segment_interp_nd handler (fun _ t u => t ~ u)
-    (fun _ _ _ h => h) n ts (slot who) σ event residual σ'
-    (ThreadSegment_mono handler _ _ (fun _ _ _ h => CTree.equ_sbisim h) _ _ _ _ _ hseg)⟩
+  exact ⟨residual, σ', hagree', hpool',
+    segment_interp_nd handler _ (fun _ => Yield.equ_sbisim)
+      n ts (slot who) σ event residual σ' hseg⟩
 
 /-- The segment is unique, so the abstract turn determines its logs, its final handler state
 (relationally) and the updated pool alignment. -/
@@ -565,7 +531,7 @@ theorem selected_segment_deterministic (ts : Pool E B (n + 1)) (s : St) (who : A
     selected_turn_segment Hsim ts s who s' event σ hinv hagree hpool hstep
   obtain ⟨rfl, rfl, rfl⟩ := ThreadSegment_deterministic handler (fun _ t u => t ~ u)
     (fun _ _ _ h => h) _ σ logs residual σ' event r0 σ0 hseg
-    (ThreadSegment_mono handler _ _ (fun _ _ _ h => CTree.equ_sbisim h) _ _ _ _ _ hseg0)
+    (ThreadSegment_mono handler _ _ (fun _ => Yield.equ_sbisim) _ _ _ _ _ hseg0)
   exact ⟨rfl, hagree0, hpool0⟩
 
 /-- Every raw segment of the selected slot is some model turn. -/
@@ -592,7 +558,7 @@ theorem pool_simulation_worker_segment (ts : Pool E B (n + 1)) (s : St) (who : A
   obtain ⟨residual, σ', hseg, -, -⟩ :=
     selected_turn_segment Hsim ts s who s' event σ hinv hagree hpool hstep
   exact ⟨event, residual, σ',
-    ThreadSegment_mono handler _ _ (fun _ _ _ h => CTree.equ_sbisim h) _ _ _ _ _ hseg⟩
+    ThreadSegment_mono handler _ _ (fun _ => Yield.equ_sbisim) _ _ _ _ _ hseg⟩
 
 theorem pool_simulation_no_terminal_prefix (ts : Pool E B (n + 1)) (s : St) (who : Act) (σ : Sg)
     (hinv : Inv s) (hagree : agree σ s) (hpool : pool_guard_equ ts (pool_of s)) :
@@ -719,7 +685,7 @@ theorem pool_simulation_rr_bisim {E : Effect.{0}} {W Sg St Act : Type} {n : Nat}
   obtain ⟨residual, σ', hseg, hagree', hnextpool⟩ :=
     selected_turn_segment Hsim ts s _ next event σ hinv hagree hpool hstep
   simp only [slot_actor] at hseg hnextpool
-  have efocus := segment_interp_rr handler (fun _ t u => t ≅ u) (fun _ _ _ => CTree.equ_sbisim)
+  have efocus := segment_interp_rr handler _ (fun _ => Yield.equ_sbisim)
     n ts (rr_pick n cursor) (cursor + 1) σ event residual σ' hseg
   refine sbisim_clos_sb (.step hR) _ _ _ _ (interp_schedule_rr_select handler n ts cursor σ) ?_
     (sbisim_symm (unfold_model_rr_sbisim n actor step s cursor))

@@ -14,7 +14,7 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
 |---|---|
 | `Core/{Utils,Index,CTreeDefinitions}.v` | `CTree/Core/{Utils,Index,Definitions}.lean` |
 | `coinduction` library (`tower.v`, `rel.v`) | `CTree/Eq/FixedPoint.lean` (proof rules over `Mathlib.Order.FixedPoints`) |
-| `Eq/{Equ,Shallow}.v` | `CTree/Eq/Equ.lean` |
+| `Eq/{Equ,Shallow}.v` | Native `=` on syntax and observations in `CTree/Core/Definitions.lean` |
 | `Eq/{Trans,SBisim}.v` | `CTree/Eq/{Trans,SBisim}.lean` (strong transitions and bisimulation) |
 | Removed | `Eq/{SSim,CSSim,Visible,Epsilon,SSimAlt,SBisimAlt,WBisim,Trace,IterFacts}`, `Misc/Pure`, `Interp/{Internalize,Recursion,RecursionFacts,ITree}` |
 
@@ -26,13 +26,13 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
   one layer. `map` and `bind` are structural; the monad laws hold for `=`.
 - `CTree.lift` moves a tree to a larger loop-state universe without changing its events or
   branches. Return values become `ULift`s; `observe_lift` describes the change in one layer.
-- `=` is syntactic. Rocq's `equ eq` is `≅` (`equ := OrderHom.gfp equF`). Use `equ_coind` or
-  `equ_coind_upto` to compare observations. Loop unfoldings such as `iter_unfold` yield `≅`, not `=`.
-- `sbisim L := OrderHom.gfp (sb L)`; `~` specialises it to equal labels. Both `≅` and `~` are
-  scoped to `CTree`. Pous's tactics are `coinduction R hR CIH` and `step`; leave the arguments and
+- There is no separate structural fixed point. Use `=` on tree constructors and `.observe`
+  for unfolding: `observe_iter` equates the observed heads including their actual children.
+- `ss L` is the forward simulation operator; `sbisim L := OrderHom.gfp (sb L)` checks both
+  directions. `~` specialises it to equal labels and is scoped to `CTree`. With `coinduction R hR CIH`, leave the arguments and
   hypotheses of the coinductive statement quantified in the goal (`∀ t u, P t u → t ~ u`).
 - Iteration guards back edges. `spinS`, `spinS_gen`, and `iterS` have a `guard` after each `step`
-  on a back edge. A guard is observable to `≅` but invisible to `~`.
+  on a back edge. Its observed head records that guard; `~` ignores it.
 - Effects are `Event.Effect` (`I`, `O`); `Event.Handler E M` sends each `e : E.I` to `M (E.O e)`.
   Rocq's `-<` is `Event.Subeffect`. Lemmas that need every branch of an injected `br'` to be reachable also take
   `[LawfulSubeffect B₁ B]`; Rocq gets this for free.
@@ -53,8 +53,8 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
 
 `CTree` exports structural `translate`, `interp`, and `interp_state`. For native high returns,
 `interpL` and `interp_stateL` lift only the small handler responses. The state interpreter threads
-native `(value, state)` pairs; its bind equation is syntactic equality and its loop unfolding is
-structural equivalence (`≅`). The generic fold, head, and handler-refinement APIs were removed.
+native `(value, state)` pairs; its bind equation is syntactic equality and its loop unfolding
+equates the observations. The generic fold, head, and handler-refinement APIs were removed.
 When applying `interp_state_unfold_iter` to a concrete sum type, Lean 4.36 can leave the
 generic and specialized match expressions stuck. `set_option smartUnfolding false in` on the
 consumer lets Lean compare their recursors without changing the statement.

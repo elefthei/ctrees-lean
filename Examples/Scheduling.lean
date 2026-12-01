@@ -418,10 +418,10 @@ theorem empty_pool_no_pick (sch : Scheduler) (st : sch.sched_state) :
   schedule_policy_empty_none sch _ st
 
 theorem rr_stuck_slot_selected :
-    schedule_rr 2 #v[.stuck, worker1] none 0 ≅
-      .vis (.inr (0 : Nat)) fun _ => .guard .stuck := by
-  apply equ_unfold.2
-  exact .vis _ fun _ => CTree.guard_equ (equ_of_observe_eq rfl)
+    let pool : Pool pulseE Bn 2 := #v[.stuck, worker1]
+    let selected := schedule_rr 2 pool (some 0) 1
+    (schedule_rr 2 pool none 0).observe = .vis (.inr (0 : Nat)) (fun _ => .guard selected) ∧
+      selected.observe = .stuck := ⟨rfl, rfl⟩
 
 theorem rr_stuck_slot_not_skipped :
     events_sample 1000 1 [] (schedule_rr 2 #v[.stuck, worker1] none 0) = some [(true, 0)] ∧

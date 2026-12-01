@@ -705,14 +705,14 @@ theorem alloc_rejected : ¬ component_ok (.alloc 1) := fun H => H
 /-- First fit is absolute: alone, the allocator returns 1; with cell 1 framed in, it returns
 2. -/
 theorem alloc_isolated :
-    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (managed_empty, ()) ≅
-      pure ((1 : Nat), (managed_alloc managed_empty 1 1, ())) :=
+    GuardPrefix 0 (heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (managed_empty, ()))
+      (pure ((1 : Nat), (managed_alloc managed_empty 1 1, ()))) :=
   heap_handler_alloc_first_guards hemp hemp 1 1 () (by omega) (by omega) (fun _ _ => rfl)
     fun _ h1 h2 => absurd h2 (by omega)
 
 theorem alloc_framed :
-    heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (hC, ()) ≅
-      .guard (pure ((2 : Nat), (managed_alloc hC 2 1, ()))) :=
+    GuardPrefix 1 (heap_handler (F := writerE (CSLObs (Nat × Nat))) (B := Bn) (.alloc 1) (hC, ()))
+      (pure ((2 : Nat), (managed_alloc hC 2 1, ()))) :=
   heap_handler_alloc_first_guards (hsingle 1 0) hemp 1 2 () (by omega) (by omega)
     (fun o h => by simp [hsingle]; omega)
     fun j J1 J2 F => by

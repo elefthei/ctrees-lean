@@ -64,9 +64,9 @@ set_option smartUnfolding false in
 /-- `instr_stateE` of an iteration unfolds the loop and interprets the body. -/
 theorem instr_state_unfold_iter {S : Type u} {B : Effect.{u}} {I R : Type u}
     (k : I → CTree.{_,0} (stateE S) B (I ⊕ R)) (i : I) (s : S) :
-    instr_stateE (CTree.iter i k) s ≅ instr_stateE (k i) s >>= fun
+    (instr_stateE (CTree.iter i k) s).observe = (instr_stateE (k i) s >>= fun
       | (.inl l, s) => .guard (instr_stateE (CTree.iter l k) s)
-      | (.inr r, s) => pure (r, s) :=
+      | (.inr r, s) => pure (r, s)).observe :=
   interp_state_unfold_iter _ k i s
 
 /-- Interpreting one indexed emission: `h_indexed` leaves exactly one observation and advances the

@@ -737,7 +737,7 @@ theorem turn_interp_nd (base capacity : Nat) (who : Actor) (s t : AState)
   intro _ hturn
   obtain ⟨residual, hseg, htail⟩ := turn_source_exact_segment base who s t event ctx hturn
   refine ⟨residual, htail, sbisim_trans (segment_interp_nd sh csl_equ
-    (fun _ _ _ => CTree.equ_sbisim) 2 _ _ _ _ _ _ hseg) ?_⟩
+    (fun _ t _ h => h ▸ sbisim_refl t) 2 _ _ _ _ _ _ hseg) ?_⟩
   rw [interp_schedule_nd_equ (handler := sh) 3 _ _ none _
     (source_replace_turn base who s t event residual hturn)]
   exact sbisim_refl _
@@ -754,7 +754,7 @@ theorem turn_interp_rr (base capacity : Nat) (who : Actor) (s t : AState)
   intro _ hturn
   obtain ⟨residual, hseg, htail⟩ := turn_source_exact_segment base who s t event ctx hturn
   refine ⟨residual, htail, sbisim_trans (segment_interp_rr sh csl_equ
-    (fun _ _ _ => CTree.equ_sbisim) 2 _ _ cursor _ _ _ _ hseg) ?_⟩
+    (fun _ t _ h => h ▸ sbisim_refl t) 2 _ _ cursor _ _ _ _ hseg) ?_⟩
   rw [← interp_schedule_rr_equ (h := sh) 3 _ _ none _ _
     (source_replace_turn base who s t event residual hturn)]
   exact sbisim_refl _
@@ -792,7 +792,7 @@ theorem selected_turn_interp_rr (base capacity : Nat) (ts : Pool sE Bn 3) (sigma
   have htail := hnext (slot_of_actor who)
   simp only [Fin.getElem_fin, Vector.getElem_set_self] at htail
   exact ⟨residual, sigma', hstate, htail, segment_interp_rr sh csl_equ
-    (fun _ _ _ => CTree.equ_sbisim) 2 ts _ cursor sigma event residual sigma' hseg⟩
+    (fun _ t _ h => h ▸ sbisim_refl t) 2 ts _ cursor sigma event residual sigma' hseg⟩
 
 theorem selected_turn_exact_segment (base : Nat) (ts : Pool sE Bn 3) (s : AState) (who : Actor)
     (t : AState) (event : List (CSLObs (Nat × Nat))) (ctx : Ctx) :

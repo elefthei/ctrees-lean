@@ -127,12 +127,12 @@ def schedule_rr [Bn -< B] (n : Nat) (v : Pool E B n) (focus : Option (Fin n)) (c
 
 theorem schedule_policy_no_focus_nonempty [Bn -< B] (sch : Scheduler) (n : Nat)
     (v : Pool E B (n + 1)) (st : sch.sched_state) :
-    schedule_policy sch (n + 1) v none st ≅
-      br_alts (E := E ⊕ₑ schedE) (sch.sched_arity n st) fun a =>
+    (schedule_policy sch (n + 1) v none st).observe =
+      (br_alts (E := E ⊕ₑ schedE) (sch.sched_arity n st) fun a =>
         .vis (.inr (slot_index (sch.sched_pick n st a).1))
           fun _ => .guard (schedule_policy sch (n + 1) v (some (sch.sched_pick n st a).1)
-            (sch.sched_pick n st a).2) := by
-  exact equ_of_observe_eq (observe_schedule_policy sch (n+1) v none st)
+            (sch.sched_pick n st a).2)).observe :=
+  observe_schedule_policy sch (n+1) v none st
 
 end Scheduler
 
@@ -331,12 +331,13 @@ theorem schedule_rr_focused_user_event (n : Nat) (v : Pool E B (n + 1)) (i : Fin
   schedule_policy_focused_user_event _ n v i e k _ h
 
 /-- An unfocused nondeterministic boundary: one selection event for a singleton pool, otherwise a
-hidden branch over all slots. Stated on trees (Rocq: on `observe`, with `BrF (branchn _)`). -/
+hidden branch over all slots. -/
 theorem schedule_no_focus_nonempty (n : Nat) (v : Pool E B (n + 1)) :
-    schedule (n + 1) v none ≅ match n, v with
+    (schedule (n + 1) v none).observe = (match n, v with
       | 0, v => .vis (.inr (0 : Nat)) fun _ => .guard (schedule 1 v (some 0))
       | m + 1, v => CTree.brn (m + 2) fun i =>
-          .vis (.inr (slot_index i)) fun _ => .guard (schedule (m + 2) v (some i)) := by
+          .vis (.inr (slot_index i)) fun _ => .guard (schedule (m + 2) v (some i))
+      : Completed E B).observe := by
   cases n <;> exact schedule_policy_no_focus_nonempty nd_scheduler _ v ⟨⟩
 
 theorem schedule_rr_no_focus_nonempty (n : Nat) (v : Pool E B (n + 1)) (cursor : Nat) :
@@ -504,9 +505,6 @@ theorem project_scheduled_observe_eq {t u : CTree.{0,v} (E ⊕ₑ schedE) B X}
 
 end Project
 
--- Not ported: `project_scheduled_equ`, `interp_yield_equ`, `interp_thread_equ_proper`,
--- `instr_thread_equ` (`Proper` instances for `equ`, i.e. `congrArg`); `solve_focused_schedule`
--- (Ltac). The head of `Yield/Mod.v` (`rr_pick` … `interp_state_br_alts_sb`) is in
--- `Logic/Yield/Scheduler.lean`.
+-- The policy definitions and `br_alts` laws from `Yield/Mod.v` are in `Logic/Yield/Scheduler.lean`.
 
 end Tisl.Yield

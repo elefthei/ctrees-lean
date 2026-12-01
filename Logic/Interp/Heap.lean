@@ -143,14 +143,13 @@ section AllocSearch
 variable {F B : Effect.{0}} {Sig : Type}
 
 theorem unfold_alloc_search (h : Heap) (size candidate : Nat) (aux : Sig) :
-    alloc_search (F := F) (B := B) h size candidate aux ≅
+    (alloc_search (F := F) (B := B) h size candidate aux).observe =
       match size with
       | 0 => .stuck
       | _ + 1 =>
         if block_freeb h candidate size
-        then pure (candidate, (hunion (hblock candidate size) h, aux))
+        then .ret (candidate, (hunion (hblock candidate size) h, aux))
         else .guard (alloc_search h size (candidate + 1) aux) := by
-  apply equ_of_observe_eq
   cases size with
   | zero => rfl
   | succ n =>
@@ -161,25 +160,24 @@ theorem unfold_alloc_search (h : Heap) (size candidate : Nat) (aux : Sig) :
 theorem alloc_search_guards (h : Heap) (size start base : Nat) (aux : Sig) :
     0 < size → start ≤ base → block_free h base size →
     (∀ j, start ≤ j → j < base → ¬ block_free h j size) →
-    alloc_search (F := F) (B := B) h size start aux ≅
-      guards (base - start) (pure (base, (hunion (hblock base size) h, aux))) := by
+    GuardPrefix (base - start) (alloc_search (F := F) (B := B) h size start aux)
+      (pure (base, (hunion (hblock base size) h, aux))) := by
   intro Pos L Free First
   obtain ⟨size, rfl⟩ : ∃ n, size = n + 1 := ⟨size - 1, by omega⟩
   generalize D : base - start = distance
   induction distance generalizing start with
   | zero =>
     obtain rfl : start = base := by omega
-    apply equ_trans (unfold_alloc_search ..)
-    rw [(block_freeb_spec _ _ _).2 Free]
-    exact equ_refl _
+    apply GuardPrefix.of_observe
+    simp [unfold_alloc_search, (block_freeb_spec _ _ _).2 Free]
   | succ distance ih =>
     have Test : block_freeb h start (size + 1) = false := by
       cases T : block_freeb h start (size + 1)
       · rfl
       · exact absurd ((block_freeb_spec _ _ _).1 T) (First start (Nat.le_refl _) (by omega))
-    apply equ_trans (unfold_alloc_search ..)
-    simp only [Test, Bool.false_eq_true, ↓reduceIte, guards_succ]
-    exact guard_equ (ih (start + 1) (by omega) (fun j J B' => First j (by omega) B') (by omega))
+    apply GuardPrefix.cons (u := alloc_search h (size + 1) (start + 1) aux)
+    · simp [unfold_alloc_search, Test]
+    · exact ih (start + 1) (by omega) (fun j J B' => First j (by omega) B') (by omega)
 
 theorem alloc_search_first (h : Heap) (size start base : Nat) (aux : Sig) :
     0 < size → start ≤ base → block_free h base size →
@@ -187,24 +185,34 @@ theorem alloc_search_first (h : Heap) (size start base : Nat) (aux : Sig) :
     alloc_search (F := F) (B := B) h size start aux ~
       (pure (base, (hunion (hblock base size) h, aux)) : CTree.{0,0} F B _) := by
   intro Pos L Free First
-  exact sbisim_equ_l (alloc_search_guards h size start base aux Pos L Free First) (guards_sbisim _ _)
+  exact (alloc_search_guards h size start base aux Pos L Free First).sbisim
 
-/-- With no suitable block anywhere, the search silently diverges. -/
-theorem alloc_search_no_space (h : Heap) (size start : Nat) (aux : Sig) :
+/-- With no suitable block, every finite guard path still exposes the next search guard. -/
+theorem alloc_search_no_space_guards (h : Heap) (size start : Nat) (aux : Sig) :
     0 < size → (∀ j, start ≤ j → ¬ block_free h j size) →
-    alloc_search (F := F) (B := B) h size start aux ≅ CTree.spin := by
+    GuardDiverges (alloc_search (F := F) (B := B) h size start aux) := by
   intro Pos Full
   obtain ⟨size, rfl⟩ : ∃ n, size = n + 1 := ⟨size - 1, by omega⟩
-  refine equ_coind (fun a b => ∃ start, (∀ j, start ≤ j → ¬ block_free h j (size + 1)) ∧
-    a = alloc_search h (size + 1) start aux ∧ b = CTree.spin) ?_ _ _ ⟨start, Full, rfl, rfl⟩
-  rintro _ _ ⟨start, Full, rfl, rfl⟩
-  have Test : block_freeb h start (size + 1) = false := by
-    cases T : block_freeb h start (size + 1)
-    · rfl
-    · exact absurd ((block_freeb_spec _ _ _).1 T) (Full start (Nat.le_refl _))
-  rw [alloc_search, observe_iter, observe_spin]
-  simp only [Test, Bool.false_eq_true, ↓reduceIte, pure_bind']
-  exact .guard ⟨start + 1, fun j J => Full j (by omega), rfl, rfl⟩
+  have next (c : Nat) (hn : ¬ block_free h c (size + 1)) :
+      (alloc_search (F := F) (B := B) h (size + 1) c aux).observe =
+        .guard (alloc_search h (size + 1) (c + 1) aux) := by
+    simp [unfold_alloc_search, show ¬ block_freeb h c (size + 1) = true from
+      fun hb => hn ((block_freeb_spec _ _ _).1 hb)]
+  intro n z path
+  induction n generalizing start with
+  | zero =>
+    obtain rfl := GuardPath.zero_iff.mp path
+    exact ⟨_, next start (Full start (Nat.le_refl _))⟩
+  | succ n ih =>
+    obtain ⟨q, hq, path⟩ := GuardPath.succ_iff.mp path
+    obtain rfl := CTreeF.guard.inj (hq.symm.trans (next start (Full start (Nat.le_refl _))))
+    exact ih (start + 1) (fun j J => Full j (by omega)) path
+
+theorem alloc_search_no_space (h : Heap) (size start : Nat) (aux : Sig) :
+    0 < size → (∀ j, start ≤ j → ¬ block_free h j size) →
+    alloc_search (F := F) (B := B) h size start aux ~ (CTree.spin : CTree F B (Nat × Heap × Sig)) := by
+  intro Pos Full
+  exact (alloc_search_no_space_guards h size start aux Pos Full).sbisim_spin
 
 theorem heap_handler_alloc_zero (h allocs : Heap) (aux : Sig) :
     heap_handler (F := F) (B := B) (.alloc 0) ((h, allocs), aux) = .stuck := by
@@ -214,13 +222,10 @@ theorem heap_handler_alloc_zero (h allocs : Heap) (aux : Sig) :
 theorem heap_handler_alloc_first_guards (h allocs : Heap) (size base : Nat) (aux : Sig) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
-    heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ≅
-      guards (base - 1) (pure (base, (managed_alloc (h, allocs) base size, aux))) := by
+    GuardPrefix (base - 1) (heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux))
+      (pure (base, (managed_alloc (h, allocs) base size, aux))) := by
   intro Pos B' Free First
-  simp only [heap_handler]
-  apply equ_trans (bind_equ_l (alloc_search_guards h size 1 base aux Pos B' Free First))
-  rw [bind_guards, pure_bind']
-  exact equ_refl _
+  exact (alloc_search_guards h size 1 base aux Pos B' Free First).bind _
 
 /-- Malloc returns the first-fit base and records its extent. -/
 theorem heap_handler_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig) :
@@ -229,8 +234,7 @@ theorem heap_handler_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig)
     heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ~
       (pure (base, (managed_alloc (h, allocs) base size, aux)) : CTree.{0,0} F B _) := by
   intro Pos B' Free First
-  exact sbisim_equ_l (heap_handler_alloc_first_guards h allocs size base aux Pos B' Free First)
-    (guards_sbisim _ _)
+  exact (heap_handler_alloc_first_guards h allocs size base aux Pos B' Free First).sbisim
 
 /-- A finite heap always admits a first-fit witness. -/
 theorem heap_handler_alloc_finite (h allocs : Heap) (size : Nat) (aux : Sig) :
@@ -263,24 +267,28 @@ theorem heap_handler_alloc_finite (h allocs : Heap) (size : Nat) (aux : Sig) :
   exact ⟨base, by omega, F0, fun j J Lt => First j J Lt,
     heap_handler_alloc_first h allocs size base aux Pos (by omega) F0 fun j J Lt => First j J Lt⟩
 
+theorem heap_handler_alloc_no_space_guards (h allocs : Heap) (size : Nat) (aux : Sig) :
+    0 < size → (∀ j, 0 < j → ¬ block_free h j size) →
+    GuardDiverges (heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux)) := by
+  intro Pos Full
+  exact (alloc_search_no_space_guards h size 1 aux Pos Full).bind _
+
 theorem heap_handler_alloc_no_space (h allocs : Heap) (size : Nat) (aux : Sig) :
     0 < size → (∀ j, 0 < j → ¬ block_free h j size) →
-    heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ≅ CTree.spin := by
+    heap_handler (F := F) (B := B) (.alloc size) ((h, allocs), aux) ~
+      (CTree.spin : CTree F B (Nat × ManagedHeap × Sig)) := by
   intro Pos Full
-  simp only [heap_handler]
-  apply equ_trans (bind_equ_l (alloc_search_no_space h size 1 aux Pos Full))
-  rw [spin_bind]
+  exact (heap_handler_alloc_no_space_guards h allocs size aux Pos Full).sbisim_spin
 
 /-- The search followed by a continuation: `base - start` guards, then the continuation. -/
 theorem alloc_search_bind_guards {X : Type} (h : Heap) (size start base : Nat) (aux : Sig)
     (k : Nat × (Heap × Sig) → CTree.{0,0} F B X) :
     0 < size → start ≤ base → block_free h base size →
     (∀ j, start ≤ j → j < base → ¬ block_free h j size) →
-    (alloc_search h size start aux >>= k) ≅
-      guards (base - start) (k (base, (hunion (hblock base size) h, aux))) := by
+    GuardPrefix (base - start) (alloc_search h size start aux >>= k)
+      (k (base, (hunion (hblock base size) h, aux))) := by
   intro Pos L Free First
-  apply equ_trans (bind_equ_l (alloc_search_guards h size start base aux Pos L Free First))
-  rw [bind_guards, pure_bind']
+  exact (alloc_search_guards h size start base aux Pos L Free First).bind k
 
 end AllocSearch
 
@@ -399,9 +407,9 @@ theorem interp_heap_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) (
         (managed_alloc (h, allocs) base size, aux) := by
   intro Pos B' Free First
   rw [heap_alloc, heap_trigger_bind, interp_heap_vis']
-  apply sbisim_equ_l (bind_equ_l (heap_handler_alloc_first_guards h allocs size base aux Pos B' Free First))
-  rw [bind_guards, pure_bind']
-  exact sbisim_trans (guards_sbisim _ _) (sb_guard _)
+  exact sbisim_trans
+    ((heap_handler_alloc_first_guards h allocs size base aux Pos B' Free First).bind _).sbisim
+    (sb_guard _)
 
 /-- A valid free continues with the released memory. -/
 theorem interp_heap_free {X : Type} (base : Nat) (memory memory' : ManagedHeap) (aux : Sig)
@@ -509,16 +517,12 @@ theorem heap_handlerW_alloc_zero (h allocs : Heap) (aux : Sig) :
 theorem heap_handlerW_alloc_first_guards (h allocs : Heap) (size base : Nat) (aux : Sig) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
-    heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux) ≅
-      (guards (base - 1)
-        (log (snapshot (managed_alloc (h, allocs) base size)) >>= fun _ =>
-          pure (base, (managed_alloc (h, allocs) base size, aux))) : ctreeW.{0,0} W B _) := by
+    GuardPrefix (base - 1) (heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux))
+      (log (snapshot (managed_alloc (h, allocs) base size)) >>= fun _ =>
+        pure (base, (managed_alloc (h, allocs) base size, aux))) := by
   intro Pos Base Free First
-  simp only [heap_handlerW, h_instr]
-  apply equ_trans (bind_equ_l (translate_equ _
-    (heap_handler_alloc_first_guards h allocs size base aux Pos Base Free First)))
-  rw [translate_guards, bind_guards]
-  simp [heap_mutation_obs, log, equ_refl]
+  exact ((heap_handler_alloc_first_guards h allocs size base aux
+    Pos Base Free First).translate _).bind _
 
 theorem heap_handlerW_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig) :
     0 < size → 0 < base → block_free h base size →
@@ -527,16 +531,20 @@ theorem heap_handlerW_alloc_first (h allocs : Heap) (size base : Nat) (aux : Sig
       (log (snapshot (managed_alloc (h, allocs) base size)) >>= fun _ =>
         pure (base, (managed_alloc (h, allocs) base size, aux)) : ctreeW.{0,0} W B _) := by
   intro Pos Base Free First
-  exact sbisim_equ_l (heap_handlerW_alloc_first_guards snapshot h allocs size base aux Pos Base Free First)
-    (guards_sbisim _ _)
+  exact (heap_handlerW_alloc_first_guards snapshot h allocs size base aux Pos Base Free First).sbisim
+
+theorem heap_handlerW_alloc_no_space_guards (h allocs : Heap) (size : Nat) (aux : Sig) :
+    0 < size → (∀ j, 0 < j → ¬ block_free h j size) →
+    GuardDiverges (heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux)) := by
+  intro Pos Full
+  exact ((heap_handler_alloc_no_space_guards h allocs size aux Pos Full).translate _).bind _
 
 theorem heap_handlerW_alloc_no_space (h allocs : Heap) (size : Nat) (aux : Sig) :
     0 < size → (∀ j, 0 < j → ¬ block_free h j size) →
-    heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux) ≅ CTree.spin := by
+    heap_handlerW (B := B) snapshot (.alloc size) ((h, allocs), aux) ~
+      (CTree.spin : ctreeW.{0,0} W B (Nat × ManagedHeap × Sig)) := by
   intro Pos Full
-  simp only [heap_handlerW, h_instr]
-  apply equ_trans (bind_equ_l (translate_equ _ (heap_handler_alloc_no_space h allocs size aux Pos Full)))
-  rw [translate_spin, spin_bind]
+  exact (heap_handlerW_alloc_no_space_guards snapshot h allocs size aux Pos Full).sbisim_spin
 
 end HandlerWEquations
 
@@ -616,10 +624,8 @@ theorem interp_heapW_alloc_first {X : Type} (h allocs : Heap) (size base : Nat) 
           (managed_alloc (h, allocs) base size, aux)) := by
   intro Pos Base Free First
   rw [heap_alloc, heap_trigger_bind, interp_heap_vis']
-  apply sbisim_equ_l (bind_equ_l
-    (heap_handlerW_alloc_first_guards snapshot h allocs size base aux Pos Base Free First))
-  rw [bind_guards]
-  refine sbisim_trans (guards_sbisim _ _) ?_
+  refine sbisim_trans ((heap_handlerW_alloc_first_guards snapshot h allocs size base aux
+    Pos Base Free First).bind _).sbisim ?_
   simp only [log, vis_bind, pure_bind']
   exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard _, rfl⟩
 

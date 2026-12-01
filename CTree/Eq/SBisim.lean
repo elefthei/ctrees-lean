@@ -135,57 +135,75 @@ theorem sbisim_symm {t u : CTree E C X} (h : t ~ u) : u ~ t :=
 theorem sbisim_trans {t u v : CTree E C X} (h₁ : t ~ u) (h₂ : u ~ v) : t ~ v :=
   (sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩).trans h₁ h₂
 
+/-- Trees with the same transitions are bisimilar. -/
+theorem sbisim_of_trans_iff {t u : CTree E C X} (h : ∀ l t', trans l t t' ↔ trans l u t') :
+    t ~ u :=
+  sbisim_unfold.2 ⟨fun l t' ht => ⟨l, t', (h l t').1 ht, sbisim_refl t', rfl⟩,
+    fun l t' ht => ⟨l, t', (h l t').2 ht, sbisim_refl t', rfl⟩⟩
+
 theorem isStuck_sbisim {t u : CTree E C X} (h : sbisim L t u) (hu : isStuck u) : isStuck t :=
   fun l t' ht => let ⟨_, _, h', _⟩ := (sbisim_unfold.1 h).1 l t' ht; hu _ _ h'
 
 end Homogeneous
 
-section Equ
-variable {L : Label.{u,v} E → Label.{u,v} F → Prop} {R : Rel (CTree E C X) (CTree F D Y)}
-  {t t' : CTree E C X} {u u' : CTree F D Y}
+/-- Exact observations agree on every transition and its residual. -/
+theorem sbisim_of_observe_eq {t u : CTree E C X} (h : t.observe = u.observe) : t ~ u :=
+  sbisim_of_trans_iff fun _ _ => trans_iff_of_observe_eq h
 
-private def equClosL : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
-  toFun S a b := ∃ m, a ≅ m ∧ S m b
-  monotone' _ _ h _ _ := fun ⟨m, he, hs⟩ => ⟨m, he, h _ _ hs⟩
+/-- Expose a known head without inferring the residuals through `observe`. -/
+theorem sbisim_of_observe {t : CTree E C X} {o} (h : t.observe = o) : t ~ o.toTree :=
+  sbisim_of_observe_eq (h.trans (observe_toTree o).symm)
 
-theorem sb_chain_equ_l (hR : Chain (sb L) R) (he : t ≅ t') (hr : R t' u) : R t u := by
-  refine compat_chain equClosL ?_ R hR t u ⟨t', he, hr⟩
-  rintro S a b ⟨m, ham, H⟩
+/-- Match one layer of constructors, using `R` only at their children. -/
+inductive CTreeF.Matches (R : Rel (CTree E C X) (CTree E C X)) :
+    CTreeF E C X (CTree E C X) → CTreeF E C X (CTree E C X) → Prop
+  | ret (x : X) : Matches R (.ret x) (.ret x)
+  | stuck : Matches R .stuck .stuck
+  | step {a b} : R a b → Matches R (.step a) (.step b)
+  | guard {a b} : R a b → Matches R (.guard a) (.guard b)
+  | vis (e : E.I) {k k' : E.O e → CTree E C X} :
+      (∀ x, R (k x) (k' x)) → Matches R (.vis e k) (.vis e k')
+  | br (c : C.I) {k k' : C.O c → CTree E C X} :
+      (∀ x, R (k x) (k' x)) → Matches R (.br c k) (.br c k')
+
+private theorem CTreeF.Matches.swap {R : Rel (CTree E C X) (CTree E C X)} {o p}
+    (h : CTreeF.Matches R o p) : CTreeF.Matches (flip R) p o := by
+  cases h <;> constructor <;> assumption
+
+private theorem matches_trans {R S : Rel (CTree E C X) (CTree E C X)}
+    (heads : ∀ a b, R a b → CTreeF.Matches R a.observe b.observe)
+    (child : ∀ a b, R a b → S a b) (done : S .stuck .stuck)
+    {l o p v} (ht : Trans_ l o v) (hp : CTreeF.Matches R o p) :
+    ∃ w, Trans_ l p w ∧ S v w := by
+  induction ht generalizing p with
+  | br x _ ih =>
+    cases hp with
+    | br _ hk =>
+      obtain ⟨w, hw, hr⟩ := ih (heads _ _ (hk x))
+      exact ⟨w, .br x hw, hr⟩
+  | guard _ ih =>
+    cases hp with
+    | guard h =>
+      obtain ⟨w, hw, hr⟩ := ih (heads _ _ h)
+      exact ⟨w, .guard hw, hr⟩
+  | step => cases hp with | step h => exact ⟨_, .step, child _ _ h⟩
+  | obs x => cases hp with | vis _ hk => exact ⟨_, .obs x, child _ _ (hk x)⟩
+  | val => cases hp; exact ⟨_, .val, done⟩
+
+/-- Matching constructors through every finite silent prefix suffices for strong bisimulation. -/
+theorem sbisim_of_matching_heads (R : Rel (CTree E C X) (CTree E C X))
+    (heads : ∀ a b, R a b → CTreeF.Matches R a.observe b.observe) : ∀ a b, R a b → a ~ b := by
+  coinduction S hS ih
+  intro a b h
+  have done : S .stuck .stuck := sb_chain_refl (fun _ => rfl) hS _
   constructor
-  · intro l a' ha
-    obtain ⟨m', hm, he'⟩ := trans_equ_l ham ha
-    obtain ⟨l', b', hb, hs, hl⟩ := H.1 _ _ hm
-    exact ⟨l', b', hb, ⟨m', he', hs⟩, hl⟩
-  · intro l b' hb
-    obtain ⟨l', m', hm, hs, hl⟩ := H.2 _ _ hb
-    obtain ⟨a', ha, he'⟩ := trans_equ_r ham hm
-    exact ⟨l', a', ha, ⟨m', he', hs⟩, hl⟩
-
-private def equClosR : Rel (CTree E C X) (CTree F D Y) →o Rel (CTree E C X) (CTree F D Y) where
-  toFun S a b := ∃ m, b ≅ m ∧ S a m
-  monotone' _ _ h _ _ := fun ⟨m, he, hs⟩ => ⟨m, he, h _ _ hs⟩
-
-theorem sb_chain_equ_r (hR : Chain (sb L) R) (he : u ≅ u') (hr : R t u') : R t u := by
-  refine compat_chain equClosR ?_ R hR t u ⟨u', he, hr⟩
-  rintro S a b ⟨m, hbm, H⟩
-  constructor
-  · intro l a' ha
-    obtain ⟨l', m', hm, hs, hl⟩ := H.1 _ _ ha
-    obtain ⟨b', hb, he'⟩ := trans_equ_r hbm hm
-    exact ⟨l', b', hb, ⟨m', he', hs⟩, hl⟩
-  · intro l b' hb
-    obtain ⟨m', hm, he'⟩ := trans_equ_l hbm hb
-    obtain ⟨l', a', ha, hs, hl⟩ := H.2 _ _ hm
-    exact ⟨l', a', ha, ⟨m', he', hs⟩, hl⟩
-
-theorem sbisim_equ_l (he : t ≅ t') (h : sbisim L t' u) : sbisim L t u :=
-  sb_chain_equ_l (gfp_chain _) he h
-theorem sbisim_equ_r (he : u ≅ u') (h : sbisim L t u') : sbisim L t u :=
-  sb_chain_equ_r (gfp_chain _) he h
-
-theorem equ_sbisim (he : t ≅ t') : t ~ t' := sbisim_equ_l he (sbisim_refl t')
-
-end Equ
+  · intro l v ht
+    obtain ⟨w, hw, hr⟩ := matches_trans heads ih done ht (heads a b h)
+    exact ⟨l, w, hw, hr, rfl⟩
+  · intro l w hu
+    obtain ⟨v, hv, hr⟩ := matches_trans (R := flip R) (S := flip S)
+      (fun a b h => (heads b a h).swap) (fun a b h => ih b a h) done hu (heads a b h).swap
+    exact ⟨l, v, hv, hr, rfl⟩
 
 /-- One step of the `bind` game with equal labels. -/
 theorem ss_bind_step {S : Rel (CTree E C X) (CTree E D X)}
@@ -467,18 +485,47 @@ theorem sb_brS_id (c : C.I) (k k' : C.O c → CTree E C X) (h : ∀ x, k x ~ k' 
 
 theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
     CTree.forever k i ~ k i >>= fun j => .guard (.forever k j) :=
-  equ_sbisim (forever_unfold k i)
+  sbisim_of_observe_eq (observe_forever k i)
 
 theorem sbisim_iter_unfold {I : Type (max u v)} {i : I} {s : I → CTree E C (I ⊕ X)} :
-    CTree.iter i s ~ s i >>= CTree.iterK s := equ_sbisim iter_unfold
+    CTree.iter i s ~ s i >>= CTree.iterK s := sbisim_of_observe_eq (observe_iter i s)
 
+open CTree in
 /-- Flattening nested iteration preserves strong bisimulation, with no restriction on `k`. -/
 theorem sbisim_iter_codiagonal {I : Type (max u v)} (k : I → CTree E C (I ⊕ (I ⊕ X))) (i : I) :
-    (CTree.iter i fun j => .iter j k) ~ (CTree.iter i fun j => Sum.elim Sum.inl id <$> k j) :=
-  equ_sbisim (iter_codiagonal k i)
+    (iter i fun j => iter j k) ~ (iter i fun j => Sum.elim Sum.inl id <$> k j) := by
+  let inner := fun j => iter j k
+  let merge : I ⊕ (I ⊕ X) → I ⊕ X := Sum.elim Sum.inl id
+  let flat := fun j => merge <$> k j
+  let nestedK := fun z => iterK k z >>= iterK inner
+  let flatK := iterK flat ∘ merge
+  have resume (j : I) : (inner j >>= iterK inner).observe = (k j >>= nestedK).observe := calc
+    _ = ((k j >>= iterK k) >>= iterK inner).observe := by
+      simp only [observe_bind, inner, observe_iter]
+    _ = _ := by rw [bind_assoc]
+  have enter (j : I) := (observe_iter j inner).trans (resume j)
+  have single (j : I) : (iter j flat).observe = (k j >>= flatK).observe :=
+    (observe_iter j flat).trans (congrArg observe (bind_map merge (k j) (iterK flat)))
+  -- The residual body is shared; either kind of back edge returns to this relation.
+  let S (a b : CTree E C X) := ∃ v : CTree E C (I ⊕ (I ⊕ X)),
+    a.observe = (v >>= nestedK).observe ∧ b.observe = (v >>= flatK).observe
+  refine sbisim_of_matching_heads S ?_ _ _ ⟨k i, enter i, single i⟩
+  rintro a b ⟨v, ha, hb⟩
+  rw [ha, hb, observe_bind, observe_bind]
+  cases v.observe with
+  | ret z =>
+    rcases z with j | j | x
+    · exact .guard ⟨k j, resume j, single j⟩
+    · exact .guard ⟨k j, enter j, single j⟩
+    · exact .ret x
+  | stuck => exact .stuck
+  | step t => exact .step ⟨t, rfl, rfl⟩
+  | guard t => exact .guard ⟨t, rfl, rfl⟩
+  | vis e h => exact .vis e fun x => ⟨h x, rfl, rfl⟩
+  | br c h => exact .br c fun x => ⟨h x, rfl, rfl⟩
 
 theorem sbisim_spin_unfold : (CTree.spin : CTree E C X) ~ (CTree.guard .spin : CTree E C X) :=
-  equ_sbisim spin_unfold
+  sbisim_of_observe_eq rfl
 
 end SbProofSystem
 
@@ -489,20 +536,14 @@ section WithParams
 theorem sbisim_spinS_gen_nonempty (c c' : C.I) (x : C.O c) (y : C.O c') :
     (CTree.spinS_gen c : CTree E C X) ~ (.spinS_gen c' : CTree E C X) := by
   coinduction R hR ih
-  apply sb_chain_equ_l (Chain.step hR) (spinS_gen_unfold c)
-  apply sb_chain_equ_r (Chain.step hR) (spinS_gen_unfold c')
   have hg := sbisim_clos_sb hR _ _ _ _ (sb_guard _) ih (sbisim_symm (sb_guard _))
-  exact step_sb_brS_gen c c' _ _ rfl (fun _ => ⟨y, hg⟩) fun _ => ⟨x, hg⟩
+  exact step_sb_brS_gen (R := R) (L := Eq) c c'
+    (fun _ => .guard (.spinS_gen c)) (fun _ => .guard (.spinS_gen c'))
+    rfl (fun _ => ⟨y, hg⟩) fun _ => ⟨x, hg⟩
 
 theorem spin_gen_bisim (c c' : C.I) :
     (CTree.spin_gen c : CTree E C X) ~ (.spin_gen c' : CTree E C X) :=
   sbisim_unfold.2 (isStuck_sb (spin_gen_isStuck c) (spin_gen_isStuck c'))
-
-/-- Trees with the same transitions are bisimilar. -/
-theorem sbisim_of_trans_iff {t u : CTree E C X} (h : ∀ l t', trans l t t' ↔ trans l u t') :
-    t ~ u :=
-  sbisim_unfold.2 ⟨fun l t' ht => ⟨l, t', (h l t').1 ht, sbisim_refl t', rfl⟩,
-    fun l t' ht => ⟨l, t', (h l t').2 ht, sbisim_refl t', rfl⟩⟩
 
 section Br2
 variable [B2 -< C] [LawfulSubeffect B2 C] {l : Label.{u,v} E} {t u v t' : CTree E C X}

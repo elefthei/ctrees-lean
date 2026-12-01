@@ -183,7 +183,7 @@ theorem mutation_loop_round_nd (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
   obtain ⟨h, al⟩ := memory
   intro H
   rw [run_nd_focus, mutation_loop]
-  apply sbisim_equ_l (interp_nd_source_until_none 0 _ 0 mutation_body _ _)
+  apply sbisim_trans (sbisim_of_observe_eq (interp_nd_source_until_none 0 _ 0 mutation_body _ _))
   rw [mutation_body, interp_nd_source_bind]
   refine sbisim_trans (interp_nd_source_write_present 0 _ 0 1 1 _ h al ctx c H) ?_
   simp only [mutation_logs, mutation_next, mutation_store, emit_list_cons, emit_list_nil, log_vis]
@@ -208,7 +208,7 @@ theorem mutation_loop_round_rr (memory : ManagedHeap) (ctx : Ctx) (c : Nat) :
   obtain ⟨h, al⟩ := memory
   intro H
   rw [run_rr_focus, mutation_loop]
-  apply sbisim_equ_l (interp_rr_until_none 0 _ 0 mutation_body _ 0 _)
+  apply sbisim_trans (sbisim_of_observe_eq (interp_rr_until_none 0 _ 0 mutation_body _ 0 _))
   rw [mutation_body, interp_rr_bind]
   refine sbisim_trans (interp_rr_write_present 0 _ 0 1 1 _ 0 h al ctx c H) ?_
   simp only [mutation_logs, mutation_next, mutation_store, List.map_cons, List.map_nil,
@@ -335,7 +335,7 @@ theorem mutation_spin_round_rr (cursor : Nat) (s : SSig) :
   show interp_schedule_rr sh 1 ((#v[pure ⟨⟩] : Pool sE Bn 1).set (0 : Fin 1)
     (denote_flow mutation_spin >>= fun _ => pure ⟨⟩)) (some 0) cursor s ~ _
   rw [mutation_spin]
-  apply sbisim_equ_l (interp_rr_until_none 0 _ 0 _ _ cursor s)
+  apply sbisim_trans (sbisim_of_observe_eq (interp_rr_until_none 0 _ 0 _ _ cursor s))
   rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_yield 0 _ 0 _ cursor s) ?_
   dsimp only
@@ -353,11 +353,11 @@ theorem mutation_spin_round_rr (cursor : Nat) (s : SSig) :
 theorem mutation_spin_round_nd (s : SSig) :
     run_nd mutation_spin s ~ .step (run_nd mutation_spin s) := by
   conv => lhs; rw [run_nd_focus, mutation_spin]
-  apply sbisim_equ_l (interp_nd_source_until_none 0 _ 0 _ _ s)
+  apply sbisim_trans (sbisim_of_observe_eq (interp_nd_source_until_none 0 _ 0 _ _ s))
   rw [interp_nd_source_bind]
   refine sbisim_trans (interp_nd_source_yield 0 _ 0 _ s) ?_
   dsimp only
-  apply sbisim_equ_l (interp_schedule_nd_select_zero_exact sh _ s)
+  apply sbisim_trans (sbisim_of_observe (interp_schedule_nd_select_zero_observe sh _ s))
   apply sb_step
   refine sbisim_trans (guards_sbisim 3 _) ?_
   rw [interp_nd_source_ret]

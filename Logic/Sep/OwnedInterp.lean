@@ -78,22 +78,11 @@ theorem rhs_empty_observe (v : Pool sE Bn 0) (s : SSig) :
       .ret (⟨⟩, s) :=
   interp_schedule_nd_empty_observe _ v s
 
-theorem rhs_empty (v : Pool sE Bn 0) (s : SSig) :
-    RHS 0 v none s ≅
-      pure (⟨⟩, s) :=
-  equ_of_observe_eq (rhs_empty_observe v s)
-
 theorem rhs_ret_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
     (h : v[j].observe = .ret ⟨⟩) :
     (RHS (n + 1) v (some j) s).observe =
       .guard (RHS n (v.eraseIdx j) none s) :=
   interp_schedule_nd_ret_observe _ n v j s h
-
-theorem rhs_ret (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
-    (h : v[j].observe = .ret ⟨⟩) :
-    RHS (n + 1) v (some j) s ≅
-      .guard (RHS n (v.eraseIdx j) none s) :=
-  equ_of_observe_eq (rhs_ret_observe n v j s h)
 
 theorem rhs_stuck_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
     (h : v[j].observe = .stuck) :
@@ -101,23 +90,11 @@ theorem rhs_stuck_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (
       .stuck :=
   interp_schedule_nd_stuck_observe _ n v j s h
 
-theorem rhs_stuck (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (s : SSig)
-    (h : v[j].observe = .stuck) :
-    RHS (n + 1) v (some j) s ≅
-      .stuck :=
-  equ_of_observe_eq (rhs_stuck_observe n v j s h)
-
 theorem rhs_step_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
     (s : SSig) (h : v[j].observe = .step t) :
     (RHS (n + 1) v (some j) s).observe =
       .step (guards 3 (RHS (n + 1) (v.set j t) (some j) s)) :=
   interp_schedule_nd_step_observe _ n v j t s h
-
-theorem rhs_step (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (s : SSig) (h : v[j].observe = .step t) :
-    RHS (n + 1) v (some j) s ≅
-      .step (guards 3 (RHS (n + 1) (v.set j t) (some j) s)) :=
-  equ_of_observe_eq (rhs_step_observe n v j t s h)
 
 theorem rhs_guard_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
     (s : SSig) (h : v[j].observe = .guard t) :
@@ -125,23 +102,11 @@ theorem rhs_guard_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (
       .guard (RHS (n + 1) (v.set j t) (some j) s) :=
   interp_schedule_nd_guard_observe _ n v j t s h
 
-theorem rhs_guard (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (t : Thread sE Bn)
-    (s : SSig) (h : v[j].observe = .guard t) :
-    RHS (n + 1) v (some j) s ≅
-      .guard (RHS (n + 1) (v.set j t) (some j) s) :=
-  equ_of_observe_eq (rhs_guard_observe n v j t s h)
-
 theorem rhs_yield_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
     (k : PUnit → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inl ⟨⟩) k) :
     (RHS (n + 1) v (some j) s).observe =
       .guard (RHS (n + 1) (v.set j (k ⟨⟩)) none s) :=
   interp_schedule_nd_yield_observe _ n v j k s h
-
-theorem rhs_yield (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
-    (k : PUnit → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inl ⟨⟩) k) :
-    RHS (n + 1) v (some j) s ≅
-      .guard (RHS (n + 1) (v.set j (k ⟨⟩)) none s) :=
-  equ_of_observe_eq (rhs_yield_observe n v j k s h)
 
 theorem rhs_fork_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
     (k : Bool → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inl ⟨⟩)) k) :
@@ -149,25 +114,12 @@ theorem rhs_fork_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
       .guard (RHS (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ) s) :=
   interp_schedule_nd_fork_observe _ n v j k s h
 
-theorem rhs_fork (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
-    (k : Bool → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    RHS (n + 1) v (some j) s ≅
-      .guard (RHS (n + 2) (Vector.cons (k true) (v.set j (k false))) (some j.succ) s) :=
-  equ_of_observe_eq (rhs_fork_observe n v j k s h)
-
 theorem rhs_user_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (e : sE.I)
     (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k) :
     (RHS (n + 1) v (some j) s).observe =
       (CTree.lift (sh e s) >>= fun p =>
         guards 3 (RHS (n + 1) (v.set j (k p.down.1)) (some j) p.down.2)).observe :=
   interp_schedule_nd_user_observe _ n v j e k s h
-
-theorem rhs_user (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1)) (e : sE.I)
-    (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k) :
-    RHS (n + 1) v (some j) s ≅
-      CTree.lift (sh e s) >>= fun p =>
-        guards 3 (RHS (n + 1) (v.set j (k p.down.1)) (some j) p.down.2) :=
-  equ_of_observe_eq (rhs_user_observe n v j e k s h)
 
 theorem rhs_none_observe (n : Nat) (v : Pool sE Bn (n + 1)) (s : SSig) :
     (RHS (n + 1) v none s).observe = (match n, v with
@@ -177,13 +129,6 @@ theorem rhs_none_observe (n : Nat) (v : Pool sE Bn (n + 1)) (s : SSig) :
   cases n with
   | zero => exact interp_schedule_nd_select_zero_observe _ v s
   | succ m => exact interp_schedule_nd_select_succ_observe _ m v s
-
-theorem rhs_none (n : Nat) (v : Pool sE Bn (n + 1)) (s : SSig) :
-    RHS (n + 1) v none s ≅ match n, v with
-      | 0, v => .step (guards 3 (RHS 1 v (some 0) s))
-      | m + 1, v => CTree.brn (m + 2) fun i =>
-          guards 2 (.step (guards 3 (RHS (m + 2) v (some i) s))) :=
-  equ_of_observe_eq (rhs_none_observe n v s)
 
 private theorem rhs_prim_observe (n : Nat) (v : Pool sE Bn (n + 1)) (j : Fin (n + 1))
     (e : sE.I) (k : sE.O e → Thread sE Bn) (s : SSig) (h : v[j].observe = .vis (.inr (.inr e)) k)
@@ -594,8 +539,7 @@ private theorem path_trans {t z u : OwnedTree} {n l}
 
 private theorem path_sbisim {t z v u : OwnedTree} {n} (p : GuardPath n t z)
     (hz : z.observe = v.observe) (hv : v ~ u) : t ~ u :=
-  sbisim_trans (sbisim_equ_l p.equ_guards (guards_sbisim n z))
-    (sbisim_equ_l (equ_of_observe_eq hz) hv)
+  sbisim_trans (GuardPrefix.sbisim (show GuardPrefix n t v from ⟨z, p, hz⟩)) hv
 
 /-- Labels other than those of selection and source steps are single observations. -/
 theorem erase_label_shape (a : OwnedAction) (h : ManagedHeap)
@@ -1127,7 +1071,7 @@ theorem owned_interp_terminal (c : OwnedCfg) (_ : erasable c) (Hz : c.pool.size 
   rcases c with ⟨⟨n, v, g, f⟩, an, he, cx, b, co, la⟩
   cases Hz
   rcases f with _ | j
-  · exact equ_sbisim (rhs_empty v _)
+  · exact sbisim_of_observe_eq (rhs_empty_observe v _)
   · exact j.elim0
 
 theorem owned_interp_terminal_trans (c d : OwnedCfg) (He : erasable c)
@@ -1157,8 +1101,5 @@ theorem owned_joined_state_project (i : Side) (c : OwnedCfg) :
     side_eqb]
   · exact managed_heap_ext _ _ (pop_emp_r _ (pdef_emp_r _))
   · exact managed_heap_ext _ _ (pop_emp _)
-
--- Not ported: `thread_ok_equ` (Rocq `≅` is `=`), `reach_equ` and `prim_addr_ok_peq` (only used
--- by `head_confined_equ`/`erasable_equ`, which follow from `owned_equ_eq`).
 
 end Tisl.CSL

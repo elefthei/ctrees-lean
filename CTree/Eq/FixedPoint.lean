@@ -7,7 +7,7 @@ public meta import Lean.Elab.Tactic.ElabTerm
 /-!
 # Fixed-point induction for computation trees
 
-Tree equivalence, bisimulation, and temporal modalities are greatest fixed points of
+Strong simulation, bisimulation, and temporal modalities are defined using monotone
 `OrderHom`s. Their up-to proofs need properties of every approximant, not just of the fixed
 point itself. The final chain below (after Damien Pous's `tower.v`) supplies these approximants;
 `OrderHom.gfp_induction` puts mathlib's greatest fixed point in the chain.

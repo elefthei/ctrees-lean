@@ -89,13 +89,13 @@ theorem run_nd_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (N
     ¬ entails (AG ⊤) (run_nd (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
   rw [run_nd_unfold]
-  exact interp_schedule_nd_guard_exact sh 0 _ 0 _ s denote_silent_loop
+  exact interp_schedule_nd_guard_observe sh 0 _ 0 _ s denote_silent_loop
 
 theorem run_rr_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG ⊤) (run_rr (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
   rw [run_rr_unfold]
-  exact interp_schedule_fair_guard_exact rr_scheduler sh 0 _ 0 _ _ s
+  exact interp_schedule_fair_guard_observe rr_scheduler sh 0 _ 0 _ _ s
     denote_silent_loop
 
 /-! ## Yield-language structural surface
@@ -178,7 +178,7 @@ theorem denote_flow_cret_unit : denote_flow (.ret ()) = pure (some ()) := by
 theorem denote_flow_cyield : denote_flow .yield = (source_yield >>= fun _ => pure (some ())) := by
   rw [denote_flow]
 
-/-- Rocq `≅` congruence, kept by name for clients. -/
+/-- Substitution of equal denotations through source bind. -/
 theorem denote_flow_bind_equ {A B : Type} (p q : CProg A) (next next' : A → CProg B) :
     denote_flow p = denote_flow q → (∀ a, denote_flow (next a) = denote_flow (next' a)) →
     denote_flow (.bind p next) = denote_flow (.bind q next') := by
@@ -460,7 +460,7 @@ theorem au_csl_raw_while_false {i : Option Type} (test : CExp) (body : CProg Uni
     entails (.cu .A φ ψ) (denote_flow (.while test body)) w := by
   intro htest hfalse hret
   have hnd := ticl_not_done _ htest
-  rw [denote_flow_cwhile, entails_equ _ iter_unfold]
+  rw [denote_flow_cwhile, entails_of_observe_eq _ (observe_iter _ _)]
   refine u_bind_r_eq (r := .inr (some ())) (wr := w) ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_
@@ -476,7 +476,7 @@ theorem aul_csl_raw_while_halt (test : CExp) (body : CProg Unit) (condition : Na
     entails ψ (pure none : CTree.{0,0} CEff Bn (Option Unit)) w' →
     entails (φ AU ψ) (denote_flow (.while test body)) w := by
   intro htest htrue hbody hnd hret
-  rw [denote_flow_cwhile, entails_equ _ iter_unfold]
+  rw [denote_flow_cwhile, entails_of_observe_eq _ (observe_iter _ _)]
   refine u_bind_r_eq (r := .inr none) (wr := w') ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_

@@ -223,7 +223,7 @@ theorem n_state_iter_prefix {X I : Type u} {q : Ticlq} (Ri : I → S → World.{
     entails (.cx q φ ψ) (interp_state h (CTree.iter i k) σ) w := by
   induction i using hwf.induction generalizing σ w with
   | _ i ih =>
-  apply (entails_equ _ (interp_state_unfold_iter h k i _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter h k i _)).2
   rcases H i σ w hi with H' | H'
   · exact ticll_bind_l H'
   · refine ticl_bind_ret H' fun ⟨lr, s'⟩ w' ⟨j, hlr, hj, hv⟩ => ?_
@@ -269,7 +269,7 @@ theorem u_state_iter_prefix_ghost {X I : Type u} {G : Type v} {q : Ticlq}
   induction g using hwf.induction with
   | _ g ih =>
   intro i s w hd hi
-  apply (entails_equ _ (interp_state_unfold_iter h k i _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter h k i _)).2
   rcases H g i s w hd hi with H' | H'
   · exact ticll_bind_l H'
   · refine u_bind_r H' fun ⟨lr, s'⟩ w' ⟨g', j, hlr, hd', hj, hlt⟩ => ?_
@@ -293,7 +293,7 @@ theorem u_state_iter_ghost {X I : Type u} {G : Type v} {q : Ticlq}
   induction g using hwf.induction with
   | _ g ih =>
   intro i s w hd hi
-  apply (entails_equ _ (interp_state_unfold_iter h k i _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter h k i _)).2
   refine u_bind_r (H g i s w hd hi) fun ⟨lr, s'⟩ w' hr => ?_
   cases lr with
   | inl j =>
@@ -357,7 +357,7 @@ theorem au_state_iter_next {X I : Type u} (R : I → S → World.{u,u} (writerE 
     (hnext : ∀ i s w, R i s w → NotDone w →
       entails (φ AU ψ) (interp_state h (CTree.iter i k) s) w) :
     entails (φ AU ψ) (interp_state h (CTree.iter i k) σ) w := by
-  apply (entails_equ _ (interp_state_unfold_iter h k i _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter h k i _)).2
   refine u_bind_r H fun ⟨lr, s'⟩ w' ⟨j, hlr, hd, hj⟩ => ?_
   obtain rfl : lr = .inl j := hlr
   exact (proper_entails_meq _ (sb_guard _)).2 (hnext j s' w' hj hd)
@@ -368,7 +368,7 @@ theorem au_state_iter_next_eq {X I : Type u} {i i' : I} {w w' : World.{u,u} (wri
     (H : entails (φ AU ret= ((.inl i' : I ⊕ X), σ') w') (interp_state h (k i) σ) w)
     (_hd : NotDone w') (hk : entails (φ AU ψ) (interp_state h (CTree.iter i' k) σ') w') :
     entails (φ AU ψ) (interp_state h (CTree.iter i k) σ) w := by
-  apply (entails_equ _ (interp_state_unfold_iter h k i _)).2
+  apply (entails_of_observe_eq _ (interp_state_unfold_iter h k i _)).2
   exact u_bind_r_eq H ((proper_entails_meq _ (sb_guard _)).2 hk)
 
 /-- Split liveness between an established region `Ri` and an `Rv`-decreasing continuation
@@ -458,8 +458,8 @@ theorem ag_state_iter {X I : Type u} (R : I → S → World.{u,u} (writerE W) �
   obtain ⟨hφ, -, ⟨k', wk, tr⟩, hn⟩ := H i s w hd hR
   have hRp := agc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) RR hRR
   have he := interp_state_unfold_iter h k i s
-  apply (proper_ax_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (equ_sbisim he)).2
-  refine ⟨(entails_equ φ he).1 hφ, ?_, fun t' w' htr => ?_⟩
+  apply (proper_ax_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_observe_eq he)).2
+  refine ⟨(entails_of_observe_eq φ he).1 hφ, ?_, fun t' w' htr => ?_⟩
   · exact can_step_bind_l tr (ticl_not_done _ (hn _ _ tr))
   · rcases ktrans_bind_inv htr with ⟨t₀, tr₀, -, rfl⟩ | ⟨y, w₀, tr₀, -, -⟩
     · refine ag_bind_chain hRR (hn _ _ tr₀) fun ⟨lr, s'⟩ z ⟨j, hlr, hd', hj⟩ => ?_
@@ -488,7 +488,7 @@ theorem ag_state_iter_logs {X I : Type u} (Inv : I → S → Prop) {k : I → CT
     intro i s hinv
     obtain ⟨i', s', logs, hne, hrun, hinv'⟩ := Hbody i s hinv
     refine ⟨i', s', logs, hne, ?_, hinv'⟩
-    apply sbisim_equ_l (interp_state_unfold_iter h k i s)
+    apply sbisim_trans (sbisim_of_observe_eq (interp_state_unfold_iter h k i s))
     refine sbisim_trans (sbisim_clo_bind_eq hrun fun _ => sbisim_refl _) ?_
     rw [emit_list_ret_bind]
     exact emit_list_sbisim _ (sb_guard _)
@@ -542,8 +542,8 @@ theorem eg_state_iter {X I : Type u} (R : I → S → World.{u,u} (writerE W) �
   obtain ⟨hφ, -, k', wk, tr, hn⟩ := H i s w hd hR
   have hRp := egc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) RR hRR
   have he := interp_state_unfold_iter h k i s
-  apply (proper_ex_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (equ_sbisim he)).2
-  refine ⟨(entails_equ φ he).1 hφ, _, wk, ktrans_bind_l tr (ticl_not_done _ hn),
+  apply (proper_ex_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_observe_eq he)).2
+  refine ⟨(entails_of_observe_eq φ he).1 hφ, _, wk, ktrans_bind_l tr (ticl_not_done _ hn),
     eg_bind_chain hRR hn fun ⟨lr, s'⟩ z ⟨j, hlr, hd', hj⟩ => ?_⟩
   obtain rfl : lr = .inl j := hlr
   exact (hRp _ _ _ (sb_guard _)).2 (CIH j s' z hd' hj)

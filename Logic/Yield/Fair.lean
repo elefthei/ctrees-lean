@@ -20,11 +20,6 @@ namespace Tisl.Yield
 open CTree CTree.FixedPoint Tisl.Notation
 open Event (Effect)
 
-/-- Raw handler equations remain valid after relabelling. -/
-theorem relabel_equ_sb {W X : Type} (t u : ctreeW.{0,0} W Bn X) (h : t ≅ u) :
-    translate relabel_log t ~ translate relabel_log u :=
-  CTree.equ_sbisim (translate_equ relabel_log h)
-
 /-! ## Policy traces and fairness -/
 
 /-- The policy's own pick stream for a live pool of size `n+1`. -/
@@ -39,19 +34,12 @@ theorem observe_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
   simp only [sched_trace, observe_iter, chooseSlot_bind]
   rfl
 
-theorem unfold_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
-    sched_trace sch n st ≅
-      br_alts (sch.sched_arity n st) fun a =>
-        .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
-          .guard (sched_trace sch n (sch.sched_pick n st a).2) :=
-  equ_of_observe_eq (observe_sched_trace sch n st)
-
 theorem sched_trace_select (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
     sched_trace sch n st ~
       CTree.brn (sch.sched_arity n st + 1) fun a =>
         .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
           sched_trace sch n (sch.sched_pick n st a).2 := by
-  refine sbisim_trans (CTree.equ_sbisim (unfold_sched_trace sch n st)) (sbisim_trans
+  refine sbisim_trans (sbisim_of_observe_eq (observe_sched_trace sch n st)) (sbisim_trans
     (br_alts_sbisim _ fun _ => sb_vis _ fun _ => sb_guard _) ?_)
   have key : ∀ m (k : Fin (m + 1) → ctreeW.{0,0} Nat Bn PUnit.{1}), br_alts m k ~ CTree.brn (m + 1) k
     | 0, k => sbisim_symm (sb_br_l _ (⟨0⟩ : ULift (Fin 1)) _ _ fun _ =>
@@ -239,7 +227,7 @@ structure FairCertificate {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg →
   fair_wf : WellFounded ltV
   fair_turn : ∀ g ts σ (j : Fin (n + 1)), Inv g ts σ →
     ∃ g' logs residual σ',
-      ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ' ∧
+      ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ' ∧
       Inv g' (ts.set j residual) σ' ∧
       ((∃ o ∈ logs, P o) ∨ ltV (rank g') (rank g) ∨
         (j ≠ target g ∧ rank g' = rank g ∧ target g' = target g))
@@ -248,7 +236,7 @@ structure FairCertificate {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg →
 def ClosedPool {G : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop) : Prop :=
   ∀ g ts σ (j : Fin (n + 1)), Inv g ts σ →
     ∃ g' logs residual σ',
-      ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ' ∧
+      ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ' ∧
       Inv g' (ts.set j residual) σ'
 
 theorem fair_certificate_closed {G V : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop)
@@ -261,12 +249,12 @@ theorem fair_certificate_closed {G V : Type} (Inv : G → Pool E Bn (n + 1) → 
 /-- A focused turn of slot `j` is its relabelled logs followed by the unfocused pool. -/
 private theorem segment_fair (ts : Pool E Bn (n + 1)) (j : Fin (n + 1)) (st : sch.sched_state)
     (σ : Sg) (logs : List W) (residual : Thread E Bn) (σ' : Sg)
-    (hseg : ThreadSegment handler (fun _ t u => t ≅ u) ts[j] σ logs residual σ') :
+    (hseg : ThreadSegment handler (fun _ t u => t = u) ts[j] σ logs residual σ') :
     interp_schedule_fair sch handler (n + 1) ts (some j) st σ ~
       emit_list (logs.map .inl)
         (interp_schedule_fair sch handler (n + 1) (ts.set j residual) none st σ') :=
-  segment_interp_fair sch handler _ (fun _ t u h => relabel_equ_sb t u h) n ts j st σ logs
-    residual σ' hseg
+  segment_interp_fair sch handler _ (fun _ t u h => translate_sbisim relabel_log
+    (Yield.equ_sbisim t u h)) n ts j st σ logs residual σ' hseg
 
 /-- The `AG` half: closed turns keep `φ` invariant on the fair runner. -/
 theorem ag_pool_fair_invariance {G : Type} (Inv : G → Pool E Bn (n + 1) → Sg → Prop)
@@ -411,7 +399,7 @@ def FairTurns {G V : Type} (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (Inv : G �
     (rank : G → V) (ltV : V → V → Prop) (P : W → Prop) : Prop :=
   ∀ g σ (j : Fin (n + 1)), Inv g σ →
     ∃ g' σ' logs,
-      segment_to handler (fun _ t u => t ≅ u) ts[j] σ logs ts[j] σ' ∧ Inv g' σ' ∧
+      segment_to handler (fun _ t u => t = u) ts[j] σ logs ts[j] σ' ∧ Inv g' σ' ∧
       ((∃ o ∈ logs, P o) ∨ ltV (rank g') (rank g) ∨ (j ≠ i ∧ rank g' = rank g))
 
 theorem fair_turns_certificate {G V : Type} (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))

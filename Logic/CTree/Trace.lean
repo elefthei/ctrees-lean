@@ -284,10 +284,10 @@ theorem rr_guards_trans (n : Nat) {l : Label.{u,v} (writerE W)} {t u : ctreeW.{u
 after finite guard blocks. -/
 inductive RrAlignF (R : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X)) : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X)
   | guard {t u : ctreeW.{u,v} W B X} (n m : Nat) (t' u' : ctreeW.{u,v} W B X) :
-      t ≅ rr_guards (n + 1) t' → u ≅ rr_guards (m + 1) u' → R t' u' → RrAlignF R t u
+      GuardPrefix (n + 1) t t' → GuardPrefix (m + 1) u u' → R t' u' → RrAlignF R t u
   | log {t u : ctreeW.{u,v} W B X} (n m : Nat) (o : W) (t' u' : ctreeW.{u,v} W B X) :
-      t ≅ rr_guards n (.vis (E := writerE W) o fun _ => t') →
-      u ≅ rr_guards m (.vis (E := writerE W) o fun _ => u') → R t' u' → RrAlignF R t u
+      GuardPrefix n t (.vis (E := writerE W) o fun _ => t') →
+      GuardPrefix m u (.vis (E := writerE W) o fun _ => u') → R t' u' → RrAlignF R t u
 
 /-- The functor of `rr_aligned`. -/
 def rr_alignF : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X) →o Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X) where
@@ -310,14 +310,14 @@ theorem rr_aligned_coind (R : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X))
 
 /-- The Rocq constructor `rr_align_guard`. -/
 theorem rr_align_guard {t u : ctreeW.{u,v} W B X} (n m : Nat) (t' u' : ctreeW.{u,v} W B X)
-    (ht : t ≅ rr_guards (n + 1) t') (hu : u ≅ rr_guards (m + 1) u') (h : rr_aligned t' u') :
+    (ht : GuardPrefix (n + 1) t t') (hu : GuardPrefix (m + 1) u u') (h : rr_aligned t' u') :
     rr_aligned t u :=
   rr_aligned_unfold.2 (.guard n m t' u' ht hu h)
 
 /-- The Rocq constructor `rr_align_log`. -/
 theorem rr_align_log {t u : ctreeW.{u,v} W B X} (n m : Nat) (o : W) (t' u' : ctreeW.{u,v} W B X)
-    (ht : t ≅ rr_guards n (.vis (E := writerE W) o fun _ => t'))
-    (hu : u ≅ rr_guards m (.vis (E := writerE W) o fun _ => u')) (h : rr_aligned t' u') :
+    (ht : GuardPrefix n t (.vis (E := writerE W) o fun _ => t'))
+    (hu : GuardPrefix m u (.vis (E := writerE W) o fun _ => u')) (h : rr_aligned t' u') :
     rr_aligned t u :=
   rr_aligned_unfold.2 (.log n m o t' u' ht hu h)
 
@@ -332,14 +332,6 @@ theorem rr_aligned_sym {t u : ctreeW.{u,v} W B X} (h : rr_aligned t u) : rr_alig
   | .guard n m t' u' ht hu h => exact .guard m n u' t' hu ht h
   | .log n m o t' u' ht hu h => exact .log m n o u' t' hu ht h
 
-private theorem rr_aligned_of_equ {a b t u : ctreeW.{u,v} W B X} (ht : a ≅ t) (hu : b ≅ u)
-    (h : rr_aligned t u) : rr_aligned a b := by
-  cases rr_aligned_unfold.1 h with
-  | guard n m t' u' et eu ha =>
-    exact rr_align_guard n m t' u' (equ_trans ht et) (equ_trans hu eu) ha
-  | log n m o t' u' et eu ha =>
-    exact rr_align_log n m o t' u' (equ_trans ht et) (equ_trans hu eu) ha
-
 /-- An aligned tree is a stack of guards over a guard or a log, so neither `br`, `step` nor `ret`
 can appear at its head. Rocq's `go T` is a tree `t` with `t.observe = T`. -/
 theorem rr_aligned_match {l : Label.{u,v} (writerE W)} {T : CTreeF.{u,v,_} (writerE W) B X (ctreeW.{u,v} W B X)}
@@ -350,52 +342,47 @@ theorem rr_aligned_match {l : Label.{u,v} (writerE W)} {T : CTreeF.{u,v,_} (writ
     intro t u ht h
     cases rr_aligned_unfold.1 h with
     | guard n m t' u' et _ _ =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases he
+      obtain ⟨_, hg, _⟩ := GuardPrefix.succ_iff.1 et
+      cases ht.symm.trans hg
     | log n m o t' u' et _ _ =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases n <;> cases he
+      cases n with
+      | zero => cases ht.symm.trans (GuardPrefix.zero_iff.1 et)
+      | succ n =>
+        obtain ⟨_, hg, _⟩ := GuardPrefix.succ_iff.1 et
+        cases ht.symm.trans hg
   | @guard t0 _ _ _ ih =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
     | guard n m t' u' et eu ha =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases he with
-      | guard hchild =>
-        cases n with
-        | zero =>
-          obtain ⟨v, hv, hn⟩ := ih t0 u' rfl (rr_aligned_of_equ hchild (equ_refl _) ha)
-          obtain ⟨a, tr, hav⟩ := trans_equ_r eu (rr_guards_trans (m + 1) hv)
-          exact ⟨a, tr, rr_aligned_of_equ (equ_refl _) hav hn⟩
-        | succ n => exact ih t0 u rfl (rr_align_guard n m t' u' hchild eu ha)
-    | log n m o t' u' et eu ha =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
+      obtain ⟨q, hq, p⟩ := GuardPrefix.succ_iff.1 et
+      have he := CTreeF.guard.inj (ht.symm.trans hq)
+      subst q
       cases n with
-      | zero => cases he
+      | zero =>
+        obtain ⟨v, hv, hn⟩ := ih t' u' (GuardPrefix.zero_iff.1 p).symm ha
+        exact ⟨v, eu.trans_iff.2 hv, hn⟩
+      | succ n => exact ih t0 u rfl (rr_align_guard n m t' u' p eu ha)
+    | log n m o t' u' et eu ha =>
+      cases n with
+      | zero => cases ht.symm.trans (GuardPrefix.zero_iff.1 et)
       | succ n =>
-        cases he with
-        | guard hchild => exact ih t0 u rfl (rr_align_log n m o t' u' hchild eu ha)
+        obtain ⟨q, hq, p⟩ := GuardPrefix.succ_iff.1 et
+        have he := CTreeF.guard.inj (ht.symm.trans hq)
+        subst q
+        exact ih t0 u rfl (rr_align_log n m o t' u' p eu ha)
   | @obs e k x =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
     | guard n m t' u' et _ _ =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases he
+      obtain ⟨_, hg, _⟩ := GuardPrefix.succ_iff.1 et
+      cases ht.symm.trans hg
     | log n m o t' u' et eu ha =>
-      have he := equ_unfold.1 et
-      rw [ht] at he
-      cases n with
-      | succ n => cases he
-      | zero =>
-        cases he with
-        | vis _ hk =>
-          obtain ⟨v, tr, hv⟩ := trans_equ_r eu (rr_guards_trans m (trans_vis (E := writerE W) x _))
-          exact ⟨v, tr, rr_aligned_of_equ (hk x) hv ha⟩
+      have tr : trans (.obs e x) t (k x) := by
+        rw [CTree.trans, ht]
+        exact .obs x
+      obtain ⟨v, hend, hl⟩ := trans_vis_inv (et.trans_iff.1 tr)
+      rw [hl, hend]
+      exact ⟨u', eu.trans_iff.2 (trans_vis (E := writerE W) v _), ha⟩
 
 theorem rr_aligned_trans {t u next : ctreeW.{u,v} W B X} {l : Label.{u,v} (writerE W)} (h : rr_aligned t u)
     (tr : trans l t next) : ∃ other, trans l u other ∧ rr_aligned next other :=
@@ -489,18 +476,17 @@ def emit_batches (batch : I → List W) (next : I → I) (i : I) : ctreeW.{u,v} 
   .iter (ULift.up.{v} i) fun j => emit_list (batch j.down) (pure (.inl (.up (next j.down))))
 
 /-- The raw unfolding: the administrative guard of `iter` is retained. -/
-theorem emit_batches_unfold (batch : I → List W) (next : I → I) (i : I) :
-    (emit_batches batch next i : ctreeW.{u,v} W B X) ≅
-      emit_list (batch i) (.guard (emit_batches batch next (next i))) := by
-  apply equ_trans iter_unfold
-  rw [emit_list_ret_bind]
-  exact equ_refl _
+theorem observe_emit_batches (batch : I → List W) (next : I → I) (i : I) :
+    (emit_batches batch next i : ctreeW.{u,v} W B X).observe =
+      (emit_list (batch i) (.guard (emit_batches batch next (next i)))).observe := by
+  rw [emit_batches, observe_iter, emit_list_ret_bind]; rfl
 
 /-- The same unfolding after absorbing the administrative guard. -/
 theorem emit_batches_unfold_sbisim (batch : I → List W) (next : I → I) (i : I) :
     (emit_batches batch next i : ctreeW.{u,v} W B X) ~
       emit_list (batch i) (emit_batches batch next (next i) : ctreeW.{u,v} W B X) := by
-  exact sbisim_equ_l (emit_batches_unfold batch next i) (emit_list_sbisim _ (sb_guard _))
+  exact sbisim_trans (sbisim_of_observe_eq (observe_emit_batches batch next i))
+    (emit_list_sbisim _ (sb_guard _))
 
 /-- A root family that emits its own batch each round is the batch loop. The nonempty-batch
 premise is essential: silent self-equations alone do not justify this coinduction. -/
@@ -565,8 +551,5 @@ theorem sbisim_log_family {I : Type w} (left right : I → ctreeW.{u,v} W B X) (
   refine sbisim_clos_sb (.step hR) _ _ _ _ (hleft i hi) ?_ (sbisim_symm (hright i hi))
   exact sb_chain_bind_eq (.step hR) (sbisim_refl (body i)) fun a =>
     step_sb_vis_id_gen (E := writerE W) (pick i) _ _ fun _ => ⟨cih (next i a) (hnext i a hi), rfl⟩
-
--- Not ported: nothing (every Rocq declaration has a Lean counterpart; `≅` lemmas such as
--- `emit_list_equ`, `rr_guards_equ`, `rr_prefix_equ`, `rr_aligned_equ` are kept as `=` lemmas).
 
 end Tisl

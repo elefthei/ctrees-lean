@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import CTree.Eq.Equ
+public import CTree.Core.Definitions
 
 /-!
 # The labelled transition system of choice trees
@@ -18,7 +18,6 @@ then steps:
 universe u v w
 
 namespace CTree
-open CTree.FixedPoint
 open Event (Effect Subeffect)
 
 /-- Labels of the LTS. `val` labels are not statically typed by the return type: typing them makes
@@ -289,43 +288,10 @@ theorem isStuck_lift {t : CTree.{u,v} E B X} :
     obtain ⟨l₀, u₀, _, _, h₀⟩ := trans_lift.1 h
     exact hs l₀ u₀ h₀
 
-section EquTransport
-variable {t t' u u' : CTree E B X} {l : Label.{u,v} E}
-
-theorem trans_equ_l (h : t ≅ t') (ht : trans l t u) : ∃ u', trans l t' u' ∧ u ≅ u' :=
-  matchLayer ht (equ_unfold.1 h)
-where
-  matchLayer {l : Label.{u,v} E} {o p : CTreeF E B X (CTree E B X)} {v : CTree E B X}
-      (ht : Trans_ l o v) (he : EqF equ o p) : ∃ v', Trans_ l p v' ∧ v ≅ v' := by
-    induction ht generalizing p with
-    | br x _ ih =>
-      cases he with
-      | br _ hk =>
-        obtain ⟨v', ht', hv⟩ := ih (equ_unfold.1 (hk x))
-        exact ⟨v', .br x ht', hv⟩
-    | guard _ ih =>
-      cases he with
-      | guard h =>
-        obtain ⟨v', ht', hv⟩ := ih (equ_unfold.1 h)
-        exact ⟨v', .guard ht', hv⟩
-    | step => cases he with | step h => exact ⟨_, .step, h⟩
-    | obs x => cases he with | vis _ hk => exact ⟨_, .obs x, hk x⟩
-    | val => cases he; exact ⟨_, .val, equ_refl _⟩
-
-theorem trans_equ_r (h : t ≅ t') (ht : trans l t' u') : ∃ u, trans l t u ∧ u ≅ u' := by
-  obtain ⟨u, hu, he⟩ := trans_equ_l (equ_symm h) ht
-  exact ⟨u, hu, equ_symm he⟩
-
-theorem isStuck_equ (h : t ≅ u) : isStuck t ↔ isStuck u := by
-  constructor
-  · intro hs l v hv
-    obtain ⟨w, hw, _⟩ := trans_equ_r h hv
-    exact hs l w hw
-  · intro hs l v hv
-    obtain ⟨w, hw, _⟩ := trans_equ_l h hv
-    exact hs l w hw
-
-end EquTransport
+/-- Equal observations give exactly the same transitions, including their target syntax. -/
+theorem trans_iff_of_observe_eq {t t' v : CTree E B X} {l : Label.{u,v} E}
+    (h : t.observe = t'.observe) : trans l t v ↔ trans l t' v := by
+  simp only [trans, h]
 
 section Bind
 variable {l : Label.{u,v} E} {t : CTree E B X} {k : X → CTree E B Y} {u : CTree E B Y}

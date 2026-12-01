@@ -38,13 +38,13 @@ theorem loop_turn (a v tag : Nat) (h : ManagedHeap) (ctx : Ctx) (c : Nat) :
     (k := fun _ => tE a v tag) (result := PUnit.unit)
     (σ1 := ((upd heap a v, allocs), (ctx, c))) (before := [CSLObs.heap (upd heap a v, allocs)])
     (after := [CSLObs.emit (stamp (tag, v) c)]) _ _ _ ?_ ?_
-  · show heap_handlerW CSLObs.heap (.write a v) ((heap, allocs), (ctx, c)) ≅ _
+  · show heap_handlerW CSLObs.heap (.write a v) ((heap, allocs), (ctx, c)) = _
     rw [heap_handlerW_wr_some CSLObs.heap a heap allocs (ctx, c) v v Hv]
-    exact equ_refl _
+    rfl
   refine .user (E := sE) (B := Bn) (Sg := SSig) (e := (Sum.inr (Sum.inr (tag, v)) : sE.I))
     (k := fun _ => tY a v tag) (result := PUnit.unit)
     (σ1 := ((upd heap a v, allocs), (ctx, c + 1))) (before := [CSLObs.emit (stamp (tag, v) c)])
-    (after := []) _ _ _ (equ_refl _) ?_
+    (after := []) _ _ _ rfl ?_
   exact .yield _ _
 
 def loop_inv (a v : Nat) (_ : Unit) (s : SSig) : Prop := (csl_memory s).1 a = some v

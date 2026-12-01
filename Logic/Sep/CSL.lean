@@ -252,14 +252,13 @@ variable {A : Type}
   | some m' => exact heap_handlerW_free CSLObs.heap base memory m' aux hf
   | none => exact heap_handlerW_free_invalid CSLObs.heap base memory aux hf
 
-/-- First-fit allocation; not a `grind` rule (its side conditions do not determine `base`), so
-pass an instance to `grind [sh_alloc_first ...]`. -/
+/-- First fit crosses exactly `base - 1` guards before logging the allocated heap. -/
 theorem sh_alloc_first (h allocs : Heap) (size base : Nat) (aux : Ctx × Nat) :
     0 < size → 0 < base → block_free h base size →
     (∀ j, 0 < j → j < base → ¬ block_free h j size) →
-    sh (A := A) (.inl (.alloc size)) ((h, allocs), aux) ≅
-      (guards (base - 1) (Functor.mapConst (base, (managed_alloc (h, allocs) base size, aux))
-        (log (CSLObs.heap (managed_alloc (h, allocs) base size))))) :=
+    GuardPrefix (base - 1) (sh (A := A) (.inl (.alloc size)) ((h, allocs), aux))
+      (Functor.mapConst (base, (managed_alloc (h, allocs) base size, aux))
+        (log (CSLObs.heap (managed_alloc (h, allocs) base size)))) :=
   heap_handlerW_alloc_first_guards CSLObs.heap h allocs size base aux
 
 end ShGrind
@@ -286,7 +285,7 @@ def source_put (ctx : Ctx) : CTree.{0,0} CEff Bn PUnit :=
 abbrev csl_sb : (X : Type) → ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X →
     ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t ~ u
 abbrev csl_equ : (X : Type) → ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X →
-    ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t ≅ u
+    ctreeW.{0,0} (CSLObs (Nat × Nat)) Bn X → Prop := fun _ t u => t = u
 
 /-! ## Raw physical free through the shared heap event -/
 

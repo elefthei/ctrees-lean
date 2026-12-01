@@ -102,72 +102,68 @@ variable {F B : Effect.{u}} {X : Type (max u v)}
 continuations: exactly one scheduler turn (Rocq `align_rel`). -/
 inductive AlignRel : CTree.{u,v} F B X → CTree.{u,v} F B X → Prop
   | at (a b : Nat) (t u T U : CTree F B X) :
-      Base t u → T ≅ guards a t → U ≅ guards b u → AlignRel T U
-  | equ (T U : CTree F B X) : T ≅ U → AlignRel T U
+      Base t u → GuardPrefix a T t → GuardPrefix b U u → AlignRel T U
+  | same (t : CTree F B X) : AlignRel t t
   | bind (a b : Nat) {Z : Type (max u v)} (h : CTree F B Z) (f g : Z → CTree F B X)
       (T U : CTree F B X) : (∀ z, AlignRel (f z) (g z)) →
-      T ≅ guards a (h >>= fun z => .guard (f z)) →
-      U ≅ guards b (h >>= fun z => .guard (g z)) → AlignRel T U
+      GuardPrefix a T (h >>= fun z => .guard (f z)) →
+      GuardPrefix b U (h >>= fun z => .guard (g z)) → AlignRel T U
 
-/-- Equal trees have aligned nodes. -/
-theorem align_equ_step (T U : CTree F B X) (H : T ≅ U) : GalignF (AlignRel Base) T U := by
-  have L := equ_toTree T
-  have R := equ_trans (equ_symm H) L
+/-- Identical observations align, with identical residuals at every successor. -/
+theorem align_observe_step (T U : CTree F B X) (H : T.observe = U.observe) :
+    GalignF (AlignRel Base) T U := by
+  have L : GuardPrefix 0 T T.observe.toTree := .of_observe (observe_toTree _).symm
+  have R : GuardPrefix 0 U T.observe.toTree := .of_observe (H.symm.trans (observe_toTree _).symm)
   generalize T.observe = o at L R
   cases o with
   | ret r => exact .ret 0 0 r L R
   | stuck => exact .stuck 0 0 L R
-  | step t => exact .step 0 0 t t L R (.equ t t (equ_refl _))
-  | guard t => exact .guard 0 0 t t L R (.equ t t (equ_refl _))
-  | vis e k => exact .vis 0 0 e k k L R fun _ => .equ _ _ (equ_refl _)
-  | br c k => exact .br 0 0 c k k L R fun _ => .equ _ _ (equ_refl _)
+  | step t => exact .step 0 0 t t L R (.same t)
+  | guard t => exact .guard 0 0 t t (L.snoc rfl) (R.snoc rfl) (.same t)
+  | vis e k => exact .vis 0 0 e k k L R fun x => .same (k x)
+  | br c k => exact .br 0 0 c k k L R fun x => .same (k x)
 
 /-- A common bind prefix with related continuations has aligned nodes. -/
 theorem align_bind_step (a b : Nat) {Z : Type (max u v)} (h : CTree F B Z) (f g : Z → CTree F B X)
     (T U : CTree F B X) (Hfg : ∀ z, AlignRel Base (f z) (g z))
-    (ET : T ≅ guards a (h >>= fun z => .guard (f z)))
-    (EU : U ≅ guards b (h >>= fun z => .guard (g z))) : GalignF (AlignRel Base) T U := by
-  have head (k : Z → CTree F B X) : (h >>= k) ≅ h.observe.toTree >>= k :=
-    equ_of_observe_eq (by simp only [observe_bind, observe_toTree])
-  have L := equ_trans ET (guards_equ a _ _ (head _))
-  have R := equ_trans EU (guards_equ b _ _ (head _))
+    (ET : GuardPrefix a T (h >>= fun z => .guard (f z)))
+    (EU : GuardPrefix b U (h >>= fun z => .guard (g z))) : GalignF (AlignRel Base) T U := by
+  have head (k : Z → CTree F B X) : (h >>= k).observe = (h.observe.toTree >>= k).observe := by
+    simp only [observe_bind, observe_toTree]
+  have L := ET.head_eq (head _)
+  have R := EU.head_eq (head _)
   generalize h.observe = o at L R
   cases o with
   | ret z =>
-    exact .guard a b _ _ (by rw [← guards_guard]; exact L)
-      (by rw [← guards_guard]; exact R) (Hfg z)
+    exact .guard a b _ _ (L.snoc rfl) (R.snoc rfl) (Hfg z)
   | stuck => exact .stuck a b L R
   | step s =>
-    exact .step a b _ _ L R (.bind 0 0 s f g _ _ Hfg (equ_refl _) (equ_refl _))
+    exact .step a b _ _ L R (.bind 0 0 s f g _ _ Hfg (.refl _) (.refl _))
   | guard t =>
-    exact .guard a b _ _ (by rw [← guards_guard]; exact L) (by rw [← guards_guard]; exact R)
-      (.bind 0 0 t f g _ _ Hfg (equ_refl _) (equ_refl _))
+    exact .guard a b _ _ (L.snoc rfl) (R.snoc rfl)
+      (.bind 0 0 t f g _ _ Hfg (.refl _) (.refl _))
   | vis e k =>
-    exact .vis a b e _ _ L R fun x => .bind 0 0 (k x) f g _ _ Hfg (equ_refl _) (equ_refl _)
+    exact .vis a b e _ _ L R fun x => .bind 0 0 (k x) f g _ _ Hfg (.refl _) (.refl _)
   | br c k =>
-    exact .br a b c _ _ L R fun x => .bind 0 0 (k x) f g _ _ Hfg (equ_refl _) (equ_refl _)
+    exact .br a b c _ _ L R fun x => .bind 0 0 (k x) f g _ _ Hfg (.refl _) (.refl _)
 
 /-- Leading finite guard prefixes preserve node alignment. -/
 theorem galignF_guards (a b : Nat) (t u T U : CTree F B X) (H : GalignF (AlignRel Base) t u)
-    (ET : T ≅ guards a t) (EU : U ≅ guards b u) : GalignF (AlignRel Base) T U := by
-  have add {x y z : CTree F B X} {p q} (hx : x ≅ guards p y) (hy : y ≅ guards q z) :
-      x ≅ guards (p + q) z := by
-    rw [guards_add]; exact equ_trans hx (guards_equ p _ _ hy)
+    (ET : GuardPrefix a T t) (EU : GuardPrefix b U u) : GalignF (AlignRel Base) T U := by
   cases H with
-  | guard n m t' u' El Er H =>
-    exact .guard (a+n) (b+m) t' u' (add (p := a) ET El) (add (p := b) EU Er) H
-  | ret n m r El Er => exact .ret (a+n) (b+m) r (add ET El) (add EU Er)
-  | br n m c k k' El Er H => exact .br (a+n) (b+m) c k k' (add ET El) (add EU Er) H
-  | vis n m e k k' El Er H => exact .vis (a+n) (b+m) e k k' (add ET El) (add EU Er) H
-  | stuck n m El Er => exact .stuck (a+n) (b+m) (add ET El) (add EU Er)
-  | step n m t' u' El Er H => exact .step (a+n) (b+m) t' u' (add ET El) (add EU Er) H
+  | guard n m t' u' El Er H => exact .guard (a+n) (b+m) t' u' (ET.append El) (EU.append Er) H
+  | ret n m r El Er => exact .ret (a+n) (b+m) r (ET.append El) (EU.append Er)
+  | br n m c k k' El Er H => exact .br (a+n) (b+m) c k k' (ET.append El) (EU.append Er) H
+  | vis n m e k k' El Er H => exact .vis (a+n) (b+m) e k k' (ET.append El) (EU.append Er) H
+  | stuck n m El Er => exact .stuck (a+n) (b+m) (ET.append El) (EU.append Er)
+  | step n m t' u' El Er H => exact .step (a+n) (b+m) t' u' (ET.append El) (EU.append Er) H
 
 /-- The alignment closure is a post-fixpoint when every base pair aligns. -/
 theorem align_rel_step (Hbase : ∀ t u, Base t u → GalignF (AlignRel Base) t u) (T U : CTree F B X)
     (H : AlignRel Base T U) : GalignF (AlignRel Base) T U := by
   cases H with
   | «at» a b t u T U Hb ET EU => exact galignF_guards Base a b t u T U (Hbase t u Hb) ET EU
-  | equ T U H => exact align_equ_step Base T U H
+  | same T => exact align_observe_step Base T T rfl
   | bind a b h f g T U Hfg ET EU => exact align_bind_step Base a b h f g T U Hfg ET EU
 
 end AlignBind
@@ -201,14 +197,12 @@ private theorem run_head (us : Pool E B (n+1)) (σ : Sg)
 
 /-- Exact equation for a focused stuck node. -/
 theorem run_slot_stuck (t : Thread E B) (σ : Sg) (H : t = .stuck) :
-    run (ts.set i t) σ ≅ .stuck := by
-  apply equ_of_observe_eq
+    (run (ts.set i t) σ).observe = .stuck := by
   exact run_head handler sch st n i _ σ (schedule_policy_focused_stuck sch n _ i st (by simp [H]))
 
 /-- Exact equation for a focused guard. -/
 theorem run_slot_guard (t : Thread E B) (σ : Sg) :
-    run (ts.set i (.guard t)) σ ≅ .guard (run (ts.set i t) σ) := by
-  apply equ_of_observe_eq
+    (run (ts.set i (.guard t)) σ).observe = .guard (run (ts.set i t) σ) := by
   have h := run_head handler sch st n i (ts.set i (.guard t)) σ
     (schedule_policy_focused_guard sch n _ i t st (by simp))
   rw [Vector.set_set] at h
@@ -216,8 +210,7 @@ theorem run_slot_guard (t : Thread E B) (σ : Sg) :
 
 /-- Exact equation for a focused step. -/
 theorem run_slot_step (t : Thread E B) (σ : Sg) :
-    run (ts.set i (.step t)) σ ≅ .step (guards 3 (run (ts.set i t) σ)) := by
-  apply equ_of_observe_eq
+    (run (ts.set i (.step t)) σ).observe = .step (guards 3 (run (ts.set i t) σ)) := by
   have h := run_head handler sch st n i (ts.set i (.step t)) σ
     (schedule_policy_focused_step sch n _ i t st (by simp))
   rw [Vector.set_set] at h
@@ -225,9 +218,8 @@ theorem run_slot_step (t : Thread E B) (σ : Sg) :
 
 /-- Exact equation for a focused user event. -/
 theorem run_slot_user (e : E.I) (k : E.O e → Thread E B) (σ : Sg) :
-    run (ts.set i (.vis (.inr (.inr e)) k)) σ ≅
-      (CTree.lift (handler e σ) >>= fun p => guards 3 (run (ts.set i (k p.down.1)) p.down.2)) := by
-  apply equ_of_observe_eq
+    (run (ts.set i (.vis (.inr (.inr e)) k)) σ).observe =
+      (CTree.lift (handler e σ) >>= fun p => guards 3 (run (ts.set i (k p.down.1)) p.down.2)).observe := by
   have h := run_head handler sch st n i (ts.set i (.vis (.inr (.inr e)) k)) σ
     (schedule_policy_focused_user_event sch n _ i e k st (by simp))
   simp only [Vector.set_set] at h
@@ -242,6 +234,12 @@ inductive PrefixBase : CTree.{0,1} F B (PUnit.{2} × Sg) → CTree.{0,1} F B (PU
         (CTree.lift (interp_state handler (interp_thread w) σ) >>= fun p =>
           run (ts.set i (K p.down.1)) p.down.2)
 
+omit [Bn -< B] in
+private theorem standalone_head (w : CTree (yieldE ⊕ₑ forkE ⊕ₑ E) B Y) (σ : Sg) :
+    (interp_state handler (interp_thread w) σ).observe =
+      (interp_state handler (interp_thread w.observe.toTree) σ).observe := by
+  simp only [interp_thread, interp_yield, observe_interp_state, observe_interp, observe_toTree]
+
 /-- One node of a sequential segment aligns the scheduled and standalone runs. -/
 theorem prefix_base_step (t u : CTree.{0,1} F B (PUnit.{2} × Sg))
     (H : PrefixBase handler sch st n ts i K t u) :
@@ -253,33 +251,32 @@ theorem prefix_base_step (t u : CTree.{0,1} F B (PUnit.{2} × Sg))
   refine galignF_guards _ 0 0 (run (ts.set i (w.observe.toTree >>= K)) σ)
     (CTree.lift (interp_state handler (interp_thread w.observe.toTree) σ) >>= fun p =>
       run (ts.set i (K p.down.1)) p.down.2) _ _ ?_
-    (equ_of_observe_eq (interp_stateL_observe_eq handler (project_scheduled_observe_eq
+    (.of_observe (interp_stateL_observe_eq handler (project_scheduled_observe_eq
       (schedule_policy_focus_set_observe_eq sch n ts i st ho)) σ))
-    (bind_equ (lift_equ (interp_state_equ handler
-      (interp_equ handle_yield (interp_equ handle_thread (equ_toTree w))) σ)) (fun _ => equ_refl _))
+    (by
+      apply GuardPrefix.of_observe
+      simp only [observe_bind, observe_lift, standalone_head handler w σ])
   generalize w.observe = o at hs ⊢
   cases hs with
-  | ret y =>
-    apply align_equ_step
-    exact equ_refl _
+  | ret y => exact align_observe_step _ _ _ rfl
   | stuck =>
-    exact .stuck 0 0 (run_slot_stuck handler sch st n ts i _ σ rfl) (equ_refl _)
+    exact .stuck 0 0 (.of_observe (run_slot_stuck handler sch st n ts i _ σ rfl)) (.refl _)
   | guard w' hw' =>
-    exact .guard 0 0 _ _ (run_slot_guard handler sch st n ts i _ σ) (equ_refl _)
-      (.at 0 0 _ _ _ _ (.at w' σ hw') (equ_refl _) (equ_refl _))
+    exact .guard 0 0 _ _ (.cons (run_slot_guard handler sch st n ts i _ σ) (.refl _))
+      (.cons rfl (.refl _)) (.at 0 0 _ _ _ _ (.at w' σ hw') (.refl _) (.refl _))
   | step w' hw' =>
-    exact .step 0 0 _ _ (run_slot_step handler sch st n ts i _ σ) (equ_refl _)
-      (.at 3 3 _ _ _ _ (.at w' σ hw') (equ_refl _) (equ_refl _))
+    exact .step 0 0 _ _ ((GuardPrefix.refl _).at_head (run_slot_step handler sch st n ts i (w' >>= K) σ)) (.refl _)
+      (.at 3 3 _ _ _ _ (.at w' σ hw') (.guards 3 _) (.guards 3 _))
   | vis e k hk =>
     refine align_bind_step _ 0 0 (CTree.lift (handler e σ))
       (fun p => guards 2 (run (ts.set i (k p.down.1 >>= K)) p.down.2))
       (fun p => guards 2 (CTree.lift (interp_state handler (interp_thread (k p.down.1)) p.down.2)
         >>= fun q => run (ts.set i (K q.down.1)) q.down.2)) _ _
-      (fun p => .at 2 2 _ _ _ _ (.at (k p.down.1) p.down.2 (hk _)) (equ_refl _) (equ_refl _))
-      (run_slot_user handler sch st n ts i e _ σ) ?_
+      (fun p => .at 2 2 _ _ _ _ (.at (k p.down.1) p.down.2 (hk _)) (.guards 2 _) (.guards 2 _))
+      (.of_observe (run_slot_user handler sch st n ts i e _ σ)) ?_
     simp only [CTreeF.toTree, interp_thread_user_node, interp_state_vis, lift_bind,
-      CTree.bind_assoc, interp_state_guard, lift_guard, guard_bind, guards_zero]
-    exact equ_refl _
+      CTree.bind_assoc, interp_state_guard, lift_guard, guard_bind]
+    exact .refl _
 
 /-- A focused sequential segment runs standalone and then rejoins its pool. -/
 theorem run_prefix_bind (w : CTree (yieldE ⊕ₑ forkE ⊕ₑ E) B Y) (σ : Sg) (hw : Sequential w) :
@@ -288,7 +285,7 @@ theorem run_prefix_bind (w : CTree (yieldE ⊕ₑ forkE ⊕ₑ E) B Y) (σ : Sg)
         run (ts.set i (K p.down.1)) p.down.2) :=
   galigned_sbisim _ _ <| galigned_coind (AlignRel (PrefixBase handler sch st n ts i K))
     (align_rel_step _ (prefix_base_step handler sch st n ts i K)) _ _
-    (.at 0 0 _ _ _ _ (.at w σ hw) (equ_refl _) (equ_refl _))
+    (.at 0 0 _ _ _ _ (.at w σ hw) (.refl _) (.refl _))
 
 end Prefix
 
@@ -311,20 +308,20 @@ theorem fair_prefix_slot_equ (t u : Thread E Bn) (σ : Sg) (H : t = u) :
   rw [H]
 
 theorem fair_prefix_slot_guard (t : Thread E Bn) (σ : Sg) :
-    run (ts.set i (.guard t)) σ ≅ .guard (run (ts.set i t) σ) := by
-  have h := interp_schedule_fair_guard_exact sch handler n (ts.set i (.guard t)) i t st σ (by simp)
+    (run (ts.set i (.guard t)) σ).observe = .guard (run (ts.set i t) σ) := by
+  have h := interp_schedule_fair_guard_observe sch handler n (ts.set i (.guard t)) i t st σ (by simp)
   rwa [Vector.set_set] at h
 
 theorem fair_prefix_slot_step (t : Thread E Bn) (σ : Sg) :
-    run (ts.set i (.step t)) σ ≅ .step (guards 2 (run (ts.set i t) σ)) := by
-  have h := interp_schedule_fair_step_exact sch handler n (ts.set i (.step t)) i t st σ (by simp)
+    (run (ts.set i (.step t)) σ).observe = .step (guards 2 (run (ts.set i t) σ)) := by
+  have h := interp_schedule_fair_step_observe sch handler n (ts.set i (.step t)) i t st σ (by simp)
   rwa [Vector.set_set] at h
 
 theorem fair_prefix_slot_user (e : E.I) (k : E.O e → Thread E Bn) (σ : Sg) :
-    run (ts.set i (.vis (.inr (.inr e)) k)) σ ≅
+    (run (ts.set i (.vis (.inr (.inr e)) k)) σ).observe =
       (CTree.lift (translate relabel_log (handler e σ)) >>= fun p =>
-        guards 2 (run (ts.set i (k p.down.1)) p.down.2)) := by
-  have h := interp_schedule_fair_user_exact sch handler n (ts.set i (.vis (.inr (.inr e)) k))
+        guards 2 (run (ts.set i (k p.down.1)) p.down.2)).observe := by
+  have h := interp_schedule_fair_user_observe sch handler n (ts.set i (.vis (.inr (.inr e)) k))
     i e k st σ (by simp)
   simp only [Vector.set_set] at h
   exact h
@@ -350,37 +347,35 @@ theorem fair_prefix_base_step (T U : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × S
     (CTree.lift (translate relabel_log (interp_state handler (interp_thread t.observe.toTree) σ))
       >>= fun p => run (ts.set i (K p.down.1)) p.down.2) _ _ ?_
     (by
-      apply equ_of_observe_eq
-      simp only [guards_zero, interp_schedule_fair]
+      apply GuardPrefix.of_observe
       exact interp_stateL_observe_eq (policy_handler handler)
         (schedule_policy_focus_set_observe_eq sch n ts i st ho) σ)
-    (bind_equ (lift_equ (translate_equ relabel_log (interp_state_equ handler
-      (interp_equ handle_yield (interp_equ handle_thread (equ_toTree t))) σ))) (fun _ => equ_refl _))
+    (by
+      apply GuardPrefix.of_observe
+      simp only [observe_bind, observe_lift, observe_translate, standalone_head handler t σ])
   generalize t.observe = o at hs ⊢
   cases hs with
-  | ret x =>
-    apply align_equ_step
-    exact equ_refl _
+  | ret x => exact align_observe_step _ _ _ rfl
   | stuck =>
-    exact .stuck 0 0 (interp_schedule_fair_stuck sch handler n (ts.set i .stuck) i st σ (by simp))
-      (equ_refl _)
+    exact .stuck 0 0 (.of_observe (interp_schedule_fair_stuck_observe sch handler n
+      (ts.set i .stuck) i st σ (by simp))) (.refl _)
   | guard t' ht' =>
-    exact .guard 0 0 _ _ (fair_prefix_slot_guard sch handler st n ts i (t' >>= K) σ) (equ_refl _)
-      (.at 0 0 _ _ _ _ (.at t' σ ht') (equ_refl _) (equ_refl _))
+    exact .guard 0 0 _ _ (.cons (fair_prefix_slot_guard sch handler st n ts i (t' >>= K) σ)
+      (.refl _)) (.cons rfl (.refl _)) (.at 0 0 _ _ _ _ (.at t' σ ht') (.refl _) (.refl _))
   | step t' ht' =>
-    exact .step 0 0 _ _ (fair_prefix_slot_step sch handler st n ts i (t' >>= K) σ) (equ_refl _)
-      (.at 2 3 _ _ _ _ (.at t' σ ht') (equ_refl _) (equ_refl _))
+    exact .step 0 0 _ _ ((GuardPrefix.refl _).at_head (fair_prefix_slot_step sch handler st n ts i (t' >>= K) σ))
+      (.refl _) (.at 2 3 _ _ _ _ (.at t' σ ht') (.guards 2 _) (.guards 3 _))
   | vis e k hk =>
     refine align_bind_step _ 0 0 (CTree.lift (translate relabel_log (handler e σ)))
       (fun p => .guard (run (ts.set i (k p.down.1 >>= K)) p.down.2))
       (fun p => guards 2 (CTree.lift (translate relabel_log
         (interp_state handler (interp_thread (k p.down.1)) p.down.2)) >>= fun q =>
           run (ts.set i (K q.down.1)) q.down.2))
-      _ _ (fun p => .at 1 2 _ _ _ _ (.at (k p.down.1) p.down.2 (hk _)) (equ_refl _) (equ_refl _))
-      (fair_prefix_slot_user sch handler st n ts i e (fun x => k x >>= K) σ) ?_
+      _ _ (fun p => .at 1 2 _ _ _ _ (.at (k p.down.1) p.down.2 (hk _)) (.guards 1 _) (.guards 2 _))
+      (.of_observe (fair_prefix_slot_user sch handler st n ts i e (fun x => k x >>= K) σ)) ?_
     simp only [CTreeF.toTree, interp_thread_user_node, interp_state_vis, translate_bind,
-      lift_bind, CTree.bind_assoc, interp_state_guard, translate_guard, lift_guard, guard_bind, guards_zero]
-    exact equ_refl _
+      lift_bind, CTree.bind_assoc, interp_state_guard, translate_guard, lift_guard, guard_bind]
+    exact .refl _
 
 theorem fair_prefix_bind (t : CTree (yieldE ⊕ₑ forkE ⊕ₑ E) Bn X) (σ : Sg) (ht : Sequential t) :
     run (ts.set i (t >>= K)) σ ~
@@ -388,7 +383,7 @@ theorem fair_prefix_bind (t : CTree (yieldE ⊕ₑ forkE ⊕ₑ E) Bn X) (σ : S
         run (ts.set i (K p.down.1)) p.down.2) :=
   galigned_sbisim _ _ <| galigned_coind (AlignRel (FairPrefixBase sch handler st n ts i K))
     (align_rel_step _ (fair_prefix_base_step sch handler st n ts i K)) _ _
-    (.at 0 0 _ _ _ _ (.at t σ ht) (equ_refl _) (equ_refl _))
+    (.at 0 0 _ _ _ _ (.at t σ ht) (.refl _) (.refl _))
 
 end FairPrefix
 

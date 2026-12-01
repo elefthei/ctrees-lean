@@ -374,8 +374,8 @@ private theorem schedule_sb_step {R : Rel (Completed E B) (Completed E B)}
           have := (branchfree_unfold _).1 (bv i)
           rw [hv] at this
           cases this with | guard _ h => exact h
-        have hvg : v[i] ≅ .guard g := equ_of_observe_eq hv
-        have hgw := sbisim_trans (sbisim_symm (sbisim_trans (equ_sbisim hvg) (sb_guard g))) (hp i)
+        have hvg : v[i] ~ .guard g := sbisim_of_observe_eq hv
+        have hgw := sbisim_trans (sbisim_symm (sbisim_trans hvg (sb_guard g))) (hp i)
         refine hrec _ (schedule_policy_focused_guard sch n v i g st hv) (n + 1) (v.set i g) w
           (some i) st (pool_branchfree_replace v i g bv bg) bw (fun j => ?_) rfl
         have := vector_replace_pointwise (fun a b : Thread E B => a ~ b) v w i g w[i]
@@ -520,40 +520,6 @@ end SchedulerTransitions
 
 section SchedulerSpecializations
 variable {E B : Effect.{0}} [Bn -< B]
-
-theorem trans_schedule_empty_ret (v : Pool E B 0) : schedule 0 v none ≅ .ret ⟨⟩ :=
-  schedule_policy_empty_equ nd_scheduler v ⟨⟩
-
-theorem trans_schedule_focused_ret (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .ret ⟨⟩) :
-    schedule (n + 1) v (some i) ≅ .guard (schedule n (v.eraseIdx i) none) :=
-  schedule_policy_focused_ret_equ nd_scheduler n v i ⟨⟩ h
-
-theorem trans_schedule_focused_stuck (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .stuck) : schedule (n + 1) v (some i) ≅ .stuck :=
-  schedule_policy_focused_stuck_equ nd_scheduler n v i ⟨⟩ h
-
-theorem trans_schedule_focused_guard (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .guard t) :
-    schedule (n + 1) v (some i) ≅ .guard (schedule (n + 1) (v.set i t) (some i)) :=
-  schedule_policy_focused_guard_equ nd_scheduler n v i t ⟨⟩ h
-
-theorem schedule_focused_step_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .step t) :
-    schedule (n + 1) v (some i) ≅ .step (.guard (schedule (n + 1) (v.set i t) (some i))) :=
-  schedule_policy_focused_step_equ nd_scheduler n v i t ⟨⟩ h
-
-theorem schedule_focused_br_equ (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
-    (k : B.O c → Thread E B) (h : v[i].observe = .br c k) :
-    schedule (n + 1) v (some i) ≅ .br c fun j => .guard (schedule (n + 1) (v.set i (k j)) (some i)) :=
-  schedule_policy_focused_br_equ nd_scheduler n v i k ⟨⟩ h
-
-theorem schedule_no_focus_equ (n : Nat) (v : Pool E B (n + 1)) :
-    schedule (n + 1) v none ≅ match n, v with
-      | 0, v => .vis (.inr (0 : Nat)) fun _ => .guard (schedule 1 v (some 0))
-      | m + 1, v => CTree.brn (m + 2) fun i =>
-          .vis (.inr (slot_index i)) fun _ => .guard (schedule (m + 2) v (some i)) :=
-  schedule_no_focus_nonempty n v
 
 theorem schedule_pool_proper (n : Nat) (v w : Pool E B n) (focus : Option (Fin n))
     (h : pool_equ v w) : schedule n v focus = schedule n w focus :=

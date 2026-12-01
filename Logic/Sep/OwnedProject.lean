@@ -1004,7 +1004,7 @@ theorem same_view_project (i : Side) (c d : OwnedCfg) :
 
 /-! ## Focused threads and confinement -/
 
-/-- The focused thread is invariant under `tp_equ` (Rocq: up to `≅`, here equality). -/
+/-- The focused thread is invariant under `tp_equ`. -/
 theorem focused_thread_equ (p q : TaggedPool) (t : Thread sE Bn) (i : Side) :
     tp_equ p q → focused_thread q = some (t, i) →
     ∃ t', focused_thread p = some (t', i) ∧ t' = t := by

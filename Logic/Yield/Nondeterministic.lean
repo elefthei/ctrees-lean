@@ -44,15 +44,11 @@ theorem interp_schedule_nd_empty_observe (ts : Pool E B 0) (σ : Sg) :
     (interp_schedule_nd handler 0 ts none σ).observe = .ret (⟨⟩, σ) :=
   nd_observe_head handler σ (schedule_empty_none ts)
 
-theorem interp_schedule_nd_empty_exact (ts : Pool E B 0) (σ : Sg) :
-    interp_schedule_nd handler 0 ts none σ ≅ pure (⟨⟩, σ) :=
-  equ_of_observe_eq (interp_schedule_nd_empty_observe handler ts σ)
-
 /-- Any zero-length pool, not only the literal empty vector: removing the last slot yields an
 abstract `ts.eraseIdx i` of length zero. -/
 theorem interp_schedule_nd_empty (ts : Pool E B 0) (σ : Sg) :
     interp_schedule_nd handler 0 ts none σ ~ (pure (⟨⟩, σ) : CTree.{0,1} F B (PUnit.{2} × Sg)) :=
-  equ_sbisim (interp_schedule_nd_empty_exact handler ts σ)
+  sbisim_of_observe_eq (interp_schedule_nd_empty_observe handler ts σ)
 
 theorem interp_schedule_nd_ret_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
@@ -60,17 +56,11 @@ theorem interp_schedule_nd_ret_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fi
       .guard (interp_schedule_nd handler n (ts.eraseIdx i) none σ) :=
   nd_observe_head handler σ (schedule_focused_ret n ts i hobs)
 
-theorem interp_schedule_nd_ret_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .guard (interp_schedule_nd handler n (ts.eraseIdx i) none σ) :=
-  equ_of_observe_eq (interp_schedule_nd_ret_observe handler n ts i σ hobs)
-
 theorem interp_schedule_nd_ret (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (σ : Sg)
     (hobs : ts[i].observe = .ret ⟨⟩) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       interp_schedule_nd handler n (ts.eraseIdx i) none σ :=
-  sbisim_equ_l (interp_schedule_nd_ret_exact handler n ts i σ hobs) (sb_guard _)
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_ret_observe handler n ts i σ hobs)) (sb_guard _)
 
 theorem interp_schedule_nd_guard_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .guard t) :
@@ -78,17 +68,11 @@ theorem interp_schedule_nd_guard_observe (n : Nat) (ts : Pool E B (n + 1)) (i : 
       .guard (interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ) :=
   nd_observe_head handler σ (schedule_focused_guard n ts i t hobs)
 
-theorem interp_schedule_nd_guard_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .guard t) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .guard (interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ) :=
-  equ_of_observe_eq (interp_schedule_nd_guard_observe handler n ts i t σ hobs)
-
 theorem interp_schedule_nd_guard (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .guard t) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ :=
-  sbisim_equ_l (interp_schedule_nd_guard_exact handler n ts i t σ hobs) (sb_guard _)
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_guard_observe handler n ts i t σ hobs)) (sb_guard _)
 
 theorem interp_schedule_nd_step_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .step t) :
@@ -96,18 +80,13 @@ theorem interp_schedule_nd_step_observe (n : Nat) (ts : Pool E B (n + 1)) (i : F
       .step (guards 3 (interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ)) :=
   nd_observe_head handler σ (schedule_focused_step n ts i t hobs)
 
-theorem interp_schedule_nd_step_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .step t) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .step (guards 3 (interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ)) :=
-  equ_of_observe_eq (interp_schedule_nd_step_observe handler n ts i t σ hobs)
-
 /-- A visible step of the focused thread is one visible step of the pool. -/
 theorem interp_schedule_nd_step (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (t : Thread E B) (σ : Sg) (hobs : ts[i].observe = .step t) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       .step (interp_schedule_nd handler (n + 1) (ts.set i t) (some i) σ) :=
-  sbisim_equ_l (interp_schedule_nd_step_exact handler n ts i t σ hobs) (sb_step (guards_sbisim 3 _))
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_step_observe handler n ts i t σ hobs))
+    (sb_step (guards_sbisim 3 _))
 
 theorem interp_schedule_nd_br_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     {c : B.I} (k : B.O c → Thread E B) (σ : Sg) (hobs : ts[i].observe = .br c k) :
@@ -115,18 +94,12 @@ theorem interp_schedule_nd_br_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin
       .br c fun x => guards 3 (interp_schedule_nd handler (n + 1) (ts.set i (k x)) (some i) σ) :=
   nd_observe_head handler σ (schedule_focused_br n ts i k hobs)
 
-theorem interp_schedule_nd_br_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    {c : B.I} (k : B.O c → Thread E B) (σ : Sg) (hobs : ts[i].observe = .br c k) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .br c fun x => guards 3 (interp_schedule_nd handler (n + 1) (ts.set i (k x)) (some i) σ) :=
-  equ_of_observe_eq (interp_schedule_nd_br_observe handler n ts i k σ hobs)
-
 /-- Program choices remain choices and do not select another pool slot. -/
 theorem interp_schedule_nd_br (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
     (k : B.O c → Thread E B) (σ : Sg) (hobs : ts[i].observe = .br c k) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       .br c fun x => interp_schedule_nd handler (n + 1) (ts.set i (k x)) (some i) σ :=
-  sbisim_equ_l (interp_schedule_nd_br_exact handler n ts i k σ hobs)
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_br_observe handler n ts i k σ hobs))
     (sb_br_id _ _ _ fun _ => guards_sbisim 3 _)
 
 theorem interp_schedule_nd_yield_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
@@ -135,17 +108,11 @@ theorem interp_schedule_nd_yield_observe (n : Nat) (ts : Pool E B (n + 1)) (i : 
       .guard (interp_schedule_nd handler (n + 1) (ts.set i (k ⟨⟩)) none σ) :=
   nd_observe_head handler σ (schedule_focused_yield n ts i k hobs)
 
-theorem interp_schedule_nd_yield_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .guard (interp_schedule_nd handler (n + 1) (ts.set i (k ⟨⟩)) none σ) :=
-  equ_of_observe_eq (interp_schedule_nd_yield_observe handler n ts i k σ hobs)
-
 theorem interp_schedule_nd_yield (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (k : PUnit → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       interp_schedule_nd handler (n + 1) (ts.set i (k ⟨⟩)) none σ :=
-  sbisim_equ_l (interp_schedule_nd_yield_exact handler n ts i k σ hobs) (sb_guard _)
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_yield_observe handler n ts i k σ hobs)) (sb_guard _)
 
 theorem interp_schedule_nd_select_zero_observe (ts : Pool E B 1) (σ : Sg) :
     (interp_schedule_nd handler 1 ts none σ).observe =
@@ -153,23 +120,12 @@ theorem interp_schedule_nd_select_zero_observe (ts : Pool E B 1) (σ : Sg) :
   nd_observe_head handler σ (ts := ts) (focus := none)
     (observe_schedule_policy nd_scheduler 1 ts none ⟨⟩)
 
-theorem interp_schedule_nd_select_zero_exact (ts : Pool E B 1) (σ : Sg) :
-    interp_schedule_nd handler 1 ts none σ ≅
-      .step (guards 3 (interp_schedule_nd handler 1 ts (some 0) σ)) :=
-  equ_of_observe_eq (interp_schedule_nd_select_zero_observe handler ts σ)
-
 theorem interp_schedule_nd_select_succ_observe (n : Nat) (ts : Pool E B (n + 2)) (σ : Sg) :
     (interp_schedule_nd handler (n + 2) ts none σ).observe =
       (CTree.brn (n + 2) fun i =>
         guards 2 (.step (guards 3 (interp_schedule_nd handler (n + 2) ts (some i) σ)))).observe :=
   nd_observe_head handler σ (ts := ts) (focus := none)
     (observe_schedule_policy nd_scheduler (n + 2) ts none ⟨⟩)
-
-theorem interp_schedule_nd_select_succ_exact (n : Nat) (ts : Pool E B (n + 2)) (σ : Sg) :
-    interp_schedule_nd handler (n + 2) ts none σ ≅
-      CTree.brn (n + 2) fun i =>
-        guards 2 (.step (guards 3 (interp_schedule_nd handler (n + 2) ts (some i) σ))) :=
-  equ_of_observe_eq (interp_schedule_nd_select_succ_observe handler n ts σ)
 
 /-- The uniform visible-choice law, also at the singleton boundary (needs a lawful `Bn -< B` so
 that the one-way branch of `brSn 1` is inhabited). -/
@@ -179,14 +135,14 @@ theorem interp_schedule_nd_select [LawfulSubeffect Bn B] (n : Nat) (ts : Pool E 
       CTree.brSn (n + 1) fun i => interp_schedule_nd handler (n + 1) ts (some i) σ := by
   cases n with
   | zero =>
-    apply sbisim_equ_l (interp_schedule_nd_select_zero_exact handler ts σ)
+    apply sbisim_trans (sbisim_of_observe (interp_schedule_nd_select_zero_observe handler ts σ))
     simp only [CTree.brSn, CTree.brS', CTree.br']
     obtain ⟨y, -⟩ := LawfulSubeffect.map_surj (E₁ := Bn) (E₂ := B) (⟨1⟩ : Bn.I) ⟨0⟩
     refine sbisim_symm (sb_br_l _ y _ _ fun x => ?_)
     rw [fin1_eq ((Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨1⟩ : Bn.I)).2 x).down]
     exact sb_step (sbisim_symm (guards_sbisim 3 _))
   | succ m =>
-    apply sbisim_equ_l (interp_schedule_nd_select_succ_exact handler m ts σ)
+    apply sbisim_trans (sbisim_of_observe_eq (interp_schedule_nd_select_succ_observe handler m ts σ))
     exact sb_br_id _ _ _ fun _ => sb_guard_l (sb_guard_l (sb_step (guards_sbisim 3 _)))
 
 theorem interp_schedule_nd_fork_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
@@ -196,19 +152,12 @@ theorem interp_schedule_nd_fork_observe (n : Nat) (ts : Pool E B (n + 1)) (i : F
         (some i.succ) σ) :=
   nd_observe_head handler σ (schedule_focused_fork n ts i k hobs)
 
-theorem interp_schedule_nd_fork_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      .guard (interp_schedule_nd handler (n + 2) (Vector.cons (k true) (ts.set i (k false)))
-        (some i.succ) σ) :=
-  equ_of_observe_eq (interp_schedule_nd_fork_observe handler n ts i k σ hobs)
-
 theorem interp_schedule_nd_fork (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (k : Bool → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       interp_schedule_nd handler (n + 2) (Vector.cons (k true) (ts.set i (k false)))
         (some i.succ) σ :=
-  sbisim_equ_l (interp_schedule_nd_fork_exact handler n ts i k σ hobs) (sb_guard _)
+  sbisim_trans (sbisim_of_observe (interp_schedule_nd_fork_observe handler n ts i k σ hobs)) (sb_guard _)
 
 theorem interp_schedule_nd_user_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (e : E.I) (k : E.O e → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
@@ -217,31 +166,18 @@ theorem interp_schedule_nd_user_observe (n : Nat) (ts : Pool E B (n + 1)) (i : F
         guards 3 (interp_schedule_nd handler (n + 1) (ts.set i (k p.down.1)) (some i) p.down.2)).observe :=
   nd_observe_head handler σ (schedule_focused_user_event n ts i e k hobs)
 
-theorem interp_schedule_nd_user_exact (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
-    (e : E.I) (k : E.O e → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅
-      CTree.lift (handler e σ) >>= fun p =>
-        guards 3 (interp_schedule_nd handler (n + 1) (ts.set i (k p.down.1)) (some i) p.down.2) :=
-  equ_of_observe_eq (interp_schedule_nd_user_observe handler n ts i e k σ hobs)
-
 theorem interp_schedule_nd_user (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (e : E.I)
     (k : E.O e → Thread E B) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
     interp_schedule_nd handler (n + 1) ts (some i) σ ~
       (CTree.lift (handler e σ) >>= fun p =>
         interp_schedule_nd handler (n + 1) (ts.set i (k p.down.1)) (some i) p.down.2) :=
-  sbisim_equ_l (interp_schedule_nd_user_exact handler n ts i e k σ hobs)
+  sbisim_trans (sbisim_of_observe_eq (interp_schedule_nd_user_observe handler n ts i e k σ hobs))
     (sbisim_bind_eq _ fun _ => guards_sbisim 3 _)
 
 theorem interp_schedule_nd_stuck_observe (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (σ : Sg) (hobs : ts[i].observe = .stuck) :
     (interp_schedule_nd handler (n + 1) ts (some i) σ).observe = .stuck :=
   nd_observe_head handler σ (schedule_focused_stuck n ts i hobs)
-
-/-- A focused `stuck` slot makes the whole interpreted pool `stuck`; no other slot ever runs. -/
-theorem interp_schedule_nd_stuck (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n + 1)) (σ : Sg)
-    (hstuck : ts[i] = .stuck) :
-    interp_schedule_nd handler (n + 1) ts (some i) σ ≅ .stuck :=
-  equ_of_observe_eq (interp_schedule_nd_stuck_observe handler n ts i σ (by rw [hstuck, observe_stuck]))
 
 /-- Keep one scheduler continuation fixed while interpreting a raw user event. -/
 @[grind =>] theorem interp_schedule_nd_user_bind (n : Nat) (ts : Pool E B (n + 1))
@@ -278,8 +214,8 @@ theorem interp_schedule_nd_stuck (n : Nat) (ts : Pool E B (n + 1)) (i : Fin (n +
 
 theorem interp_schedule_nd_stuck_set (n : Nat) (ts : Pool E B (n + 1))
     (i : Fin (n + 1)) (σ : Sg) :
-    interp_schedule_nd handler (n + 1) (ts.set i .stuck) (some i) σ ≅ .stuck :=
-  interp_schedule_nd_stuck handler n _ i σ (by rw [Fin.getElem_fin, Vector.getElem_set_self])
+    (interp_schedule_nd handler (n + 1) (ts.set i .stuck) (some i) σ).observe = .stuck :=
+  interp_schedule_nd_stuck_observe handler n _ i σ (by simp)
 
 end NondeterministicInterpretation
 

@@ -212,7 +212,7 @@ theorem retained_payload_not_recurrent :
     ¬ RecurrentLabel L once_then_silent := by
   refine ⟨ag_log_iff.2 ⟨af_log .pure (.matchA ((ticl_vis _).2 (.obs _ _ rfl))), ?_⟩, ?_⟩
   · have hs : (CTree.spinS : ctreeW.{0,0} Nat Bn PUnit) ~ .step .spinS :=
-      sbisim_equ_l spinS_unfold (sb_step (sb_guard _))
+      sbisim_trans (sbisim_of_observe_eq (u := .step (.guard .spinS)) observe_spinS) (sb_step (sb_guard _))
     suffices H : ∀ t : ctreeW.{0,0} Nat Bn PUnit, t ~ .spinS →
         entails (AG (AF (visWₜ fun n : Nat => n = 7))) t
           (.obs (E := writerE Nat) (7 : Nat) ⟨⟩) from H _ (sbisim_refl _)

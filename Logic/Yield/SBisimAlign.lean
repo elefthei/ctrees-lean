@@ -66,45 +66,41 @@ end PoolGuardEqu
 section HandlerAlign
 variable {E F B D : Effect.{u}} {X Y : Type (max u v)} {S : Type u}
 
-private theorem under_guards {t a b : CTree.{u,v} F D Y} {n}
-    (ht : t ≅ guards n a) (h : a ≅ b) : t ≅ guards n b :=
-  equ_trans ht (guards_equ n a b h)
-
 /-- Proof relation for `interp_galigned` (Rocq `interp_rel`): interpreted aligned trees, or an
 interpreted handler answer bound to aligned continuations, each behind finitely many guards. -/
 inductive InterpRel (run : CTree.{u,v} E B X → S → CTree.{u,v} F D Y) :
     Rel (CTree.{u,v} F D Y) (CTree.{u,v} F D Y)
   | tree (n m : Nat) (t u : CTree.{u,v} E B X) (s : S) {T U} :
-      galigned t u → T ≅ guards n (run t s) → U ≅ guards m (run u s) → InterpRel run T U
+      galigned t u → GuardPrefix n T (run t s) → GuardPrefix m U (run u s) → InterpRel run T U
   | bind (n m : Nat) {A : Type (max u v)} (a : CTree.{u,v} F D A)
       (k k' : A → CTree.{u,v} E B X) (s : A → S) {T U} : (∀ x, galigned (k x) (k' x)) →
-      T ≅ guards n (a >>= fun x => .guard (run (k x) (s x))) →
-      U ≅ guards m (a >>= fun x => .guard (run (k' x) (s x))) → InterpRel run T U
+      GuardPrefix n T (a >>= fun x => .guard (run (k x) (s x))) →
+      GuardPrefix m U (a >>= fun x => .guard (run (k' x) (s x))) → InterpRel run T U
 
 theorem interp_rel_bind_step (run : CTree.{u,v} E B X → S → CTree.{u,v} F D Y)
     (n m : Nat) {A : Type (max u v)} (a : CTree.{u,v} F D A)
     (k k' : A → CTree.{u,v} E B X) (s : A → S) {T U} (hk : ∀ x, galigned (k x) (k' x))
-    (hT : T ≅ guards n (a >>= fun x => .guard (run (k x) (s x))))
-    (hU : U ≅ guards m (a >>= fun x => .guard (run (k' x) (s x)))) :
+    (hT : GuardPrefix n T (a >>= fun x => .guard (run (k x) (s x))))
+    (hU : GuardPrefix m U (a >>= fun x => .guard (run (k' x) (s x)))) :
     GalignF (InterpRel run) T U := by
-  have head (f : A → CTree.{u,v} F D Y) : (a >>= f) ≅ a.observe.toTree >>= f :=
-    equ_of_observe_eq (by simp only [observe_bind, observe_toTree])
-  have L := under_guards hT (head _)
-  have R := under_guards hU (head _)
+  have head (f : A → CTree.{u,v} F D Y) : (a >>= f).observe = (a.observe.toTree >>= f).observe := by
+    simp only [observe_bind, observe_toTree]
+  have L := hT.head_eq (head _)
+  have R := hU.head_eq (head _)
   generalize a.observe = o at L R
   cases o with
   | ret x =>
-    exact .guard n m _ _ (by rw [← guards_guard]; exact L) (by rw [← guards_guard]; exact R)
-      (.tree 0 0 _ _ _ (hk x) (equ_refl _) (equ_refl _))
+    exact .guard n m _ _ (L.snoc rfl) (R.snoc rfl)
+      (.tree 0 0 _ _ _ (hk x) (.refl _) (.refl _))
   | stuck => exact .stuck n m L R
   | guard t =>
-    exact .guard n m _ _ (by rw [← guards_guard]; exact L) (by rw [← guards_guard]; exact R)
-      (.bind 0 0 t k k' s hk (equ_refl _) (equ_refl _))
-  | step t => exact .step n m _ _ L R (.bind 0 0 t k k' s hk (equ_refl _) (equ_refl _))
+    exact .guard n m _ _ (L.snoc rfl) (R.snoc rfl)
+      (.bind 0 0 t k k' s hk (.refl _) (.refl _))
+  | step t => exact .step n m _ _ L R (.bind 0 0 t k k' s hk (.refl _) (.refl _))
   | vis e g =>
-    exact .vis n m e _ _ L R fun x => .bind 0 0 (g x) k k' s hk (equ_refl _) (equ_refl _)
+    exact .vis n m e _ _ L R fun x => .bind 0 0 (g x) k k' s hk (.refl _) (.refl _)
   | br c g =>
-    exact .br n m c _ _ L R fun x => .bind 0 0 (g x) k k' s hk (equ_refl _) (equ_refl _)
+    exact .br n m c _ _ L R fun x => .bind 0 0 (g x) k k' s hk (.refl _) (.refl _)
 
 end HandlerAlign
 
@@ -122,25 +118,26 @@ private theorem interp_rel_step (T U : CTree.{u,v} F D X)
     (hr : InterpRel (fun t (_ : PUnit.{u+1}) => interpWith (C := B) h dec t) T U) :
     GalignF (InterpRel (fun t (_ : PUnit.{u+1}) => interpWith (C := B) h dec t)) T U := by
   have head {P : CTree.{u,v} F D X} {t w : CTree.{u,v} E B X} {n a}
-      (hp : P ≅ guards n (interpWith h dec t)) (hw : t ≅ guards a w) :
-      P ≅ guards (n+a) (interpWith h dec w) := by
-    rw [guards_add, ← interpWith_guards]
-    exact under_guards hp (interpWith_equ h dec hw)
+      (hp : GuardPrefix n P (interpWith h dec t)) (hw : GuardPrefix a t w) :
+      GuardPrefix (n+a) P (interpWith h dec w) :=
+    hp.append (hw.map (interpWith h dec)
+      (fun he => by rw [observe_interpWith, observe_interpWith, he])
+      (fun he => by rw [observe_interpWith, he]))
   cases hr with
   | bind n m a k k' s hk hT hU => exact interp_rel_bind_step _ n m a k k' s hk hT hU
   | tree n m t u s ha hT hU =>
     cases galigned_unfold.1 ha with
     | guard a b t' u' ht hu ha' =>
       exact .guard (n+a) (m+b) _ _ (head (a := a+1) hT ht) (head (a := b+1) hU hu)
-        (.tree 0 0 t' u' s ha' (equ_refl _) (equ_refl _))
+        (.tree 0 0 t' u' s ha' (.refl _) (.refl _))
     | ret a b r ht hu => exact .ret (n+a) (m+b) r (head hT ht) (head hU hu)
     | stuck a b ht hu => exact .stuck (n+a) (m+b) (head hT ht) (head hU hu)
     | step a b t' u' ht hu ha' =>
       exact .step (n+a) (m+b) _ _ (head hT ht) (head hU hu)
-        (.tree 1 1 t' u' s ha' (equ_refl _) (equ_refl _))
+        (.tree 1 1 t' u' s ha' (.guards 1 _) (.guards 1 _))
     | br a b c k k' ht hu hk =>
       exact .br (n+a) (m+b) _ _ _ (head hT ht) (head hU hu)
-        fun x => .tree 1 1 _ _ s (hk _) (equ_refl _) (equ_refl _)
+        fun x => .tree 1 1 _ _ s (hk _) (.guards 1 _) (.guards 1 _)
     | vis a b e k k' ht hu hk =>
       exact interp_rel_bind_step _ (n+a) (m+b) (h e) (fun x => k (dec e x))
         (fun x => k' (dec e x)) (fun _ => s) (fun x => hk (dec e x)) (head hT ht) (head hU hu)
@@ -148,7 +145,7 @@ private theorem interp_rel_step (T U : CTree.{u,v} F D X)
 /-- Interpreting aligned trees preserves alignment. -/
 theorem interpWith_galigned (t u : CTree.{u,v} E B X) (ha : galigned t u) :
     galigned (interpWith h dec t) (interpWith h dec u) :=
-  galigned_coind _ (interp_rel_step h dec) _ _ (.tree 0 0 t u ⟨⟩ ha (equ_refl _) (equ_refl _))
+  galigned_coind _ (interp_rel_step h dec) _ _ (.tree 0 0 t u ⟨⟩ ha (.refl _) (.refl _))
 
 end InterpAlign
 
@@ -171,25 +168,26 @@ abbrev IstateRel := InterpRel (interpStateWith (C := B) (X := X) h dec)
 theorem istate_rel_step (T U : CTree.{u,v} F D (X × S)) (hr : IstateRel (B := B) h dec T U) :
     GalignF (IstateRel (B := B) h dec) T U := by
   have head {P : CTree.{u,v} F D (X × S)} {t w : CTree.{u,v} E B X} {n a s}
-      (hp : P ≅ guards n (interpStateWith h dec t s)) (hw : t ≅ guards a w) :
-      P ≅ guards (n+a) (interpStateWith h dec w s) := by
-    rw [guards_add, ← interpStateWith_guards]
-    exact under_guards hp (interpStateWith_equ h dec hw s)
+      (hp : GuardPrefix n P (interpStateWith h dec t s)) (hw : GuardPrefix a t w) :
+      GuardPrefix (n+a) P (interpStateWith h dec w s) :=
+    hp.append (hw.map (fun v => interpStateWith h dec v s)
+      (fun he => by rw [observe_interpStateWith, observe_interpStateWith, he])
+      (fun he => by rw [observe_interpStateWith, he]))
   cases hr with
   | bind n m a k k' s hk hT hU => exact interp_rel_bind_step _ n m a k k' s hk hT hU
   | tree n m t u s ha hT hU =>
     cases galigned_unfold.1 ha with
     | guard a b t' u' ht hu ha' =>
       exact .guard (n+a) (m+b) _ _ (head (a := a+1) hT ht) (head (a := b+1) hU hu)
-        (.tree 0 0 t' u' s ha' (equ_refl _) (equ_refl _))
+        (.tree 0 0 t' u' s ha' (.refl _) (.refl _))
     | ret a b r ht hu => exact .ret (n+a) (m+b) (r, s) (head hT ht) (head hU hu)
     | stuck a b ht hu => exact .stuck (n+a) (m+b) (head hT ht) (head hU hu)
     | step a b t' u' ht hu ha' =>
       exact .step (n+a) (m+b) _ _ (head hT ht) (head hU hu)
-        (.tree 1 1 t' u' s ha' (equ_refl _) (equ_refl _))
+        (.tree 1 1 t' u' s ha' (.guards 1 _) (.guards 1 _))
     | br a b c k k' ht hu hk =>
       exact .br (n+a) (m+b) _ _ _ (head hT ht) (head hU hu)
-        fun x => .tree 1 1 _ _ s (hk _) (equ_refl _) (equ_refl _)
+        fun x => .tree 1 1 _ _ s (hk _) (.guards 1 _) (.guards 1 _)
     | vis a b e k k' ht hu hk =>
       exact interp_rel_bind_step _ (n+a) (m+b) (h e s) (fun x => k (dec e x).1)
         (fun x => k' (dec e x).1) (fun x => (dec e x).2) (fun x => hk (dec e x).1)
@@ -198,7 +196,7 @@ theorem istate_rel_step (T U : CTree.{u,v} F D (X × S)) (hr : IstateRel (B := B
 /-- State interpretation of aligned trees from the same state preserves alignment. -/
 theorem interpStateWith_galigned (t u : CTree.{u,v} E B X) (s : S) (ha : galigned t u) :
     galigned (interpStateWith h dec t s) (interpStateWith h dec u s) :=
-  galigned_coind _ (istate_rel_step h dec) _ _ (.tree 0 0 t u s ha (equ_refl _) (equ_refl _))
+  galigned_coind _ (istate_rel_step h dec) _ _ (.tree 0 0 t u s ha (.refl _) (.refl _))
 
 end InterpStateAlign
 
@@ -251,111 +249,103 @@ theorem schedule_policy_focus_guards (st : sch.sched_state) (a N : Nat)
   have eq := schedule_policy_pool_proper sch _ _ _ (some i) st (pool_replace_current ts i)
   exact eq ▸ schedule_policy_focus_path sch N ts i st p
 
-theorem schedule_policy_focus_guards_equ (st : sch.sched_state) (a N : Nat)
-    (ts : Pool E B (N + 1)) (i : Fin (N + 1)) (x : Thread E B) (p : GuardPath a ts[i] x) :
-    schedule_policy sch (N + 1) ts (some i) st ≅
-      guards a (schedule_policy sch (N + 1) (ts.set i x) (some i) st) :=
-  (schedule_policy_focus_guards sch st a N ts i x p).equ_guards
-
 /-- Proof relation for `schedule_policy_galigned` (Rocq `sched_rel`): guard-equivalent pools at a
 scheduler root (`node`, Rocq `sched_rel_at`), at a hidden selection branch (`choice`), or after
 the selection event (`selected`), each behind finitely many guards. -/
 inductive SchedRel : Rel (Completed E B) (Completed E B)
   | node (n m N : Nat) (ts us : Pool E B N) (f : Option (Fin N)) (st : sch.sched_state)
       {T U : Completed E B} : pool_guard_equ ts us →
-      T ≅ guards n (schedule_policy sch N ts f st) →
-      U ≅ guards m (schedule_policy sch N us f st) → SchedRel T U
+      GuardPrefix n T (schedule_policy sch N ts f st) →
+      GuardPrefix m U (schedule_policy sch N us f st) → SchedRel T U
   | choice (n m N a : Nat) (ts us : Pool E B (N + 1))
       (pick : Fin (a + 2) → Fin (N + 1) × sch.sched_state) {T U : Completed E B} :
       pool_guard_equ ts us →
-      T ≅ (guards n (CTree.brn (a + 2) fun x => .vis (.inr (slot_index (pick x).1))
-        fun _ => .guard (schedule_policy sch (N + 1) ts (some (pick x).1) (pick x).2)) : Completed E B) →
-      U ≅ (guards m (CTree.brn (a + 2) fun x => .vis (.inr (slot_index (pick x).1))
-        fun _ => .guard (schedule_policy sch (N + 1) us (some (pick x).1) (pick x).2)) : Completed E B) →
+      GuardPrefix n T (CTree.brn (a + 2) fun x => .vis (.inr (slot_index (pick x).1))
+        fun _ => .guard (schedule_policy sch (N + 1) ts (some (pick x).1) (pick x).2)) →
+      GuardPrefix m U (CTree.brn (a + 2) fun x => .vis (.inr (slot_index (pick x).1))
+        fun _ => .guard (schedule_policy sch (N + 1) us (some (pick x).1) (pick x).2)) →
       SchedRel T U
   | selected (n m N : Nat) (ts us : Pool E B (N + 1)) (i : Fin (N + 1)) (st : sch.sched_state)
       {T U : Completed E B} : pool_guard_equ ts us →
-      T ≅ (guards n (.vis (.inr (slot_index i)) fun _ =>
-        .guard (schedule_policy sch (N + 1) ts (some i) st)) : Completed E B) →
-      U ≅ (guards m (.vis (.inr (slot_index i)) fun _ =>
-        .guard (schedule_policy sch (N + 1) us (some i) st)) : Completed E B) →
+      GuardPrefix n T (.vis (.inr (slot_index i)) fun _ =>
+        .guard (schedule_policy sch (N + 1) ts (some i) st)) →
+      GuardPrefix m U (.vis (.inr (slot_index i)) fun _ =>
+        .guard (schedule_policy sch (N + 1) us (some i) st)) →
       SchedRel T U
 
 /-- An unfocused selection over `ar + 1` alternatives aligns. -/
 private theorem sched_rel_select (n m N ar : Nat) (ts us : Pool E B (N + 1))
     (pick : Fin (ar + 1) → Fin (N + 1) × sch.sched_state) (hp : pool_guard_equ ts us)
     {T U : Completed E B}
-    (hT : T ≅ (guards n (br_alts ar fun x => .vis (.inr (slot_index (pick x).1))
-      fun _ => .guard (schedule_policy sch (N + 1) ts (some (pick x).1) (pick x).2)) : Completed E B))
-    (hU : U ≅ (guards m (br_alts ar fun x => .vis (.inr (slot_index (pick x).1))
-      fun _ => .guard (schedule_policy sch (N + 1) us (some (pick x).1) (pick x).2)) : Completed E B)) :
+    (hT : GuardPrefix n T (br_alts ar fun x => .vis (.inr (slot_index (pick x).1))
+      fun _ => .guard (schedule_policy sch (N + 1) ts (some (pick x).1) (pick x).2)))
+    (hU : GuardPrefix m U (br_alts ar fun x => .vis (.inr (slot_index (pick x).1))
+      fun _ => .guard (schedule_policy sch (N + 1) us (some (pick x).1) (pick x).2))) :
     GalignF (SchedRel sch) T U := by
   cases ar with
   | zero =>
-    exact .vis n m _ _ _ hT hU fun _ => .node 1 1 (N + 1) ts us _ _ hp (equ_refl _) (equ_refl _)
+    exact .vis n m _ _ _ hT hU fun _ => .node 1 1 (N + 1) ts us _ _ hp (.guards 1 _) (.guards 1 _)
   | succ a =>
-    exact .br n m _ _ _ hT hU fun _ => .selected 0 0 N ts us _ _ hp (equ_refl _) (equ_refl _)
+    exact .br n m _ _ _ hT hU fun _ => .selected 0 0 N ts us _ _ hp (.refl _) (.refl _)
 
 private theorem sched_rel_focus (n m N : Nat) (ts us : Pool E B (N+1)) (i : Fin (N+1))
     (st : sch.sched_state) {T U : Completed E B} (hp : pool_guard_equ ts us)
     (ho : ts[i].observe = us[i].observe)
-    (hT : T ≅ guards n (schedule_policy sch (N+1) ts (some i) st))
-    (hU : U ≅ guards m (schedule_policy sch (N+1) us (some i) st)) :
+    (hT : GuardPrefix n T (schedule_policy sch (N+1) ts (some i) st))
+    (hU : GuardPrefix m U (schedule_policy sch (N+1) us (some i) st)) :
     GalignF (SchedRel sch) T U := by
-  have guarded {t q z : Completed E B} {a} (ht : t ≅ guards a q) (he : q ≅ .guard z) :
-      t ≅ guards (a+1) z := by rw [← guards_guard]; exact under_guards ht he
   generalize hs : ts[i].observe = o
   have hu := ho.symm.trans hs
   cases o with
   | ret r =>
-    exact .guard n m _ _ (guarded hT (schedule_policy_focused_ret_equ sch N ts i st hs))
-      (guarded hU (schedule_policy_focused_ret_equ sch N us i st hu))
-      (.node 0 0 N _ _ none st (pool_guard_equ_remove ts us i hp) (equ_refl _) (equ_refl _))
+    exact .guard n m _ _ (hT.snoc (schedule_policy_focused_ret sch N ts i st hs))
+      (hU.snoc (schedule_policy_focused_ret sch N us i st hu))
+      (.node 0 0 N _ _ none st (pool_guard_equ_remove ts us i hp) (.refl _) (.refl _))
   | stuck =>
-    exact .stuck n m (under_guards hT (schedule_policy_focused_stuck_equ sch N ts i st hs))
-      (under_guards hU (schedule_policy_focused_stuck_equ sch N us i st hu))
+    exact .stuck n m (hT.head_eq (schedule_policy_focused_stuck sch N ts i st hs))
+      (hU.head_eq (schedule_policy_focused_stuck sch N us i st hu))
   | guard t =>
-    exact .guard n m _ _ (guarded hT (schedule_policy_focused_guard_equ sch N ts i t st hs))
-      (guarded hU (schedule_policy_focused_guard_equ sch N us i t st hu))
-      (.node 0 0 _ _ _ _ _ (pool_guard_equ_replace ts us i t hp) (equ_refl _) (equ_refl _))
+    exact .guard n m _ _ (hT.snoc (schedule_policy_focused_guard sch N ts i t st hs))
+      (hU.snoc (schedule_policy_focused_guard sch N us i t st hu))
+      (.node 0 0 _ _ _ _ _ (pool_guard_equ_replace ts us i t hp) (.refl _) (.refl _))
   | step t =>
-    exact .step n m _ _ (under_guards hT (schedule_policy_focused_step_equ sch N ts i t st hs))
-      (under_guards hU (schedule_policy_focused_step_equ sch N us i t st hu))
-      (.node 1 1 _ _ _ _ _ (pool_guard_equ_replace ts us i t hp) (equ_refl _) (equ_refl _))
+    exact .step n m _ _ (hT.at_head (schedule_policy_focused_step sch N ts i t st hs))
+      (hU.at_head (schedule_policy_focused_step sch N us i t st hu))
+      (.node 1 1 _ _ _ _ _ (pool_guard_equ_replace ts us i t hp) (.guards 1 _) (.guards 1 _))
   | br c k =>
-    exact .br n m c _ _ (under_guards hT (schedule_policy_focused_br_equ sch N ts i k st hs))
-      (under_guards hU (schedule_policy_focused_br_equ sch N us i k st hu))
+    exact .br n m c _ _ (hT.at_head (schedule_policy_focused_br sch N ts i k st hs))
+      (hU.at_head (schedule_policy_focused_br sch N us i k st hu))
       fun x => .node 1 1 _ _ _ _ _ (pool_guard_equ_replace ts us i (k x) hp)
-        (equ_refl _) (equ_refl _)
+        (.guards 1 _) (.guards 1 _)
   | vis e k =>
     rcases e with ⟨⟩ | ⟨⟩ | e
-    · exact .guard n m _ _ (guarded hT (schedule_policy_focused_yield_equ sch N ts i k st hs))
-        (guarded hU (schedule_policy_focused_yield_equ sch N us i k st hu))
-        (.node 0 0 _ _ _ none st (pool_guard_equ_replace ts us i _ hp) (equ_refl _) (equ_refl _))
-    · exact .guard n m _ _ (guarded hT (schedule_policy_focused_fork_equ sch N ts i k st hs))
-        (guarded hU (schedule_policy_focused_fork_equ sch N us i k st hu))
+    · exact .guard n m _ _ (hT.snoc (schedule_policy_focused_yield sch N ts i k st hs))
+        (hU.snoc (schedule_policy_focused_yield sch N us i k st hu))
+        (.node 0 0 _ _ _ none st (pool_guard_equ_replace ts us i _ hp) (.refl _) (.refl _))
+    · exact .guard n m _ _ (hT.snoc (schedule_policy_focused_fork sch N ts i k st hs))
+        (hU.snoc (schedule_policy_focused_fork sch N us i k st hu))
         (.node 0 0 _ _ _ (some i.succ) st
-          (pool_guard_equ_cons _ _ _ (pool_guard_equ_replace ts us i _ hp)) (equ_refl _) (equ_refl _))
+          (pool_guard_equ_cons _ _ _ (pool_guard_equ_replace ts us i _ hp)) (.refl _) (.refl _))
     · exact .vis n m (.inl e) _ _
-        (under_guards hT (schedule_policy_focused_user_event_equ sch N ts i e k st hs))
-        (under_guards hU (schedule_policy_focused_user_event_equ sch N us i e k st hu))
+        (hT.at_head (schedule_policy_focused_user_event sch N ts i e k st hs))
+        (hU.at_head (schedule_policy_focused_user_event sch N us i e k st hu))
         fun x => .node 1 1 _ _ _ _ _ (pool_guard_equ_replace ts us i (k x) hp)
-          (equ_refl _) (equ_refl _)
+          (.guards 1 _) (.guards 1 _)
 
 theorem sched_rel_step (T U : Completed E B) (hr : SchedRel sch T U) :
     GalignF (SchedRel sch) T U := by
   match hr with
   | .choice n m N a ts us pick hp hT hU =>
-    exact .br n m _ _ _ hT hU fun _ => .selected 0 0 N ts us _ _ hp (equ_refl _) (equ_refl _)
+    exact .br n m _ _ _ hT hU fun _ => .selected 0 0 N ts us _ _ hp (.refl _) (.refl _)
   | .selected n m N ts us i st hp hT hU =>
-    exact .vis n m _ _ _ hT hU fun _ => .node 1 1 (N+1) ts us (some i) st hp (equ_refl _) (equ_refl _)
+    exact .vis n m _ _ _ hT hU fun _ => .node 1 1 (N+1) ts us (some i) st hp (.guards 1 _) (.guards 1 _)
   | .node n m 0 ts us none st hp hT hU =>
-    exact .ret n m ⟨⟩ (under_guards hT (schedule_policy_empty_equ sch ts st))
-      (under_guards hU (schedule_policy_empty_equ sch us st))
+    exact .ret n m ⟨⟩ (hT.head_eq (schedule_policy_empty_none sch ts st))
+      (hU.head_eq (schedule_policy_empty_none sch us st))
   | .node n m (N + 1) ts us none st hp hT hU =>
     exact sched_rel_select sch n m N _ ts us (sch.sched_pick N st) hp
-      (under_guards hT (schedule_policy_no_focus_nonempty sch N ts st))
-      (under_guards hU (schedule_policy_no_focus_nonempty sch N us st))
+      (hT.head_eq (schedule_policy_no_focus_nonempty sch N ts st))
+      (hU.head_eq (schedule_policy_no_focus_nonempty sch N us st))
   | .node n m 0 ts us (some i) st hp hT hU => exact i.elim0
   | .node n m (N + 1) ts us (some i) st hp hT hU =>
     obtain ⟨a, b, x, y, px, py, hxy⟩ := guard_equ_guards _ _ (hp i)
@@ -363,16 +353,14 @@ theorem sched_rel_step (T U : Completed E B) (hr : SchedRel sch T U) :
     · exact vector_replace_pointwise (fun p q : Thread E B => guard_equ p q)
         ts us i x y (fun j _ => hp j) (.rel (.inl hxy))
     · simpa using hxy
-    · rw [guards_add]
-      exact under_guards hT (schedule_policy_focus_guards_equ sch st a N ts i x px)
-    · rw [guards_add]
-      exact under_guards hU (schedule_policy_focus_guards_equ sch st b N us i y py)
+    · exact hT.append (schedule_policy_focus_guards sch st a N ts i x px).prefix
+    · exact hU.append (schedule_policy_focus_guards sch st b N us i y py).prefix
 
 /-- The policy scheduler aligns guard-equivalent pools. -/
 theorem schedule_policy_galigned (N : Nat) (ts us : Pool E B N) (f : Option (Fin N))
     (st : sch.sched_state) (hp : pool_guard_equ ts us) :
     galigned (schedule_policy sch N ts f st) (schedule_policy sch N us f st) :=
-  galigned_coind _ (sched_rel_step sch) _ _ (.node 0 0 N ts us f st hp (equ_refl _) (equ_refl _))
+  galigned_coind _ (sched_rel_step sch) _ _ (.node 0 0 N ts us f st hp (.refl _) (.refl _))
 
 /-- …also after projecting the selection events to silent steps. -/
 theorem erased_schedule_policy_galigned (N : Nat) (ts us : Pool E B N) (f : Option (Fin N))
@@ -390,8 +378,8 @@ variable {E B : Effect.{0}} [Bn -< B]
 
 theorem schedule_focus_guards (a N : Nat) (ts : Pool E B (N + 1)) (i : Fin (N + 1))
     (x : Thread E B) (hx : GuardPath a ts[i] x) :
-    schedule (N + 1) ts (some i) ≅ guards a (schedule (N + 1) (ts.set i x) (some i)) :=
-  schedule_policy_focus_guards_equ nd_scheduler ⟨⟩ a N ts i x hx
+    GuardPath a (schedule (N + 1) ts (some i)) (schedule (N + 1) (ts.set i x) (some i)) :=
+  schedule_policy_focus_guards nd_scheduler ⟨⟩ a N ts i x hx
 
 theorem schedule_galigned (N : Nat) (ts us : Pool E B N) (f : Option (Fin N))
     (hp : pool_guard_equ ts us) : galigned (schedule N ts f) (schedule N us f) :=

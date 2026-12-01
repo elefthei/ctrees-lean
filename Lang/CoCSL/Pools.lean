@@ -93,7 +93,7 @@ private theorem denote_ret_unit_unfold :
   simp [denote, denote_flow]
 
 private theorem sb_of_observe_guard {t u : Completed sE Bn} (h : t.observe = .guard u) : t ~ u := by
-  exact sbisim_equ_l (equ_of_observe_eq (u := .guard u) h) (sb_guard u)
+  exact sbisim_trans (sbisim_of_observe_eq (u := .guard u) h) (sb_guard u)
 
 theorem run_nd_two_forks (p q : CProg Unit) (s : SSig) :
     run_nd (.bind (.fork p) fun _ => .bind (.fork q) fun _ => .ret ()) s ~

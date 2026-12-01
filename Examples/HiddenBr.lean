@@ -137,13 +137,13 @@ theorem delayed_branch_permutation : branch01 ~ branch10 :=
 
 theorem refine_rr_branch01_zero :
     refine_rr branch01 0 ~ (pure (ULift.up.{1} (0, 1)) : CTree.{0,1} void1 Bn _) := by
-  refine sbisim_equ_l (equ_of_observe_eq (u := .guard (refine_rr (pure 0) 1)) rfl) ?_
-  exact sbisim_trans (sb_guard _) (equ_sbisim (equ_of_observe_eq rfl))
+  refine sbisim_trans (sbisim_of_observe_eq (u := .guard (refine_rr (pure 0) 1)) rfl) ?_
+  exact sbisim_trans (sb_guard _) (sbisim_of_observe_eq rfl)
 
 theorem refine_rr_branch10_zero :
     refine_rr branch10 0 ~ (pure (ULift.up.{1} (1, 1)) : CTree.{0,1} void1 Bn _) := by
-  refine sbisim_equ_l (equ_of_observe_eq (u := .guard (refine_rr (pure 1) 1)) rfl) ?_
-  exact sbisim_trans (sb_guard _) (equ_sbisim (equ_of_observe_eq rfl))
+  refine sbisim_trans (sbisim_of_observe_eq (u := .guard (refine_rr (pure 1) 1)) rfl) ?_
+  exact sbisim_trans (sb_guard _) (sbisim_of_observe_eq rfl)
 
 theorem refine_rr_not_sbisim_congruent : ¬ (refine_rr branch01 0 ~ refine_rr branch10 0) :=
   fun h => absurd (sbisim_ret_inv (sbisim_trans (sbisim_symm refine_rr_branch01_zero)

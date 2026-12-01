@@ -50,14 +50,17 @@ end Tower
 /-! Loop presentations, behavioural equality and strong transitions. -/
 
 example : (spin : CTree E B Nat) ≠ .guard spin := nofun
-example : (spin : CTree E B Nat) ≅ .guard spin := spin_unfold
-example : ¬ (spin : CTree E B Nat) ≅ spinS := spin_not_equ_spinS
+example : (spin : CTree E B Nat).observe = (guard spin).observe := rfl
+example : (spin : CTree E B Nat) ~ (.guard spin : CTree E B Nat) := sbisim_spin_unfold
+example : ¬ (spin : CTree E B Nat) ~ (spinS : CTree E B Nat) :=
+  fun h => spinS_not_isStuck (isStuck_sbisim (sbisim_symm h) spin_isStuck)
 example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
-    iter i s ≅ s i >>= iterK s := iter_unfold
+    (iter i s).observe = (s i >>= iterK s).observe := observe_iter i s
 
 example (p : CTree E B Nat)
     (step : CTree E B Nat → CTree.{0,1} E B (CTree E B Nat ⊕ PUnit.{2})) :
-    (CTree.iter p step : CTree.{0,1} E B PUnit.{2}) ≅ step p >>= iterK step := iter_unfold
+    (CTree.iter p step : CTree.{0,1} E B PUnit.{2}).observe = (step p >>= iterK step).observe :=
+  observe_iter p step
 
 example (t : CTree E B Nat) :
     (CTree.lift t : CTree.{0,1} E B (ULift Nat)).observe = CTreeF.map ULift.up CTree.lift t.observe :=
@@ -88,10 +91,9 @@ example :
     let k : PUnit → CTree E B (PUnit ⊕ (PUnit ⊕ Nat)) := fun _ => .ret (.inr (.inl ⟨⟩))
     ¬ (iter ⟨⟩ fun j => iter j k) ~ iter ⟨⟩ k := by
   intro k h
-  have loops : (iter ⟨⟩ fun j => iter j k) ≅ spin :=
-    iter_equ (s := fun j => iter j k) (s' := fun _ => .ret (.inl PUnit.unit))
-      (fun _ => equ_of_observe_eq rfl) _
-  have silent := (isStuck_equ loops).2 spin_isStuck
+  have loops : (iter ⟨⟩ fun j => iter j k) ~ (spin : CTree E B Nat) :=
+    sbisim_iter_codiagonal k ⟨⟩
+  have silent := isStuck_sbisim loops spin_isStuck
   have returns : trans (.val (Sum.inl PUnit.unit : PUnit ⊕ Nat)) (iter ⟨⟩ k) .stuck := Trans_.val
   obtain ⟨l, u, hu, _, _⟩ := (sbisim_unfold.1 h).2 _ _ returns
   exact silent l u hu

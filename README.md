@@ -5,9 +5,9 @@ Choice trees for nondeterministic and effectful programs in Lean 4, based on
 represents a loop, and `map` and `bind` recurse on the syntax. `observe` computes one layer,
 putting a `guard` before each new loop turn.
 
-Lean equality distinguishes loop presentations. Behavioural equality (`≅`) and strong bisimulation
-(`~`) use `OrderHom.gfp` from `Mathlib.Order.FixedPoints`. `CTree.Eq.FixedPoint` provides
-the proof rules and tactics for reasoning up to bisimulation.
+Use Lean `=` for tree syntax and `t.observe = u.observe` for an exact head and its residuals.
+Strong bisimulation (`~`) compares labelled transitions; it uses `OrderHom.gfp` from
+`Mathlib.Order.FixedPoints`.
 
 The default build checks `Event`, `CTree`, `Logic`, `Lang`, all examples, and the
 three `Test` modules with Lean and Mathlib `v4.36.0`. From a checkout:
@@ -44,15 +44,13 @@ has not picked this one up yet. Once it does, `scope = "elefthei"` can replace t
 A `CTree E B X` returns values in `X`, performs events from `E`, and branches on choices from `B`.
 A `br` node is a hidden choice; a `brS` node is a visible one that takes a step.
 
-`≅` compares observations constructor by constructor: `spin ≅ .guard spin`, although the two
-terms are not equal. `~` compares labelled transitions and ignores guards. `sbisim L` can compare
-trees with different effect and return types using a label relation `L`. For equal labels,
-`sbisim_clo_bind_eq` permits substitution of both a bisimilar tree and pointwise bisimilar
-continuations.
+For example, `spin ≠ .guard spin`: their outer constructors differ. Their observations are
+equal, however, so they have exactly the same transitions. `sbisim L` can compare trees with
+different effect and return types using a label relation `L`. For equal labels,
+`sbisim_clo_bind_eq` permits substitution of bisimilar trees and continuations.
 
-Nested loops satisfy the codiagonal law (`iter_codiagonal` for `≅`, `sbisim_iter_codiagonal`
-for `~`). To flatten a body returning `I ⊕ (I ⊕ X)`, map both restart cases to `.inl` and the
-final result to `.inr`. The flattened loop takes the same guards as the nested one.
+Nested loops satisfy the codiagonal law up to `~` (`sbisim_iter_codiagonal`). To flatten a
+body returning `I ⊕ (I ⊕ X)`, map both restart cases to `.inl` and the final result to `.inr`.
 
 Nondeterministic choice satisfies the expected laws up to `~`:
 

@@ -681,8 +681,7 @@ theorem boundary_no_release (I : hprop) (rankC rankP : OwnedCfg → Nat) :
 
 def spin : CProg Unit := .untilNone (.ret (some ()))
 
-theorem spin_unfold : denote spin ≅ .guard (denote spin) := by
-  apply equ_of_observe_eq
+theorem spin_unfold : (denote spin).observe = .guard (denote spin) := by
   show (denote_flow (.untilNone _) >>= _).observe = _
   rw [source_raw_until, source_raw_ret]
   rfl
