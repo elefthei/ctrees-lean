@@ -371,12 +371,12 @@ theorem remote_first_event_type (base : Nat) (client : Bool) (pc : remote_pc) :
   cases pc <;> rfl
 
 theorem remote_residual_first_event (base : Nat) (client : Bool) (pc : remote_pc) :
-    ∃ k, (remote_residual base client pc).observe =
+    ∃ k, (remote_residual base client pc).head =
       .vis (.inr (.inr (.inl (remote_first_event base client pc)))) k := by
   cases pc <;>
     simp only [remote_residual, denote, remote_client, remote_free, source_raw_until,
       client_round, remote_attempt, remote_link_tail, remote_cas_tail, source_raw_bind,
-      source_raw_read_head, source_raw_write_head, source_raw_cas_head, observe_vis,
+      source_raw_read_head, source_raw_write_head, source_raw_cas_head, head_vis,
       remote_first_event] <;> exact ⟨_, rfl⟩
 
 theorem remote_poll_not_pending (base : Nat) (client : Bool) (pc : remote_pc) :
@@ -387,7 +387,7 @@ theorem remote_poll_not_pending (base : Nat) (client : Bool) (pc : remote_pc) :
   obtain ⟨kp, ep⟩ := remote_residual_first_event base client RPoll
   obtain ⟨kq, eq⟩ := remote_residual_first_event base client pc
   have Hvis : CTree.vis _ kp ~ CTree.vis _ kq :=
-    sbisim_trans (sbisim_of_observe_eq ep.symm) (sbisim_trans he (sbisim_of_observe_eq eq))
+    sbisim_trans (sbisim_of_head_eq ep.symm) (sbisim_trans he (sbisim_of_head_eq eq))
   have hev := sbisim_vis_invT (0 : Nat) Hvis
   cases pc with
   | RPoll => exact hpc rfl

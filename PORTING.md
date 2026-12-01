@@ -22,12 +22,13 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
 
 - `CTree.{u,v} E B R` keeps events in `Type u`. Return values and loop states live in
   `Type (max u v)`; the syntax lives one universe higher. Thus a loop at `CTree.{0,1}` can
-  store a `CTree.{0,0}` as its state. `iter i step` takes the state first, and `observe` computes
-  one layer. `map` and `bind` are structural; the monad laws hold for `=`.
+  store a `CTree.{0,0}` as its state. `iter i step` takes the state first; `trans.iter`
+  inherits the transitions of one unfolded turn. `map` and `bind` are structural.
 - `CTree.lift` moves a tree to a larger loop-state universe without changing its events or
-  branches. Return values become `ULift`s; `observe_lift` describes the change in one layer.
-- There is no separate structural fixed point. Use `=` on tree constructors and `.observe`
-  for unfolding: `observe_iter` equates the observed heads including their actual children.
+  branches. Return values become `ULift`s; `head_lift` describes the change in one layer.
+- Use `=` on tree constructors. For a finite derivation of the next non-loop node use
+  `Exposes`; for executable schedulers use `head`. By `exposes_iff_head` these identify
+  the same node, including its residual trees. Neither `trans` nor `Exposes` runs `head`.
 - `ss L` is the forward simulation operator; `sbisim L := OrderHom.gfp (sb L)` checks both
   directions. `~` specialises it to equal labels and is scoped to `CTree`. With `coinduction R hR CIH`, leave the arguments and
   hypotheses of the coinductive statement quantified in the goal (`∀ t u, P t u → t ~ u`).
@@ -139,7 +140,7 @@ These extend the ctrees conventions above.
 - `Proper (sbisim eq ==> …)` hypotheses are `SbProper P`; `Proper` instances over `=` are dropped.
 - `grind` works up to `~`: `Logic/CTree/SBisimGrind.lean` (Lean-only) rewrites `t ~ u` to the
   quotient equality `sbq t = sbq u`. Use the focused runner rules for bisimulation and the
-  `*_observe` rules when a proof needs the exact successor, including guards.
+  `*_head` rules when a proof needs the exact successor, including guards.
 - Vectors are core `Vector` (`v[i]`, `v.set i x`, `Vector.cons`); `Fin.F1`/`Fin.FS i` are `0`/`i.succ`.
 - `while` and `untilNone` denote native `iter` nodes. Their unfolding laws compare observations,
   not tree syntax, so the child at a visible event is the actual program continuation.

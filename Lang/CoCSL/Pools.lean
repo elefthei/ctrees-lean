@@ -89,11 +89,11 @@ then terminates. What remains is the unfocused pool `[q, p]` at the unchanged st
 
 /-- The parent after both forks returns at once. -/
 private theorem denote_ret_unit_unfold :
-    (denote (.ret ())).observe = .ret ⟨⟩ := by
+    (denote (.ret ())).head = .ret ⟨⟩ := by
   simp [denote, denote_flow]
 
-private theorem sb_of_observe_guard {t u : Completed sE Bn} (h : t.observe = .guard u) : t ~ u := by
-  exact sbisim_trans (sbisim_of_observe_eq (u := .guard u) h) (sb_guard u)
+private theorem sb_of_head_guard {t u : Completed sE Bn} (h : t.head = .guard u) : t ~ u := by
+  exact sbisim_trans (sbisim_of_head_eq (u := .guard u) h) (sb_guard u)
 
 theorem run_nd_two_forks (p q : CProg Unit) (s : SSig) :
     run_nd (.bind (.fork p) fun _ => .bind (.fork q) fun _ => .ret ()) s ~
@@ -101,10 +101,10 @@ theorem run_nd_two_forks (p q : CProg Unit) (s : SSig) :
   rw [run_nd_unfold]
   refine sbisim_trans (interp_schedule_nd_fork sh 0 _ 0
     (fun child : Bool => if child then denote p else denote (.bind (.fork q) fun _ => .ret ()))
-    s (by show (denote (.bind (.fork p) _)).observe = _; rw [denote_fork_bind]; simp)) ?_
+    s (by show (denote (.bind (.fork p) _)).head = _; rw [denote_fork_bind]; simp)) ?_
   refine sbisim_trans (interp_schedule_nd_fork sh 1 _ 1
     (fun child : Bool => if child then denote q else denote (.ret ())) s
-    (by show (denote (.bind (.fork q) _)).observe = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork q) _)).head = _; rw [denote_fork_bind]; simp)) ?_
   refine sbisim_trans (interp_schedule_nd_ret sh 2 _ 2 s denote_ret_unit_unfold) ?_
   rw [run_nd_pool, csl_pool_pair]
   simp [Vector.cons, sbisim_refl]
@@ -116,7 +116,7 @@ theorem run_fair_two_forks (sch : Scheduler) (p q : CProg Unit) (st : sch.sched_
   refine sbisim_trans (run_fair_fork_bind sch p _ st s) ?_
   refine sbisim_trans (interp_schedule_fair_fork sch sh 1 _ 1
     (fun child : Bool => if child then denote q else denote (.ret ())) st s
-    (by show (denote (.bind (.fork q) _)).observe = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork q) _)).head = _; rw [denote_fork_bind]; simp)) ?_
   refine sbisim_trans (interp_schedule_fair_ret sch sh 2 _ 2 st s denote_ret_unit_unfold) ?_
   rw [run_fair_pool, csl_pool_pair]
   simp [Vector.cons, sbisim_refl]
@@ -130,13 +130,13 @@ theorem run_rr_two_forks (p q : CProg Unit) (s : SSig) :
 theorem scheduled_visible_two_forks (p q : CProg Unit) :
     scheduled_visible (.bind (.fork p) fun _ => .bind (.fork q) fun _ => .ret ()) ~
       schedule 2 #v[denote q, denote p] none := by
-  refine sbisim_trans (sb_of_observe_guard (schedule_focused_fork 0 _ 0
+  refine sbisim_trans (sb_of_head_guard (schedule_focused_fork 0 _ 0
     (fun child : Bool => if child then denote p else denote (.bind (.fork q) fun _ => .ret ()))
-    (by show (denote (.bind (.fork p) _)).observe = _; rw [denote_fork_bind]; simp))) ?_
-  refine sbisim_trans (sb_of_observe_guard (schedule_focused_fork 1 _ 1
+    (by show (denote (.bind (.fork p) _)).head = _; rw [denote_fork_bind]; simp))) ?_
+  refine sbisim_trans (sb_of_head_guard (schedule_focused_fork 1 _ 1
     (fun child : Bool => if child then denote q else denote (.ret ()))
-    (by show (denote (.bind (.fork q) _)).observe = _; rw [denote_fork_bind]; simp))) ?_
-  refine sbisim_trans (sb_of_observe_guard (schedule_focused_ret 2 _ 2 denote_ret_unit_unfold)) ?_
+    (by show (denote (.bind (.fork q) _)).head = _; rw [denote_fork_bind]; simp))) ?_
+  refine sbisim_trans (sb_of_head_guard (schedule_focused_ret 2 _ 2 denote_ret_unit_unfold)) ?_
   simp [Vector.cons, sbisim_refl]
 
 /-! ## Native whole-pool return -/
@@ -148,7 +148,7 @@ theorem run_nd_pool_returns (n : Nat) (focus : Option (Fin n)) (s : SSig) :
       Nat.repeat CTree.step (match focus with | none => n | some _ => n.pred)
         (pure (⟨⟩, s) : ctreeW.{0,1} (CSLObs (Nat × Nat)) Bn (PUnit.{2} × SSig)) :=
   interp_schedule_nd_returns sh n _ focus s fun _ =>
-    ⟨0, _, .nil _, by simp [csl_pool, Fin.getElem_fin, denote_ret_unit]⟩
+    ⟨0, _, .nil _, by simp [exposes_iff_head, csl_pool, Fin.getElem_fin, denote_ret_unit]⟩
 
 /-- Native whole-pool return logs each selected slot at its actual shrinking pool size, starting
 from the initial RR cursor. -/
@@ -158,6 +158,6 @@ theorem run_rr_pool_returns (n : Nat) (focus : Option (Fin n)) (cursor : Nat) (s
           (Sum.inr : Nat → CSLObs (Nat × Nat) ⊕ Nat))
         (pure (⟨⟩, s) : ctreeW.{0,1} (CSLObs (Nat × Nat) ⊕ Nat) Bn (PUnit.{2} × SSig)) :=
   interp_schedule_rr_returns sh n _ focus cursor s fun _ =>
-    ⟨0, _, .nil _, by simp [csl_pool, Fin.getElem_fin, denote_ret_unit]⟩
+    ⟨0, _, .nil _, by simp [exposes_iff_head, csl_pool, Fin.getElem_fin, denote_ret_unit]⟩
 
 end CoCSL

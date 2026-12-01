@@ -20,7 +20,7 @@ private def d {I A : Type} (j : I) (e : E.I) (_ : I) : CTree E B (I ⊕ A) :=
   .vis e fun _ => .guard (.ret (.inl j))
 
 example {I A : Type} (j : I) (e : E.I) :
-    observe (.iter j (d (A := A) (B := B) j e)) =
+    head (.iter j (d (A := A) (B := B) j e)) =
       .vis e fun _ => .guard (.guard (.iter j (d j e))) := rfl
 
 example {I S : Type} (i : I) (s : I → CTree E B (I ⊕ R)) (k : R → CTree E B S) :
@@ -50,26 +50,38 @@ end Tower
 /-! Loop presentations, behavioural equality and strong transitions. -/
 
 example : (spin : CTree E B Nat) ≠ .guard spin := nofun
-example : (spin : CTree E B Nat).observe = (guard spin).observe := rfl
+example : (spin : CTree E B Nat).head = (guard spin).head := rfl
 example : (spin : CTree E B Nat) ~ (.guard spin : CTree E B Nat) := sbisim_spin_unfold
 example : ¬ (spin : CTree E B Nat) ~ (spinS : CTree E B Nat) :=
   fun h => spinS_not_isStuck (isStuck_sbisim (sbisim_symm h) spin_isStuck)
 example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
-    (iter i s).observe = (s i >>= iterK s).observe := observe_iter i s
+    (iter i s).head = (s i >>= iterK s).head := head_iter i s
 
 example (p : CTree E B Nat)
     (step : CTree E B Nat → CTree.{0,1} E B (CTree E B Nat ⊕ PUnit.{2})) :
-    (CTree.iter p step : CTree.{0,1} E B PUnit.{2}).observe = (step p >>= iterK step).observe :=
-  observe_iter p step
+    (CTree.iter p step : CTree.{0,1} E B PUnit.{2}).head = (step p >>= iterK step).head :=
+  head_iter p step
 
 example (t : CTree E B Nat) :
-    (CTree.lift t : CTree.{0,1} E B (ULift Nat)).observe = CTreeF.map ULift.up CTree.lift t.observe :=
-  observe_lift t
+    (CTree.lift t : CTree.{0,1} E B (ULift Nat)).head = CTreeF.map ULift.up CTree.lift t.head :=
+  head_lift t
 
 example (t u : CTree E B02 Nat) : trans .tau (CTree.brS2 t u) u := trans_brS2_r
 
 example : trans (.val 2) ((pure 1 : CTree E B Nat) >>= fun x => pure (x + 1)) .stuck :=
   trans_bind_r (trans_ret 1) (trans_ret 2)
+
+example (x : Nat) :
+    trans (.val x) (.iter () (fun _ => .ret (.inr x)) : CTree E B Nat) .stuck :=
+  .iter .val
+
+-- A restart preserves the next label and the exact residual, without inserting a tau.
+example {I : Type} (body : I → CTree E B (I ⊕ Nat)) (i j : I)
+    (restart : body i = .ret (.inl j)) (l : Label E) (u : CTree E B Nat) :
+    trans l (.iter i body) u ↔ trans l (.iter j body) u := by
+  calc
+    trans l (.iter i body) u ↔ trans l (body i >>= iterK body) u := trans_iter
+    _ ↔ trans l (.iter j body) u := by rw [restart]; exact ⟨trans_guard_inv, trans_guard⟩
 
 example : isStuck (CTree.spin : CTree E B Nat) := spin_isStuck
 
@@ -94,7 +106,7 @@ example :
   have loops : (iter ⟨⟩ fun j => iter j k) ~ (spin : CTree E B Nat) :=
     sbisim_iter_codiagonal k ⟨⟩
   have silent := isStuck_sbisim loops spin_isStuck
-  have returns : trans (.val (Sum.inl PUnit.unit : PUnit ⊕ Nat)) (iter ⟨⟩ k) .stuck := Trans_.val
+  have returns : trans (.val (Sum.inl PUnit.unit : PUnit ⊕ Nat)) (iter ⟨⟩ k) .stuck := .iter .val
   obtain ⟨l, u, hu, _, _⟩ := (sbisim_unfold.1 h).2 _ _ returns
   exact silent l u hu
 

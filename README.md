@@ -2,10 +2,13 @@
 
 Choice trees for nondeterministic and effectful programs in Lean 4, based on
 [vellvm/ctrees](https://github.com/vellvm/ctrees). `CTree` is inductive syntax: `iter i step`
-represents a loop, and `map` and `bind` recurse on the syntax. `observe` computes one layer,
-putting a `guard` before each new loop turn.
+represents a loop, and `map` and `bind` recurse on the syntax. Executable schedulers use
+`head` to inspect the next node. The labelled transition relation acts directly on syntax:
+`iter i body` inherits each transition of `body i >>= iterK body`, with the same label and
+residual. Unfolding the loop adds no `tau`.
 
-Use Lean `=` for tree syntax and `t.observe = u.observe` for an exact head and its residuals.
+Use Lean `=` for syntax. The judgment `Exposes t o` identifies the next non-loop constructor
+and its exact children; `exposes_iff_head` connects it to the scheduler's computation.
 Strong bisimulation (`~`) compares labelled transitions; it uses `OrderHom.gfp` from
 `Mathlib.Order.FixedPoints`.
 

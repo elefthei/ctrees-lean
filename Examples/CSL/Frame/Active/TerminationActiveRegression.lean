@@ -199,24 +199,24 @@ theorem proc_parent_head :
 
 theorem step01 : owned_step cfg (act .parent .read) c1 :=
   .inr (.inr (.inr (.inr ⟨.inl (.read 2), fun (v : Nat) => tW (v + 1), .read, (5 : Nat), cfg,
-    ⟨0, _, .nil _, congrArg CTree.observe proc_parent_head⟩, rfl, rfl, rfl⟩)))
+    ⟨0, GuardPrefix.of_head (congrArg CTree.head proc_parent_head)⟩, rfl, rfl, rfl⟩)))
 
 theorem step12 : owned_step c1 (act .parent .write) c2 :=
   .inr (.inr (.inr (.inr ⟨.inl (.write 2 6), fun _ => tE, .write, ⟨⟩,
     set_heap c1 .parent (upd (region 2 5).1 2 6, (region 2 5).2),
-    ⟨0, _, .nil _, rfl⟩, rfl, rfl, rfl⟩)))
+    ⟨0, GuardPrefix.of_head rfl⟩, rfl, rfl, rfl⟩)))
 
 theorem step23 : owned_step c2 (act .parent (.emit (2, 6) 0)) c3 :=
   .inr (.inr (.inr (.inr ⟨.inr (.inr (2, 6)), fun _ => tY, .emit (2, 6) 0, ⟨⟩,
-    emit_cfg c2 .parent (2, 6), ⟨0, _, .nil _, rfl⟩, rfl, rfl, rfl⟩)))
+    emit_cfg c2 .parent (2, 6), ⟨0, GuardPrefix.of_head rfl⟩, rfl, rfl, rfl⟩)))
 
 theorem step34 : owned_step c3 (act .parent .yield) c4 :=
-  .inr (.inl ⟨fun _ => pure ⟨⟩, ⟨0, _, .nil _, rfl⟩, rfl, rfl⟩)
+  .inr (.inl ⟨fun _ => pure ⟨⟩, ⟨0, GuardPrefix.of_head rfl⟩, rfl, rfl⟩)
 
 theorem step45 : owned_step c4 (act .parent .select) c5 := ⟨1, rfl, rfl⟩
 
 theorem step56 : owned_step c5 (act .parent .ret) c6 :=
-  .inr (.inr (.inr (.inl ⟨⟨0, _, .nil _, rfl⟩, rfl, by
+  .inr (.inr (.inr (.inl ⟨⟨0, GuardPrefix.of_head rfl⟩, rfl, by
     unfold c6; congr 2 <;> exact Vector.ext fun i hi => by
       match i, hi with | 0, _ => simp⟩)))
 

@@ -902,7 +902,7 @@ theorem x_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 
     qnext q P Q (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ qnext q P Q (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  qnext_sb hP hQ (sbisim_of_observe_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  qnext_sb hP hQ (sbisim_of_head_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem u_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -912,7 +912,7 @@ theorem u_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 
     quntil q P Q (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ quntil q P Q (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  quntil_sb hP hQ (sbisim_of_observe_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  quntil_sb hP hQ (sbisim_of_head_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem ag_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -921,7 +921,7 @@ theorem ag_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n +
     entails (AG φ) (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ entails (AG φ) (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sbisim_of_observe_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  proper_entails_meq _ (sbisim_of_head_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem eg_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn)
@@ -930,7 +930,7 @@ theorem eg_csl_fair_until_none_unfold {A : Type} (n : Nat) (ts : Pool sE Bn (n +
     entails (EG φ) (FAIR (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) st
       (memory, (ctx, c))) w ↔ entails (EG φ) (FAIR (n + 1) (ts.set i (denote_flow body >>=
       until_tail body K)) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sbisim_of_observe_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
+  proper_entails_meq _ (sbisim_of_head_eq (interp_fair_until_none sch n ts i body K st (memory, (ctx, c))))
 
 theorem x_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (test : CExp)
     (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -942,7 +942,7 @@ theorem x_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
       => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  qnext_sb hP hQ (sbisim_of_observe_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
+  qnext_sb hP hQ (sbisim_of_head_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
 
 theorem u_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (test : CExp)
     (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -954,7 +954,7 @@ theorem u_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  quntil_sb hP hQ (sbisim_of_observe_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
+  quntil_sb hP hQ (sbisim_of_head_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx, c))))
 
 theorem ag_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
@@ -964,7 +964,7 @@ theorem ag_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sbisim_of_observe_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
+  proper_entails_meq _ (sbisim_of_head_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
     c))))
 
 theorem eg_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
@@ -975,7 +975,7 @@ theorem eg_csl_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
       value => if is_true value then denote_flow body >>= fun flow =>
       (match flow with | none => K none | some _ => .guard (denote_flow (.while test body) >>= K))
       else K (some ()))) (some i) st (memory, (ctx, c))) w :=
-  proper_entails_meq _ (sbisim_of_observe_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
+  proper_entails_meq _ (sbisim_of_head_eq (interp_fair_while_unfold sch n ts i test body K st (memory, (ctx,
     c))))
 
 theorem x_csl_fair_exp_lit (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (value : Nat)

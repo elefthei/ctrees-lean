@@ -37,8 +37,8 @@ inductive simL (ER : event_rel E) (RV : X → X → Prop) : Label.{u,v} E → La
 def can_trans (t : CTree.{u,v} E B X) : Prop := ∃ l t', trans l t t'
 
 private theorem can_trans_toTree (t : CTree.{u,v} E B X) :
-    can_trans t.observe.toTree ↔ can_trans t := by
-  simp only [can_trans, CTree.trans, observe_toTree]
+    can_trans t.head.toTree ↔ can_trans t := by
+  exact exists_congr fun _ => exists_congr fun _ => trans_iff_of_head_eq (head_toTree _)
 
 /-- Conditional LTS simulation: forward always, backward only from a tree that can transition. -/
 def csimF (ER : event_rel E) (RV : X → X → Prop) :
@@ -151,28 +151,29 @@ variable {E B : Effect.{u}} {X Y : Type (max u v)}
 
 /-- A finite chain of `guard`s ending in a visible `step`: a hidden branch visible to `trans`. -/
 inductive guards_to_step : CTree.{u,v} E B X → Prop
-  | step (t u : CTree.{u,v} E B X) : t.observe = .step u → guards_to_step t
-  | guard (t u : CTree.{u,v} E B X) : t.observe = .guard u → guards_to_step u → guards_to_step t
+  | step (t u : CTree.{u,v} E B X) : Exposes t (.step u) → guards_to_step t
+  | guard (t u : CTree.{u,v} E B X) : Exposes t (.guard u) → guards_to_step u → guards_to_step t
 
 /-- A guarded-step prefix can transition. -/
 theorem guards_to_step_can_trans (t : CTree.{u,v} E B X) (h : guards_to_step t) : can_trans t := by
   induction h with
-  | step t u H => exact ⟨.tau, u, show Trans_ _ t.observe _ by rw [H]; exact .step⟩
+  | step t u H => exact ⟨.tau, u, H.trans_iff.2 (trans_step u)⟩
   | guard t u H _ ih =>
     obtain ⟨l, v, ht⟩ := ih
-    exact ⟨l, v, show Trans_ _ t.observe _ by rw [H]; exact .guard ht⟩
+    exact ⟨l, v, H.trans_iff.2 (trans_guard ht)⟩
 
 /-- A leading guard preserves a guarded-step prefix. -/
 theorem guards_to_step_guard (t : CTree.{u,v} E B X) (h : guards_to_step t) :
     guards_to_step (.guard t) :=
-  .guard _ t (observe_guard t) h
+  .guard _ t (.node (.guard t)) h
 
 /-- Binding preserves a guarded-step prefix. -/
 theorem guards_to_step_bind (t : CTree.{u,v} E B X) (k : X → CTree.{u,v} E B Y) (h : guards_to_step t) :
     guards_to_step (t >>= k) := by
   induction h with
-  | step t u H => exact .step _ (u >>= k) (by rw [observe_bind, H]; rfl)
-  | guard t u H _ ih => exact .guard _ (u >>= k) (by rw [observe_bind, H]; rfl) ih
+  | step t u H => exact .step _ (u >>= k) (exposes_iff_head.2 (by rw [head_bind, H.head_eq]; rfl))
+  | guard t u H _ ih =>
+    exact .guard _ (u >>= k) (exposes_iff_head.2 (by rw [head_bind, H.head_eq]; rfl)) ih
 
 end GuardsToStep
 
@@ -203,34 +204,38 @@ theorem framableF_mono {A : Type (max u v)} {R S : CTree.{u,v} E B A → Prop} (
 
 /-- Monotone observation operator for framability. -/
 def fframable {A : Type (max u v)} : Pred (CTree.{u,v} E B A) →o Pred (CTree.{u,v} E B A) where
-  toFun R t := framableF okE R t.observe
-  monotone' _ _ h _ H := framableF_mono okE h H
+  toFun R t := ∀ o, Exposes t o → framableF okE R o
+  monotone' _ _ h _ H o ho := framableF_mono okE h (H o ho)
+
+theorem fframable_iff_head {A : Type (max u v)} (R : Pred (CTree.{u,v} E B A)) (t : CTree E B A) :
+    fframable okE R t ↔ framableF okE R t.head := forall_exposes_iff
 
 /-- Trees with admissible events and guarded hidden branches; closed under bind and iteration. -/
 def Framable {A : Type (max u v)} : CTree.{u,v} E B A → Prop := (fframable okE).gfp
 
 /-- Expose exactly one framable node. -/
 theorem framable_unfold {A : Type (max u v)} (t : CTree.{u,v} E B A) :
-    Framable okE t ↔ framableF okE (Framable okE) t.observe :=
-  ⟨fun h => gfp_pfp (b := fframable okE) t h, fun h => b_chain (gfp_chain (fframable okE)) t h⟩
+    Framable okE t ↔ framableF okE (Framable okE) t.head :=
+  ⟨fun h => (fframable_iff_head okE _ t).1 (gfp_pfp (b := fframable okE) t h),
+   fun h => b_chain (gfp_chain (fframable okE)) t ((fframable_iff_head okE _ t).2 h)⟩
 
 /-- Returns are framable. -/
 theorem fr_ret {A : Type (max u v)} (x : A) : Framable okE (pure x : CTree.{u,v} E B A) :=
-  (framable_unfold okE _).2 (by rw [observe_pure]; exact .ret x)
+  (framable_unfold okE _).2 (by rw [head_pure]; exact .ret x)
 
 /-- Stuck trees are framable. -/
 theorem fr_stuck {A : Type (max u v)} : Framable okE (.stuck : CTree.{u,v} E B A) :=
-  (framable_unfold okE _).2 (by rw [observe_stuck]; exact .stuck)
+  (framable_unfold okE _).2 (by rw [head_stuck]; exact .stuck)
 
 /-- A leading guard preserves framability. -/
 theorem fr_guard {A : Type (max u v)} (t : CTree.{u,v} E B A) (h : Framable okE t) :
     Framable okE (.guard t) :=
-  (framable_unfold okE _).2 (by rw [observe_guard]; exact .guard t h)
+  (framable_unfold okE _).2 (by rw [head_guard]; exact .guard t h)
 
 /-- An admissible event with framable continuations is framable. -/
 theorem fr_vis {A : Type (max u v)} (e : E.I) (k : E.O e → CTree.{u,v} E B A) (he : okE e)
     (hk : ∀ x, Framable okE (k x)) : Framable okE (.vis e k) :=
-  (framable_unfold okE _).2 (by rw [observe_vis]; exact .vis e k he hk)
+  (framable_unfold okE _).2 (by rw [head_vis]; exact .vis e k he hk)
 
 /-- Bind preserves framability into every chain stage. -/
 theorem framable_bind_chain {X A : Type (max u v)} {R : Pred (CTree.{u,v} E B A)}
@@ -242,12 +247,12 @@ theorem framable_bind_chain {X A : Type (max u v)} {R : Pred (CTree.{u,v} E B A)
       hT R hR t k ht fun x => Pred.sInf_apply.1 (hk x) R hR) ?_ R hR
   intro R hR IH t k ht hk
   have hk' : ∀ x, R (k x) := fun x => b_chain hR _ (hk x)
-  show framableF okE R (t >>= k).observe
-  rw [observe_bind]
+  apply (fframable_iff_head okE R _).2
+  rw [head_bind]
   have ht := (framable_unfold okE t).1 ht
-  generalize t.observe = ot at ht ⊢
+  generalize t.head = ot at ht ⊢
   cases ht with
-  | ret x => exact hk x
+  | ret x => exact (fframable_iff_head okE R _).1 (hk x)
   | stuck => exact .stuck
   | step t ht => exact .step _ (IH t k ht hk')
   | guard t ht => exact .guard _ (IH t k ht hk')
@@ -265,14 +270,12 @@ theorem framable_iter {I A : Type (max u v)} (body : I → CTree.{u,v} E B (I �
     (h : ∀ i, Framable okE (body i)) : ∀ i, Framable okE (CTree.iter i body) := by
     coinduction R hR IH
     intro i
-    show framableF okE R (CTree.iter i body).observe
-    rw [observe_iter]
+    apply (fframable_iff_head okE R _).2
+    rw [head_iter, ← fframable_iff_head]
     refine framable_bind_chain okE (.step hR) (body i) _ (h i) ?_
     rintro (i' | a)
-    · show framableF okE R (CTree.guard _).observe
-      rw [observe_guard]; exact .guard _ (IH i')
-    · show framableF okE R (pure a : CTree.{u,v} E B A).observe
-      rw [observe_pure]; exact .ret a
+    · exact (fframable_iff_head okE R _).2 (.guard _ (IH i'))
+    · exact (fframable_iff_head okE R _).2 (.ret a)
 
 end Framable
 
@@ -294,16 +297,16 @@ inductive csim_shape {E B : Effect.{u}} {X : Type (max u v)} (ER : event_rel E) 
 section StructuralSimulation
 variable {E B : Effect.{u}} {X : Type (max u v)} (ER : event_rel E) (RV : X → X → Prop)
   (S : CTree.{u,v} E B X → CTree.{u,v} E B X → Prop)
-  (Hshape : ∀ t t', S t t' → csim_shape ER RV S t.observe t'.observe)
+  (Hshape : ∀ t t', S t t' → csim_shape ER RV S t.head t'.head)
 include Hshape
 
-/-- Structural matching transports a transition forward by finite induction on `Trans_`. -/
+/-- Structural matching transports a transition forward by induction on its derivation. -/
 theorem csim_shape_trans_l {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR : Chain (csimF ER RV) R)
     (HS : ∀ t t', S t t' → R t t') :
-    ∀ l ot (u : CTree.{u,v} E B X), Trans_ l ot u → ∀ ot', csim_shape ER RV S ot ot' →
-      ∃ l' u', Trans_ l' ot' u' ∧ simL ER RV l l' ∧ R u u' := by
+    ∀ l ot (u : CTree.{u,v} E B X), HeadStep l ot u → ∀ ot', csim_shape ER RV S ot ot' →
+      ∃ l' u', HeadStep l' ot' u' ∧ simL ER RV l l' ∧ R u u' := by
   intro l ot u ht
-  induction ht with
+  induction ht using HeadStep.induct with
   | br x _ ih =>
     intro ot' hsh
     cases hsh with
@@ -334,12 +337,12 @@ theorem csim_shape_trans_l {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR
 /-- Structural matching transports a transition backward when the source can transition. -/
 theorem csim_shape_trans_r {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR : Chain (csimF ER RV) R)
     (HS : ∀ t t', S t t' → R t t') :
-    ∀ l' ot' (u' : CTree.{u,v} E B X), Trans_ l' ot' u' → ∀ ot, csim_shape ER RV S ot ot' →
-      can_trans ot.toTree → ∃ l u, Trans_ l ot u ∧ simL ER RV l l' ∧ R u u' := by
+    ∀ l' ot' (u' : CTree.{u,v} E B X), HeadStep l' ot' u' → ∀ ot, csim_shape ER RV S ot ot' →
+      can_trans ot.toTree → ∃ l u, HeadStep l ot u ∧ simL ER RV l l' ∧ R u u' := by
   have hstuck : ¬ can_trans (.stuck : CTree.{u,v} E B X) :=
     fun ⟨_, _, h⟩ => trans_stuck_inv h
   intro l' ot' u' ht
-  induction ht with
+  induction ht using HeadStep.induct with
   | br x _ ih =>
     intro ot hsh hc
     cases hsh with
@@ -374,15 +377,21 @@ theorem csim_shape_trans_r {R : Rel (CTree.{u,v} E B X) (CTree.{u,v} E B X)} (hR
     | stuck => exact (hstuck hc).elim
     | ret x _ hx => exact ⟨.val x, .stuck, .val, .val _ _ hx, csim_stuck_l ER RV hR _⟩
 
-/-- Every invariant pair with matching observations is a simulation, by finite induction on
-`Trans_`. -/
+/-- Every invariant pair with matching layers is a conditional simulation. -/
 theorem csim_structural : ∀ t t', S t t' → csim ER RV t t' := by
   refine gfp_prop (b := csimF ER RV) (P := fun R => ∀ t t', S t t' → R t t')
     (tower (fun T hT t t' h => Rel.sInf_apply.2 fun R hR => hT R hR t t' h) ?_)
   intro R hR IH t t' h
-  exact ⟨fun l u ht => csim_shape_trans_l ER RV S Hshape hR IH l _ u ht _ (Hshape _ _ h),
-    fun hc l' u' ht' => csim_shape_trans_r ER RV S Hshape hR IH l' _ u' ht' _ (Hshape _ _ h)
-      ((can_trans_toTree _).2 hc)⟩
+  constructor
+  · intro l u ht
+    obtain ⟨l', u', ht', hl, hr⟩ :=
+      csim_shape_trans_l ER RV S Hshape hR IH l _ u (trans_iff_headStep.1 ht) _ (Hshape _ _ h)
+    exact ⟨l', u', trans_iff_headStep.2 ht', hl, hr⟩
+  · intro hc l' u' ht'
+    obtain ⟨l, u, ht, hl, hr⟩ :=
+      csim_shape_trans_r ER RV S Hshape hR IH l' _ u' (trans_iff_headStep.1 ht') _ (Hshape _ _ h)
+        ((can_trans_toTree _).2 hc)
+    exact ⟨l, u, trans_iff_headStep.2 ht, hl, hr⟩
 
 end StructuralSimulation
 

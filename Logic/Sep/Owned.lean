@@ -130,7 +130,7 @@ def erase_action_label (a : OwnedAction) (post : ManagedHeap) :
   | _ => none
 
 /-- A thread reaches the non-guard head `u` after finitely many guards. -/
-def headed (t u : Thread sE Bn) : Prop := ∃ n, HeadAfter n t u.observe
+def headed (t u : Thread sE Bn) : Prop := ∃ n, GuardPrefix n t u
 
 /-- One primitive on the owner's local heap. Allocation has no rule; failed primitives have no
 result. -/
@@ -533,10 +533,10 @@ theorem headed_equ (t t' u : Thread sE Bn) : t = t' → headed t u → headed t'
 /-- A finite head of a self-guarded tree is itself guarded: it cannot expose a primitive or a
 return. -/
 theorem self_guard_headed_guard (t u : Thread sE Bn) :
-    t.observe = .guard t → headed t u → ∃ v, u.observe = .guard v := by
+    t.head = .guard t → headed t u → ∃ v, u.head = .guard v := by
   rintro hself ⟨_, z, path, hz⟩
-  obtain ⟨v, hv⟩ := GuardDiverges.of_self_guard hself _ z path
-  exact ⟨v, hz.symm.trans hv⟩
+  obtain ⟨v, hv⟩ := GuardDiverges.iff_head.mp (GuardDiverges.of_self_guard hself) _ z path
+  exact ⟨v, (sameHead_iff.mp hz).symm.trans hv⟩
 
 theorem sel_step_equ (c d : OwnedCfg) (n : Nat) (v w : Pool sE Bn (n + 1))
     (g : Vector Side (n + 1)) (a : OwnedAction) (c' : OwnedCfg) :

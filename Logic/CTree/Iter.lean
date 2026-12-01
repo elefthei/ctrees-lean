@@ -130,7 +130,7 @@ theorem ret_iter_wf (Ri : I → World E → Prop) (Rv : I × World E → I × Wo
   refine hwf.induction (C := fun p => Ri p.1 p.2 → entails (.ret P) (CTree.iter p.1 body) p.2)
     (i, w) ?_ hinv
   rintro ⟨i, w⟩ ih hinv
-  apply (entails_of_observe_eq _ (observe_iter _ _)).2
+  apply (entails_of_head_eq _ (head_iter _ _)).2
   exact hbody i w hinv _ fun j z hj hv => ih (j, z) hv hj
 
 /-- Visible iteration retains the real `step` at every continuing leaf; both path quantifiers and
@@ -146,7 +146,7 @@ theorem u_iterS_wf {q : Ticlq} (Ri : I → World E → Prop) (Rv : I × World E 
   refine hwf.induction
     (C := fun p => Ri p.1 p.2 → entails (.cu q φ ψ) (CTree.iterS body p.1) p.2) (i, w) ?_ hinv
   rintro ⟨i, w⟩ ih hinv
-  apply (entails_of_observe_eq _ (observe_iterS _ _)).2
+  apply (entails_of_head_eq _ (head_iterS _ _)).2
   exact hbody i w hinv (fun j => .guard (CTree.iterS body j)) fun j z hj hv =>
     (proper_entails_meq _ (sb_guard _)).2 (ih (j, z) hv hj)
 
@@ -163,7 +163,7 @@ theorem n_iter_prefix {q : Ticlq} (Ri : I → World E → Prop) (Rv : I → I �
     entails (.cx q φ ψ) (CTree.iter i k) w := by
   induction i using hwf.induction generalizing w with
   | _ i ih =>
-  apply (entails_of_observe_eq _ (observe_iter _ _)).2
+  apply (entails_of_head_eq _ (head_iter _ _)).2
   rcases H i w hi with h | h
   · exact ticll_bind_l h
   · refine ticl_bind_ret h fun lr w' ⟨j, hlr, hj, hv⟩ => ?_
@@ -176,7 +176,7 @@ theorem u_iter_next {q : Ticlq} (R : I → World E → Prop) {i : I} {w : World 
     (hbody : entails (.cu q φ (.ret fun (lr : I ⊕ X) w => ∃ i', lr = .inl i' ∧ R i' w)) (k i) w)
     (hnext : ∀ i w, R i w → entails (.cu q φ ψ) (CTree.iter i k) w) :
     entails (.cu q φ ψ) (CTree.iter i k) w := by
-  apply (entails_of_observe_eq _ (observe_iter _ _)).2
+  apply (entails_of_head_eq _ (head_iter _ _)).2
   refine u_bind_r hbody fun lr w' ⟨j, hlr, hj⟩ => ?_
   subst hlr
   exact (proper_entails_meq _ (sb_guard _)).2 (hnext j w' hj)
@@ -214,7 +214,7 @@ theorem u_iter_prefix {q : Ticlq} (R : I → World E → Prop)
   refine hwf.induction (C := fun p => NotDone p.2 → R p.1 p.2 →
     entails (.cu q φ ψ) (CTree.iter p.1 k) p.2) (i, w) ?_ hd hR
   rintro ⟨i, w⟩ ih hd hR
-  apply (entails_of_observe_eq _ (observe_iter _ _)).2
+  apply (entails_of_head_eq _ (head_iter _ _)).2
   rcases hbody i w hd hR with h | h
   · exact ticll_bind_l h
   · refine u_bind_r h fun lr w' ⟨j, hlr, hd', hj, hv⟩ => ?_
@@ -247,7 +247,7 @@ theorem u_iter {q : Ticlq} (Inv : I → World E → Prop) (Rv : I × World E →
   refine hwf.induction (C := fun p => Inv p.1 p.2 → entails (.cu q φ ψ) (CTree.iter p.1 k) p.2)
     (i, w) ?_ hinv
   rintro ⟨s, z⟩ ih hinv
-  apply (entails_of_observe_eq _ (observe_iter _ _)).2
+  apply (entails_of_head_eq _ (head_iter _ _)).2
   refine u_bind_r (hbody s z hinv) fun lr w' h => ?_
   cases lr with
   | inl s' => exact (proper_entails_meq _ (sb_guard _)).2 (ih (s', w') h.2 h.1)
@@ -282,9 +282,9 @@ theorem ag_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CT
   intro i w hR
   obtain ⟨hφ, -, ⟨k', wk, tr⟩, hn⟩ := H i w hR
   have hRp := agc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) RR hRR
-  have he := observe_iter i k
-  apply (proper_ax_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_observe_eq he)).2
-  refine ⟨(entails_of_observe_eq φ he).1 hφ, ?_, fun t' w' htr => ?_⟩
+  have he := head_iter i k
+  apply (proper_ax_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_head_eq he)).2
+  refine ⟨(entails_of_head_eq φ he).1 hφ, ?_, fun t' w' htr => ?_⟩
   · exact can_step_bind_l tr (ticl_not_done _ (hn _ _ tr))
   · rcases ktrans_bind_inv htr with ⟨t₀, tr₀, -, rfl⟩ | ⟨y, w₀, tr₀, -, -⟩
     · refine ag_bind_chain hRR (hn _ _ tr₀) fun lr z ⟨j, hlr, hj⟩ => ?_
@@ -307,9 +307,9 @@ theorem eg_iter (R : I → World E → Prop) {i : I} {w : World E} {k : I → CT
   intro i w hR
   obtain ⟨hφ, -, k', wk, tr, hn⟩ := H i w hR
   have hRp := egc_chain_proper (P := entails φ) (fun _ _ _ h => hP _ h) RR hRR
-  have he := observe_iter i k
-  apply (proper_ex_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_observe_eq he)).2
-  refine ⟨(entails_of_observe_eq φ he).1 hφ, _, wk, ktrans_bind_l tr (ticl_not_done _ hn),
+  have he := head_iter i k
+  apply (proper_ex_equ (P := entails φ) (Q := RR) (fun _ _ _ h => hP _ h) hRp (sbisim_of_head_eq he)).2
+  refine ⟨(entails_of_head_eq φ he).1 hφ, _, wk, ktrans_bind_l tr (ticl_not_done _ hn),
     eg_bind_chain hRR hn fun lr z ⟨j, hlr, hj⟩ => ?_⟩
   subst hlr
   exact (hRp _ _ _ (sb_guard _)).2 (CIH hj)

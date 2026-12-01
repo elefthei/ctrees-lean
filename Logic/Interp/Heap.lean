@@ -143,7 +143,7 @@ section AllocSearch
 variable {F B : Effect.{0}} {Sig : Type}
 
 theorem unfold_alloc_search (h : Heap) (size candidate : Nat) (aux : Sig) :
-    (alloc_search (F := F) (B := B) h size candidate aux).observe =
+    (alloc_search (F := F) (B := B) h size candidate aux).head =
       match size with
       | 0 => .stuck
       | _ + 1 =>
@@ -153,7 +153,7 @@ theorem unfold_alloc_search (h : Heap) (size candidate : Nat) (aux : Sig) :
   cases size with
   | zero => rfl
   | succ n =>
-    rw [alloc_search, observe_iter]
+    rw [alloc_search, head_iter]
     split <;> rfl
 
 /-- The search from `start` is exactly `base - start` guards before the first fit `base`. -/
@@ -168,7 +168,7 @@ theorem alloc_search_guards (h : Heap) (size start base : Nat) (aux : Sig) :
   induction distance generalizing start with
   | zero =>
     obtain rfl : start = base := by omega
-    apply GuardPrefix.of_observe
+    apply GuardPrefix.of_head
     simp [unfold_alloc_search, (block_freeb_spec _ _ _).2 Free]
   | succ distance ih =>
     have Test : block_freeb h start (size + 1) = false := by
@@ -194,10 +194,11 @@ theorem alloc_search_no_space_guards (h : Heap) (size start : Nat) (aux : Sig) :
   intro Pos Full
   obtain ⟨size, rfl⟩ : ∃ n, size = n + 1 := ⟨size - 1, by omega⟩
   have next (c : Nat) (hn : ¬ block_free h c (size + 1)) :
-      (alloc_search (F := F) (B := B) h (size + 1) c aux).observe =
+      (alloc_search (F := F) (B := B) h (size + 1) c aux).head =
         .guard (alloc_search h (size + 1) (c + 1) aux) := by
     simp [unfold_alloc_search, show ¬ block_freeb h c (size + 1) = true from
       fun hb => hn ((block_freeb_spec _ _ _).1 hb)]
+  apply GuardDiverges.iff_head.mpr
   intro n z path
   induction n generalizing start with
   | zero =>

@@ -114,7 +114,7 @@ private theorem framable_guards {E B : Effect.{u}} {A : Type u} (okE : E.I → P
     {n : Nat} {t z : CTree.{u,0} E B A} (p : GuardPath n t z) :
     Framable okE t → Framable okE z := by
   intro H
-  induction p with
+  induction p using GuardPath.induct with
   | nil => exact H
   | cons hg _ ih =>
     rw [framable_unfold, hg] at H
@@ -124,19 +124,19 @@ private theorem headed_framable (r : ManagedHeap) (t u : Thread sE Bn) :
     Framable (okE_thread (prim_addr_ok r)) t → headed t u →
       Framable (okE_thread (prim_addr_ok r)) u := by
   rintro Ht ⟨_, _, p, hz⟩
-  rw [framable_unfold, ← hz]
+  rw [framable_unfold, ← sameHead_iff.mp hz]
   exact (framable_unfold _ _).1 (framable_guards _ p Ht)
 
 private theorem framable_vis_inv {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop) (e : E.I)
     (k : E.O e → CTree.{u,0} E B A) : Framable okE (.vis e k) → okE e ∧ ∀ x, Framable okE (k x) := by
   intro H
-  rw [framable_unfold, observe_vis] at H
+  rw [framable_unfold, head_vis] at H
   cases H with | vis _ _ he hk => exact ⟨he, hk⟩
 
 private theorem framable_step_inv {E B : Effect.{u}} {A : Type u} (okE : E.I → Prop)
     (t : CTree.{u,0} E B A) : Framable okE (.step t) → Framable okE t := by
   intro H
-  rw [framable_unfold, observe_step] at H
+  rw [framable_unfold, head_step] at H
   cases H with | step _ H => exact H
 
 private theorem exp_framable (r : ManagedHeap) (e : CExp) :

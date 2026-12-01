@@ -157,7 +157,7 @@ theorem interp_nd_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
   rw [source_raw_var]
   refine sbisim_trans (interp_nd_get_ctx n ts i _ s) ?_
   simp only [h]
-  exact sbisim_of_observe_eq (u := .stuck) (interp_schedule_nd_stuck_set sh n ts i s)
+  exact sbisim_of_head_eq (u := .stuck) (interp_schedule_nd_stuck_set sh n ts i s)
 
 /-! ## Focused source instructions under the nondeterministic runner -/
 
@@ -235,24 +235,24 @@ theorem interp_nd_source_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 
         (some i.succ) σ := by
   grind
 
-theorem interp_nd_focus_set_observe_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
-    (σ : SSig) {t u : Thread sE Bn} (ho : t.observe = u.observe) :
-    (interp_schedule_nd sh (n + 1) (ts.set i t) (some i) σ).observe =
-      (interp_schedule_nd sh (n + 1) (ts.set i u) (some i) σ).observe :=
-  interp_stateL_observe_eq sh (project_scheduled_observe_eq
-    (schedule_policy_focus_set_observe_eq nd_scheduler n ts i _ ho)) σ
+theorem interp_nd_focus_set_head_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (σ : SSig) {t u : Thread sE Bn} (ho : t.head = u.head) :
+    (interp_schedule_nd sh (n + 1) (ts.set i t) (some i) σ).head =
+      (interp_schedule_nd sh (n + 1) (ts.set i u) (some i) σ).head :=
+  interp_stateL_head_eq sh (project_scheduled_head_eq
+    (schedule_policy_focus_set_head_eq nd_scheduler n ts i _ ho)) σ
 
 theorem interp_nd_source_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1))
     (i : Fin (n + 1)) (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (σ : SSig) :
-    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ).observe =
+    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) σ).head =
       (interp_schedule_nd sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
           | none => K none
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
-        (some i) σ).observe := by
-  apply interp_nd_focus_set_observe_eq n ts i σ
+        (some i) σ).head := by
+  apply interp_nd_focus_set_head_eq n ts i σ
   exact source_raw_until body K
 
 /-! ## Handler-resolved equations -/
@@ -449,7 +449,7 @@ theorem exact_source_until {A : Type} (body : CProg (Option A)) (K : Option Unit
     segment_to sh csl_equ (denote_flow body >>= until_tail body K) σ logs target σ' →
     segment_to sh csl_equ (denote_flow (.untilNone body) >>= K) σ logs target σ' := by
   rintro ⟨r, hs, ht⟩
-  exact ⟨r, .equ (source_raw_until body K) hs rfl, ht⟩
+  exact ⟨r, .of_head_eq (source_raw_until body K) hs, ht⟩
 
 theorem exact_source_read (a v : Nat) (K : Option Nat → Thread sE Bn) (h allocs : Heap)
     (ctx : Ctx) (c : Nat) (logs : List (CSLObs (Nat × Nat))) (target : Thread sE Bn)

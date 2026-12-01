@@ -373,7 +373,7 @@ private theorem finite_log_runner (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 
   have Hr := prim_reflect_joined g[j] c e Hwf Hok Haddr
   simp only [Hp] at Hr
   rw [owned_interp_pool c Hpool]
-  refine sbisim_trans (interp_schedule_nd_user sh n v j e k _ (congrArg CTree.observe Hnode)) ?_
+  refine sbisim_trans (interp_schedule_nd_user sh n v j e k _ (congrArg CTree.head Hnode)) ?_
   rw [Hr, Hlog, emit_list_cons, emit_list_nil, lift_vis, vis_bind]
   refine sbisim_vis_id _ _ _ fun _ => ⟨?_, rfl⟩
   exact owned_interp_equ (set_pool d (mk_pool (n + 1) (v.set j (k y)) g (some j))) out Hout
@@ -569,7 +569,7 @@ theorem var_missing_get : det_act exm0 (act .child .get) exm1 :=
     (by exact denote_var_bind "x" _) (by rfl) (by oequ)
 
 theorem var_missing_stuck (a : OwnedAction) (c' : OwnedCfg) : ¬ owned_step exm1 a c' :=
-  fun H => focus_step_head_stuck exm1 0 #v[.stuck] #v[.child] 0 0 a c' ⟨_, .nil _, rfl⟩
+  fun H => focus_step_head_stuck exm1 0 #v[.stuck] #v[.child] 0 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩
     ((owned_step_focus exm1 0 _ _ 0 a c' rfl).1 H)
 
 theorem var_missing_run_nd :

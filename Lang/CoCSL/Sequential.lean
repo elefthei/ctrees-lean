@@ -99,12 +99,12 @@ theorem instr_flow_ret {A : Type} (value : A) (s : SSig) :
 /-- A user-event head runs its handler, then the standalone erased continuation. -/
 theorem instr_flow_head {A : Type} (p : CProg A) (e : sE.I)
     (k : sE.O e → CTree.{0,0} CEff Bn (Option A)) (s : SSig) :
-    (denote_flow p).observe = .vis (.inr (.inr e)) k →
+    (denote_flow p).head = .vis (.inr (.inr e)) k →
     instr_flow_erased p s ~
       (sh e s >>= fun r => interp_state sh (interp_thread (k r.1)) r.2) := by
   intro Hp
-  refine sbisim_trans (sbisim_of_observe_eq ?_) (interp_state_thread_user sh e k s)
-  simp only [instr_flow_erased, interp_thread, interp_yield, observe_interp_state, observe_interp, Hp, observe_vis]
+  refine sbisim_trans (sbisim_of_head_eq ?_) (interp_state_thread_user sh e k s)
+  simp only [instr_flow_erased, interp_thread, interp_yield, head_interp_state, head_interp, Hp, head_vis]
 
 /-- Read an owned cell and continue with its value in the standalone erased run. -/
 theorem instr_flow_read {A : Type} (a v : Nat) (k : Nat → CProg A) (s : SSig) :
@@ -448,7 +448,7 @@ theorem run_nd_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (s : SSig
   rw [run_nd_unfold]
   refine sbisim_trans (interp_schedule_nd_fork sh 0 _ 0
     (fun child : Bool => if child then denote p else denote (next ())) s
-    (by show (denote (.bind (.fork p) next)).observe = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork p) next)).head = _; rw [denote_fork_bind]; simp)) ?_
   exact sbisim_refl _
 
 -- Not ported: the `flow_head` Ltac (each head equation is proved by `simp` on the denotation).

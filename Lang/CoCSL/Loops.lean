@@ -88,7 +88,7 @@ A configuration is Rocq's dependent `{ n : nat & (pool sE Bn (S n) * (Fin.t (S n
 section Runners
 variable {G : Type} {o : Option (Type 1)}
 
-private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
+private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.head = unf.head)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
     (ltG : G → G → Prop) (φ : TiclL (writerE (CSLObs (Nat × Nat))))
@@ -107,14 +107,14 @@ private theorem u_nd_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loo
     (fun c : (n : Nat) × Pool sE Bn (n + 1) × Fin (n + 1) × SSig =>
       interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 loop) (some c.2.2.1) c.2.2.2)
     (fun c => interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2)
-    (fun _ => sbisim_of_observe_eq (interp_nd_focus_set_observe_eq _ _ _ _ hshape))
+    (fun _ => sbisim_of_head_eq (interp_nd_focus_set_head_eq _ _ _ _ hshape))
     (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) ltG φ ψ hwf
     (fun g c w h => quntil_mono_r (fun _ _ h => h.imp_right
         fun ⟨g', n', ts', i', σ', hi, hl, ht⟩ => ⟨g', ⟨n', ts', i', σ'⟩, hi, hl, ht⟩) _ _
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2 w h))
     g ⟨n, ts, i, σ⟩ w hinv
 
-private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
+private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.head = unf.head)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
     (ltG : G → G → Prop) (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
@@ -137,7 +137,7 @@ private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loo
         c.2.2.2.2)
     (fun c => interp_schedule_rr sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2.1
         c.2.2.2.2)
-    (fun _ => sbisim_of_observe_eq (interp_fair_focus_set_observe_eq rr_scheduler _ _ _ _ _ hshape))
+    (fun _ => sbisim_of_head_eq (interp_fair_focus_set_head_eq rr_scheduler _ _ _ _ _ hshape))
     (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) ltG φ ψ hwf
     (fun g c w h => quntil_mono_r (fun _ _ h => h.imp_right
         fun ⟨g', n', ts', i', cursor', σ', hi, hl, ht⟩ =>
@@ -145,7 +145,7 @@ private theorem u_rr_loop_wf (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loo
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2 w h))
     g ⟨n, ts, i, cursor, σ⟩ w hinv
 
-private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
+private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.head = unf.head)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → SSig →
       World (writerE (CSLObs (Nat × Nat))) → Prop)
     (φ : TiclL (writerE (CSLObs (Nat × Nat))))
@@ -165,14 +165,14 @@ private theorem g_nd_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.o
     (fun c : (n : Nat) × Pool sE Bn (n + 1) × Fin (n + 1) × SSig =>
       interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 loop) (some c.2.2.1) c.2.2.2)
     (fun c => interp_schedule_nd sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2)
-    (fun _ => sbisim_of_observe_eq (interp_nd_focus_set_observe_eq _ _ _ _ hshape))
+    (fun _ => sbisim_of_head_eq (interp_nd_focus_set_head_eq _ _ _ _ hshape))
     (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2) φ
     (fun g c w h => qnext_mono_r (quntil_mono_r fun _ _ h => h.imp_left
         fun ⟨g', n', ts', i', σ', hi, ht⟩ => ⟨g', ⟨n', ts', i', σ'⟩, hi, ht⟩) _ _
       (hbody g c.1 c.2.1 c.2.2.1 c.2.2.2 w h))
     g ⟨n, ts, i, σ⟩ w hinv
 
-private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.observe = unf.observe)
+private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.head = unf.head)
     (Inv : G → ∀ n, Pool sE Bn (n + 1) → Fin (n + 1) → Nat → SSig →
       World (writerE (CSLObs (Nat × Nat) ⊕ Nat)) → Prop)
     (φ : TiclL (writerE (CSLObs (Nat × Nat) ⊕ Nat)))
@@ -196,7 +196,7 @@ private theorem g_rr_loop (q : Ticlq) (loop unf : Thread sE Bn) (hshape : loop.o
         c.2.2.2.2)
     (fun c => interp_schedule_rr sh (c.1 + 1) (c.2.1.set c.2.2.1 unf) (some c.2.2.1) c.2.2.2.1
         c.2.2.2.2)
-    (fun _ => sbisim_of_observe_eq (interp_fair_focus_set_observe_eq rr_scheduler _ _ _ _ _ hshape))
+    (fun _ => sbisim_of_head_eq (interp_fair_focus_set_head_eq rr_scheduler _ _ _ _ _ hshape))
     (fun g c => Inv g c.1 c.2.1 c.2.2.1 c.2.2.2.1 c.2.2.2.2) φ
     (fun g c w h => qnext_mono_r (quntil_mono_r fun _ _ h => h.imp_left
         fun ⟨g', n', ts', i', cursor', σ', hi, ht⟩ => ⟨g', ⟨n', ts', i', cursor', σ'⟩, hi, ht⟩)

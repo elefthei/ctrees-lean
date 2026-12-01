@@ -77,7 +77,7 @@ theorem p_af_framed (ctx : Ctx) :
 example : ¬ Framable no_alloc_sE (heap_alloc (E := sE) (B := Bn) 1) := by
   intro H
   have H := (framable_unfold _ _).1 H
-  simp only [heap_alloc, CTree.trigger', CTree.vis', observe_vis] at H
+  simp only [heap_alloc, CTree.trigger', CTree.vis', head_vis] at H
   cases H with | vis _ _ h _ => exact h
 
 /-- Prefix frame: the emit loop never stops on the framed heap either. -/

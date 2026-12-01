@@ -8,7 +8,7 @@ public import CTree.Core.Index
 # Choice trees
 
 `CTree E B R` is inductive syntax with an explicit `iter` constructor for loops.
-`observe` computes one layer, unfolding loops only far enough to expose a node.
+`head` computes one layer, unfolding loops only far enough to expose a node.
 Equality compares syntax; equal observations also identify the exact residual trees.
 -/
 
@@ -72,24 +72,36 @@ def CTree.iterK (s : I → CTree.{u,v} E B (I ⊕ R)) : I ⊕ R → CTree E B R
   | .inl j => .guard (.iter j s)
   | .inr r => .ret r
 
-def CTree.observeIter (s : I → CTree.{u,v} E B (I ⊕ R)) :
-    CTreeF.{u,v,_} E B (I ⊕ R) (CTree.{u,v} E B (I ⊕ R)) → CTreeF E B R (CTree E B R)
-  | .ret (.inl j) => .guard (.iter j s)
-  | .ret (.inr r) => .ret r
-  | .stuck => .stuck
-  | .step t => .step (bind t (iterK s))
-  | .guard t => .guard (bind t (iterK s))
-  | .vis e h => .vis e fun x => bind (h x) (iterK s)
-  | .br c h => .br c fun x => bind (h x) (iterK s)
+instance : Monad (CTree.{u,v} E B) where
+  pure := CTree.ret
+  bind := CTree.bind
+  map := CTree.map
 
-def CTree.observe {R : Type (max u v)} : CTree E B R → CTreeF E B R (CTree E B R)
+/-- Attach a continuation to each child of a layer. The caller supplies the layer for a return. -/
+def CTreeF.bind (o : CTreeF E B R (CTree E B R)) (k : R → CTree E B S)
+    (onReturn : R → CTreeF E B S (CTree E B S)) : CTreeF E B S (CTree E B S) :=
+  match o with
+  | .ret r => onReturn r
+  | .stuck => .stuck
+  | .step t => .step (t >>= k)
+  | .guard t => .guard (t >>= k)
+  | .vis e h => .vis e fun x => h x >>= k
+  | .br c h => .br c fun x => h x >>= k
+
+def CTree.headIter (s : I → CTree.{u,v} E B (I ⊕ R))
+    (o : CTreeF.{u,v,_} E B (I ⊕ R) (CTree.{u,v} E B (I ⊕ R))) :
+    CTreeF.{u,v,_} E B R (CTree.{u,v} E B R) :=
+  o.bind (iterK s) fun | .inl j => .guard (.iter j s) | .inr r => .ret r
+
+/-- The executable scheduler view; unfolding a loop here does not emit a transition label. -/
+def CTree.head {R : Type (max u v)} : CTree E B R → CTreeF E B R (CTree E B R)
   | .ret r => .ret r
   | .stuck => .stuck
   | .step t => .step t
   | .guard t => .guard t
   | .vis e k => .vis e k
   | .br c k => .br c k
-  | .iter i s => observeIter s (observe (s i))
+  | .iter i s => headIter s (head (s i))
 
 /-- The tree whose single observed layer is `o`. -/
 def CTreeF.toTree : CTreeF E B R (CTree E B R) → CTree E B R
@@ -100,13 +112,8 @@ def CTreeF.toTree : CTreeF E B R (CTree E B R) → CTree E B R
   | .vis e k => .vis e k
   | .br c k => .br c k
 
-@[simp] theorem observe_toTree (o : CTreeF E B R (CTree E B R)) : o.toTree.observe = o := by
+@[simp] theorem head_toTree (o : CTreeF E B R (CTree E B R)) : o.toTree.head = o := by
   cases o <;> rfl
-
-instance : Monad (CTree.{u,v} E B) where
-  pure := CTree.ret
-  bind := CTree.bind
-  map := CTree.map
 
 @[simp] theorem ret_eq_pure (r : R) : (CTree.ret r : CTree E B R) = pure r := rfl
 @[simp] theorem bind_eq (t : CTree E B R) (k : R → CTree E B S) : CTree.bind t k = t >>= k := rfl
@@ -206,15 +213,15 @@ instance : LawfulMonad (CTree.{u,v} E B) :=
 @[simp] theorem br_eq_br_iff {c : B.I} {k h : B.O c → CTree E B R} :
     CTree.br c k = .br c h ↔ k = h := by simp
 
-@[simp] theorem observe_ret (r : R) : (CTree.ret r : CTree E B R).observe = .ret r := rfl
-@[simp] theorem observe_pure (r : R) : (pure r : CTree E B R).observe = .ret r := rfl
-@[simp] theorem observe_stuck : (CTree.stuck : CTree E B R).observe = .stuck := rfl
-@[simp] theorem observe_step (t : CTree E B R) : t.step.observe = .step t := rfl
-@[simp] theorem observe_guard (t : CTree E B R) : t.guard.observe = .guard t := rfl
-@[simp] theorem observe_vis (e : E.I) (k : E.O e → CTree E B R) : (CTree.vis e k).observe = .vis e k := rfl
-@[simp] theorem observe_br (c : B.I) (k : B.O c → CTree E B R) : (CTree.br c k).observe = .br c k := rfl
-@[simp] theorem observe_brS (c : B.I) (k : B.O c → CTree E B R) :
-    (CTree.brS c k).observe = .br c fun x => .step (k x) := rfl
+@[simp] theorem head_ret (r : R) : (CTree.ret r : CTree E B R).head = .ret r := rfl
+@[simp] theorem head_pure (r : R) : (pure r : CTree E B R).head = .ret r := rfl
+@[simp] theorem head_stuck : (CTree.stuck : CTree E B R).head = .stuck := rfl
+@[simp] theorem head_step (t : CTree E B R) : t.step.head = .step t := rfl
+@[simp] theorem head_guard (t : CTree E B R) : t.guard.head = .guard t := rfl
+@[simp] theorem head_vis (e : E.I) (k : E.O e → CTree E B R) : (CTree.vis e k).head = .vis e k := rfl
+@[simp] theorem head_br (c : B.I) (k : B.O c → CTree E B R) : (CTree.br c k).head = .br c k := rfl
+@[simp] theorem head_brS (c : B.I) (k : B.O c → CTree E B R) :
+    (CTree.brS c k).head = .br c fun x => .step (k x) := rfl
 
 def CTreeF.map {S : Type (max u v')} {X : Type w} {Y : Type w'} (f : R → S) (g : X → Y) :
     CTreeF E B R X → CTreeF E B S Y
@@ -224,16 +231,6 @@ def CTreeF.map {S : Type (max u v')} {X : Type w} {Y : Type w'} (f : R → S) (g
   | .guard t => .guard (g t)
   | .vis e h => .vis e fun x => g (h x)
   | .br c h => .br c fun x => g (h x)
-
-def CTreeF.bind (o : CTreeF E B R (CTree E B R)) (k : R → CTree E B S) :
-    CTreeF E B S (CTree E B S) :=
-  match o with
-  | .ret r => (k r).observe
-  | .stuck => .stuck
-  | .step t => .step (t >>= k)
-  | .guard t => .guard (t >>= k)
-  | .vis e h => .vis e fun x => h x >>= k
-  | .br c h => .br c fun x => h x >>= k
 
 /-- An event of a sub-interface `E₁ -< E`. -/
 def CTree.vis' {E₁ : Effect.{u}} [E₁ -< E] (e : E₁.I) (k : E₁.O e → CTree E B R) :
@@ -373,12 +370,12 @@ open CTree
 
 end Lift
 
-@[simp] theorem observe_spin : (CTree.spin : CTree E B R).observe = .guard .spin := rfl
-@[simp] theorem observe_spinS : (CTree.spinS : CTree E B R).observe = .step (.guard .spinS) := rfl
-@[simp] theorem observe_spin_gen (c : B.I) :
-    (CTree.spin_gen c : CTree E B R).observe = .br c fun _ => .guard (.spin_gen c) := rfl
-@[simp] theorem observe_spinS_gen (c : B.I) :
-    (CTree.spinS_gen c : CTree E B R).observe = .br c fun _ => .step (.guard (.spinS_gen c)) := rfl
+@[simp] theorem head_spin : (CTree.spin : CTree E B R).head = .guard .spin := rfl
+@[simp] theorem head_spinS : (CTree.spinS : CTree E B R).head = .step (.guard .spinS) := rfl
+@[simp] theorem head_spin_gen (c : B.I) :
+    (CTree.spin_gen c : CTree E B R).head = .br c fun _ => .guard (.spin_gen c) := rfl
+@[simp] theorem head_spinS_gen (c : B.I) :
+    (CTree.spinS_gen c : CTree E B R).head = .br c fun _ => .step (.guard (.spinS_gen c)) := rfl
 @[simp] theorem spin_bind (k : R → CTree E B S) : CTree.spin >>= k = .spin := rfl
 @[simp] theorem spinS_bind (k : R → CTree E B S) : CTree.spinS >>= k = .spinS := rfl
 @[simp] theorem spin_gen_bind (c : B.I) (k : R → CTree E B S) :
@@ -391,8 +388,8 @@ end Lift
 section
 open CTree
 
-theorem observe_map (f : R → S) (t : CTree E B R) :
-    observe (f <$> t) = CTreeF.map f (f <$> ·) (observe t) := by
+theorem head_map (f : R → S) (t : CTree E B R) :
+    head (f <$> t) = CTreeF.map f (f <$> ·) (head t) := by
   induction t generalizing S <;> try rfl
   case iter X J i s ih =>
     let body := fun j => Sum.map (id : J → J) f <$> s j
@@ -402,52 +399,121 @@ theorem observe_map (f : R → S) (t : CTree E B R) :
       apply congrArg (v >>= ·)
       funext a
       cases a <;> rfl
-    change observeIter body (observe (Sum.map id f <$> s i)) = _
+    change headIter body (head (Sum.map id f <$> s i)) = _
     rw [ih i]
-    change observeIter body _ = CTreeF.map f (f <$> ·) (observeIter s (observe (s i)))
-    cases observe (s i) with
+    change headIter body _ = CTreeF.map f (f <$> ·) (headIter s (head (s i)))
+    cases head (s i) with
     | ret a => cases a <;> rfl
-    | _ => simp only [CTreeF.map, observeIter, bind_eq, turn]
+    | _ => simp only [CTreeF.map, headIter, CTreeF.bind, turn]
 
-theorem observe_bind (t : CTree E B R) (k : R → CTree E B S) :
-    observe (t >>= k) = CTreeF.bind (observe t) k := by
+/-- Binding a continuation before or after unfolding a loop gives the same one-turn program. -/
+theorem bind_iter_turn (s : I → CTree E B (I ⊕ R)) (k : R → CTree E B S)
+    (t : CTree E B (I ⊕ R)) :
+    (t >>= bindK k) >>= iterK (fun j => s j >>= bindK k) = (t >>= iterK s) >>= k := by
+  rw [LawfulMonad.bind_assoc, LawfulMonad.bind_assoc]
+  apply congrArg (t >>= ·)
+  funext a
+  cases a with
+  | inl j => rfl
+  | inr x =>
+    change (Sum.inr <$> k x) >>= iterK _ = k x
+    rw [_root_.bind_map_left]
+    exact _root_.bind_pure _
+
+theorem head_bind (t : CTree E B R) (k : R → CTree E B S) :
+    head (t >>= k) = CTreeF.bind (head t) k (fun x => (k x).head) := by
   induction t generalizing S <;> try rfl
   case iter X J i s ih =>
     let body := fun j => s j >>= bindK (I := J) k
     have exit (v : CTree E B S) : (Sum.inr <$> v) >>= iterK body = v := by
       rw [_root_.bind_map_left]
       exact _root_.bind_pure v
-    have turn (v : CTree E B (J ⊕ X)) :
-        (v >>= bindK k) >>= iterK body = (v >>= iterK s) >>= k := by
-      rw [LawfulMonad.bind_assoc, LawfulMonad.bind_assoc]
-      apply congrArg (v >>= ·)
-      funext a
-      cases a with
-      | inl j => rfl
-      | inr x => exact exit (k x)
-    change observeIter body (observe (s i >>= bindK k)) = _
+    have turn (t : CTree E B (J ⊕ X)) :
+        (t >>= bindK k) >>= iterK body = (t >>= iterK s) >>= k := bind_iter_turn s k t
+    change headIter body (head (s i >>= bindK k)) = _
     rw [ih i]
-    change observeIter body _ = CTreeF.bind (observeIter s (observe (s i))) k
-    cases observe (s i) with
+    change headIter body _ = CTreeF.bind (headIter s (head (s i))) k (fun x => (k x).head)
+    cases head (s i) with
     | ret a =>
       cases a with
       | inl j => rfl
       | inr x =>
-        change observeIter body (observe (Sum.inr <$> k x)) = observe (k x)
-        rw [observe_map]
-        cases observe (k x) <;> simp only [CTreeF.map, observeIter, bind_eq, exit]
-    | _ => simp only [CTreeF.bind, observeIter, bind_eq, turn]
+        change headIter body (head (Sum.inr <$> k x)) = head (k x)
+        rw [head_map]
+        cases head (k x) <;> simp only [CTreeF.map, headIter, CTreeF.bind, exit]
+    | _ => simp only [CTreeF.bind, headIter, turn]
 
-theorem observe_iter (i : I) (s : I → CTree E B (I ⊕ R)) :
-    observe (.iter i s) = observe (s i >>= iterK s) := by
-  rw [observe_bind]
-  change observeIter s (observe (s i)) = _
-  cases observe (s i) with
+theorem head_iter (i : I) (s : I → CTree E B (I ⊕ R)) :
+    head (.iter i s) = head (s i >>= iterK s) := by
+  rw [head_bind]
+  change headIter s (head (s i)) = _
+  cases head (s i) with
   | ret a => cases a <;> rfl
   | _ => rfl
 
-theorem observe_lift (t : CTree E B R) :
-    (lift.{u,v,w} t).observe = CTreeF.map ULift.up.{w} lift t.observe := by
+/-- A finite derivation exposing the first non-`iter` constructor, with its exact children.
+This judgment unfolds loop syntax; it does not call the executable evaluator. -/
+inductive Exposes : CTree.{u,v} E B R → CTreeF E B R (CTree E B R) → Prop where
+  | node (o : CTreeF E B R (CTree E B R)) : Exposes o.toTree o
+  | iter {I : Type (max u v)} {i : I} {body : I → CTree E B (I ⊕ R)} {o} :
+      Exposes (body i >>= iterK body) o → Exposes (.iter i body) o
+
+theorem Exposes.head_eq {t : CTree E B R} {o} (h : Exposes t o) : t.head = o := by
+  induction h with
+  | node => exact head_toTree _
+  | iter _ ih => exact (head_iter _ _).trans ih
+
+private theorem Exposes.under_bind {t : CTree E B R} {o} (h : Exposes t o) (k : R → CTree E B S)
+    {p} : Exposes (o.toTree >>= k) p → Exposes (t >>= k) p := by
+  induction h with
+  | node => exact id
+  | @iter I i body o _ ih =>
+    intro hp
+    apply Exposes.iter
+    exact Eq.mpr (congrArg (Exposes · p) (bind_iter_turn body k (body i))) (ih hp)
+
+theorem Exposes.complete (t : CTree E B R) : Exposes t t.head := by
+  induction t with
+  | ret r => exact .node (.ret r)
+  | stuck => exact .node .stuck
+  | step t _ => exact .node (.step t)
+  | guard t _ => exact .node (.guard t)
+  | vis e k _ => exact .node (.vis e k)
+  | br c k _ => exact .node (.br c k)
+  | iter i body ih =>
+    apply Exposes.iter
+    apply (ih i).under_bind (iterK body)
+    change Exposes ((body i).head.toTree >>= iterK body) (headIter body (body i).head)
+    cases (body i).head with
+    | ret a => cases a with
+      | inl j => exact .node (.guard (.iter j body))
+      | inr x => exact .node (.ret x)
+    | stuck => exact .node .stuck
+    | step t => exact .node (.step _)
+    | guard t => exact .node (.guard _)
+    | vis e k => exact .node (.vis e _)
+    | br c k => exact .node (.br c _)
+
+theorem exposes_iff_head {t : CTree E B R} {o} : Exposes t o ↔ t.head = o :=
+  ⟨Exposes.head_eq, fun h => h ▸ Exposes.complete t⟩
+
+theorem forall_exposes_iff {t : CTree E B R} {P : CTreeF E B R (CTree E B R) → Prop} :
+    (∀ o, Exposes t o → P o) ↔ P t.head :=
+  ⟨fun h => h _ (.complete t), fun h _ ho => ho.head_eq ▸ h⟩
+
+theorem exists_exposes_iff {t : CTree E B R} {P : CTreeF E B R (CTree E B R) → Prop} :
+    (∃ o, Exposes t o ∧ P o) ↔ P t.head :=
+  ⟨fun ⟨_, ho, h⟩ => ho.head_eq.symm ▸ h, fun h => ⟨_, .complete t, h⟩⟩
+
+/-- Two trees expose the same constructor with the same residual syntax. -/
+def SameHead (t u : CTree E B R) : Prop := ∀ o, Exposes t o ↔ Exposes u o
+
+theorem sameHead_iff {t u : CTree E B R} : SameHead t u ↔ t.head = u.head :=
+  ⟨fun h => ((h t.head).1 (Exposes.complete t)).head_eq.symm,
+   fun h o => by simp only [exposes_iff_head, h]⟩
+
+theorem head_lift (t : CTree E B R) :
+    (lift.{u,v,w} t).head = CTreeF.map ULift.up.{w} lift t.head := by
   induction t <;> try rfl
   case iter X J i s ih =>
     let splitSum (x : ULift.{w} (J ⊕ X)) := Sum.map ULift.up.{w} ULift.up.{w} x.down
@@ -456,24 +522,24 @@ theorem observe_lift (t : CTree E B R) :
         (splitSum <$> lift a) >>= iterK body = lift (a >>= iterK s) := by
       rw [bind_map, lift_bind]
       congr 1; funext ⟨z⟩; cases z <;> rfl
-    change observeIter body (observe (splitSum <$> lift (s i))) =
-      CTreeF.map ULift.up lift (observeIter s (observe (s i)))
-    rw [observe_map, ih i]
-    cases observe (s i) with
+    change headIter body (head (splitSum <$> lift (s i))) =
+      CTreeF.map ULift.up lift (headIter s (head (s i)))
+    rw [head_map, ih i]
+    cases head (s i) with
     | ret z => cases z <;> rfl
-    | _ => simp only [CTreeF.map, observeIter, bind_eq, turn]
+    | _ => simp only [CTreeF.map, headIter, CTreeF.bind, turn]
 
-theorem observe_forever (k : R → CTree E B R) (i : R) :
-    observe (forever k i) = observe (k i >>= fun j => .guard (forever k j)) := by
-  rw [forever, observe_iter, _root_.bind_map_left]
+theorem head_forever (k : R → CTree E B R) (i : R) :
+    head (forever k i) = head (k i >>= fun j => .guard (forever k j)) := by
+  rw [forever, head_iter, _root_.bind_map_left]
   rfl
 
-theorem observe_iterS (s : I → CTree E B (I ⊕ R)) (i : I) :
-    observe (iterS s i) = observe (s i >>= fun
+theorem head_iterS (s : I → CTree E B (I ⊕ R)) (i : I) :
+    head (iterS s i) = head (s i >>= fun
       | .inl j => .step (.guard (iterS s j))
       | .inr r => .ret r) := by
-  rw [iterS, observe_iter, LawfulMonad.bind_assoc]
-  apply congrArg observe
+  rw [iterS, head_iter, LawfulMonad.bind_assoc]
+  apply congrArg head
   apply congrArg (s i >>= ·)
   funext a
   cases a <;> rfl
@@ -561,59 +627,59 @@ section BindInv
 variable {X Y : Type (max u v)}
 variable {t : CTree E B X} {k : X → CTree E B Y}
 
-theorem observe_bind_ret_inv {r : Y} (h : (t >>= k).observe = .ret r) :
-    ∃ x, t.observe = .ret x ∧ (k x).observe = .ret r := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_ret_inv {r : Y} (h : (t >>= k).head = .ret r) :
+    ∃ x, t.head = .ret x ∧ (k x).head = .ret r := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact ⟨x, rfl, h⟩
   | _ => cases h
 
-theorem observe_bind_stuck_inv  (h : (t >>= k).observe = .stuck) :
-    (∃ x, t.observe = .ret x ∧ (k x).observe = .stuck) ∨
-      t.observe = .stuck := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_stuck_inv  (h : (t >>= k).head = .stuck) :
+    (∃ x, t.head = .ret x ∧ (k x).head = .stuck) ∨
+      t.head = .stuck := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact .inl ⟨x, rfl, h⟩
   | stuck => exact .inr rfl
   | _ => cases h
 
-theorem observe_bind_guard_inv {u : CTree E B Y} (h : (t >>= k).observe = .guard u) :
-    (∃ x, t.observe = .ret x ∧ (k x).observe = .guard u) ∨
-      ∃ t', t.observe = .guard t' ∧ u = t' >>= k := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_guard_inv {u : CTree E B Y} (h : (t >>= k).head = .guard u) :
+    (∃ x, t.head = .ret x ∧ (k x).head = .guard u) ∨
+      ∃ t', t.head = .guard t' ∧ u = t' >>= k := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact .inl ⟨x, rfl, h⟩
   | guard t' => cases h; exact .inr ⟨_, rfl, rfl⟩
   | _ => cases h
 
-theorem observe_bind_step_inv {u : CTree E B Y} (h : (t >>= k).observe = .step u) :
-    (∃ x, t.observe = .ret x ∧ (k x).observe = .step u) ∨
-      ∃ t', t.observe = .step t' ∧ u = t' >>= k := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_step_inv {u : CTree E B Y} (h : (t >>= k).head = .step u) :
+    (∃ x, t.head = .ret x ∧ (k x).head = .step u) ∨
+      ∃ t', t.head = .step t' ∧ u = t' >>= k := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact .inl ⟨x, rfl, h⟩
   | step t' => cases h; exact .inr ⟨_, rfl, rfl⟩
   | _ => cases h
 
-theorem observe_bind_vis_inv {e : E.I} {g : E.O e → CTree E B Y} (h : (t >>= k).observe = .vis e g) :
-    (∃ x, t.observe = .ret x ∧ (k x).observe = .vis e g) ∨
-      ∃ k₀, t.observe = .vis e k₀ ∧ ∀ x, g x = k₀ x >>= k := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_vis_inv {e : E.I} {g : E.O e → CTree E B Y} (h : (t >>= k).head = .vis e g) :
+    (∃ x, t.head = .ret x ∧ (k x).head = .vis e g) ∨
+      ∃ k₀, t.head = .vis e k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact .inl ⟨x, rfl, h⟩
   | vis _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩
   | _ => cases h
 
-theorem observe_bind_br_inv {c : B.I} {g : B.O c → CTree E B Y} (h : (t >>= k).observe = .br c g) :
-    (∃ x, t.observe = .ret x ∧ (k x).observe = .br c g) ∨
-      ∃ k₀, t.observe = .br c k₀ ∧ ∀ x, g x = k₀ x >>= k := by
-  rw [observe_bind] at h
-  generalize t.observe = o at *
+theorem head_bind_br_inv {c : B.I} {g : B.O c → CTree E B Y} (h : (t >>= k).head = .br c g) :
+    (∃ x, t.head = .ret x ∧ (k x).head = .br c g) ∨
+      ∃ k₀, t.head = .br c k₀ ∧ ∀ x, g x = k₀ x >>= k := by
+  rw [head_bind] at h
+  generalize t.head = o at *
   cases o with
   | ret x => exact .inl ⟨x, rfl, h⟩
   | br _ k₀ => cases h; exact .inr ⟨_, rfl, fun _ => rfl⟩

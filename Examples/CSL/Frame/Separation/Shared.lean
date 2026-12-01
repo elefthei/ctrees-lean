@@ -15,8 +15,8 @@ and selection-stable.
 namespace Examples.CSL.Frame.Separation
 open Tisl Tisl.CSL CoCSL
 
-theorem head_of_eq {t u : Thread sE CTree.Bn} (h : t = u) : HeadAfter 0 t u.observe :=
-  ⟨t, .nil _, congrArg CTree.CTree.observe h⟩
+theorem head_of_eq {t u : Thread sE CTree.Bn} (h : t = u) : HeadAfter 0 t u.head :=
+  ⟨t, .nil _, CTree.exposes_iff_head.mpr (congrArg CTree.CTree.head h)⟩
 
 def cell (i : Side) (a v : Nat) : hprop := fun c => (c.heap i).1 a = some v
 

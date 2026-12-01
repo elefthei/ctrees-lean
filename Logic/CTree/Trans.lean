@@ -248,16 +248,16 @@ instance KripkeSetoidSBisim : KripkeSetoid CTree.{u,v} E B X (sbisim Eq) where
   ktrans_semiproper := ktrans_sbisim
 
 /-- Equal first observations give the same transitions, including the actual residual tree. -/
-theorem ktrans_iff_of_observe_eq (h : t.observe = u.observe) : ktrans t w t' w' ↔ ktrans u w t' w' :=
-  ⟨ktrans_of_trans fun _ => (trans_iff_of_observe_eq h).mp,
-   ktrans_of_trans fun _ => (trans_iff_of_observe_eq h).mpr⟩
+theorem ktrans_iff_of_head_eq (h : t.head = u.head) : ktrans t w t' w' ↔ ktrans u w t' w' :=
+  ⟨ktrans_of_trans fun _ => (trans_iff_of_head_eq h).mp,
+   ktrans_of_trans fun _ => (trans_iff_of_head_eq h).mpr⟩
 
-theorem entails_of_observe_eq {i} (φ : Ticl.{u,max u v} E i) (h : t.observe = u.observe) :
+theorem entails_of_head_eq {i} (φ : Ticl.{u,max u v} E i) (h : t.head = u.head) :
     entails φ t w ↔ entails φ u w :=
-  proper_entails_meq φ (sbisim_of_observe_eq h)
+  proper_entails_meq φ (sbisim_of_head_eq h)
 
-theorem can_step_of_observe_eq (h : t.observe = u.observe) : can_step t w ↔ can_step u w :=
-  proper_can_step (meq := sbisim Eq) (sbisim_of_observe_eq h)
+theorem can_step_of_head_eq (h : t.head = u.head) : can_step t w ↔ can_step u w :=
+  proper_can_step (meq := sbisim Eq) (sbisim_of_head_eq h)
 
 /-- `P` respects strong bisimulation in its tree argument
 (Rocq `Proper (sbisim eq ==> eq ==> iff) P`). -/

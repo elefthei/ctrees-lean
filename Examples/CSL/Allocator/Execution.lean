@@ -611,12 +611,12 @@ macro_rules | `(tactic| raw_close) => `(tactic| first
   | (congr 1 <;> first | exact rfl | (funext flow; cases flow <;> raw_close)))
 
 theorem source_owner_read (base : Nat) :
-    (owner_residual base ORead).observe =
-      (denote_flow (detach_remote base) >>= owner_after_detach base).observe := by
+    (owner_residual base ORead).head =
+      (denote_flow (detach_remote base) >>= owner_after_detach base).head := by
   simp only [owner_residual, denote, source_raw_until]
   unfold owner_round collect_remote
   rw [source_raw_bind, source_raw_bind]
-  apply congrArg CTree.observe
+  apply congrArg CTree.head
   raw_close
 
 local macro "res_close" : tactic => `(tactic| (
@@ -627,7 +627,7 @@ local macro "res_close" : tactic => `(tactic| (
   | (apply guard_equ_equ; raw_close)
   | (apply guard_equ_left; apply guard_equ_equ; raw_close)
   | (apply guard_equ_equ; rw [source_raw_bind]; raw_close)
-  | exact guard_equ_left _ _ (guard_equ_observe _ _ (source_owner_read _).symm)))
+  | exact guard_equ_left _ _ (guard_equ_head _ _ (source_owner_read _).symm)))
 
 local macro "turn_cases " T:ident : tactic => `(tactic|
   (simp only [turn, Bool.false_eq_true, ↓reduceIte] at $T:ident <;> (repeat' split at $T:ident) <;>

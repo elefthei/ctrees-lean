@@ -147,12 +147,12 @@ theorem isStuck_sbisim {t u : CTree E C X} (h : sbisim L t u) (hu : isStuck u) :
 end Homogeneous
 
 /-- Exact observations agree on every transition and its residual. -/
-theorem sbisim_of_observe_eq {t u : CTree E C X} (h : t.observe = u.observe) : t ~ u :=
-  sbisim_of_trans_iff fun _ _ => trans_iff_of_observe_eq h
+theorem sbisim_of_head_eq {t u : CTree E C X} (h : t.head = u.head) : t ~ u :=
+  sbisim_of_trans_iff fun _ _ => trans_iff_of_head_eq h
 
-/-- Expose a known head without inferring the residuals through `observe`. -/
-theorem sbisim_of_observe {t : CTree E C X} {o} (h : t.observe = o) : t ~ o.toTree :=
-  sbisim_of_observe_eq (h.trans (observe_toTree o).symm)
+/-- Expose a known head without inferring the residuals through `head`. -/
+theorem sbisim_of_head {t : CTree E C X} {o} (h : t.head = o) : t ~ o.toTree :=
+  sbisim_of_head_eq (h.trans (head_toTree o).symm)
 
 /-- Match one layer of constructors, using `R` only at their children. -/
 inductive CTreeF.Matches (R : Rel (CTree E C X) (CTree E C X)) :
@@ -171,11 +171,11 @@ private theorem CTreeF.Matches.swap {R : Rel (CTree E C X) (CTree E C X)} {o p}
   cases h <;> constructor <;> assumption
 
 private theorem matches_trans {R S : Rel (CTree E C X) (CTree E C X)}
-    (heads : ∀ a b, R a b → CTreeF.Matches R a.observe b.observe)
+    (heads : ∀ a b, R a b → CTreeF.Matches R a.head b.head)
     (child : ∀ a b, R a b → S a b) (done : S .stuck .stuck)
-    {l o p v} (ht : Trans_ l o v) (hp : CTreeF.Matches R o p) :
-    ∃ w, Trans_ l p w ∧ S v w := by
-  induction ht generalizing p with
+    {l o p v} (ht : HeadStep l o v) (hp : CTreeF.Matches R o p) :
+    ∃ w, HeadStep l p w ∧ S v w := by
+  induction ht using HeadStep.induct generalizing p with
   | br x _ ih =>
     cases hp with
     | br _ hk =>
@@ -192,18 +192,19 @@ private theorem matches_trans {R S : Rel (CTree E C X) (CTree E C X)}
 
 /-- Matching constructors through every finite silent prefix suffices for strong bisimulation. -/
 theorem sbisim_of_matching_heads (R : Rel (CTree E C X) (CTree E C X))
-    (heads : ∀ a b, R a b → CTreeF.Matches R a.observe b.observe) : ∀ a b, R a b → a ~ b := by
+    (heads : ∀ a b, R a b → CTreeF.Matches R a.head b.head) : ∀ a b, R a b → a ~ b := by
   coinduction S hS ih
   intro a b h
   have done : S .stuck .stuck := sb_chain_refl (fun _ => rfl) hS _
   constructor
   · intro l v ht
-    obtain ⟨w, hw, hr⟩ := matches_trans heads ih done ht (heads a b h)
-    exact ⟨l, w, hw, hr, rfl⟩
+    obtain ⟨w, hw, hr⟩ := matches_trans heads ih done (trans_iff_headStep.1 ht) (heads a b h)
+    exact ⟨l, w, trans_iff_headStep.2 hw, hr, rfl⟩
   · intro l w hu
     obtain ⟨v, hv, hr⟩ := matches_trans (R := flip R) (S := flip S)
-      (fun a b h => (heads b a h).swap) (fun a b h => ih b a h) done hu (heads a b h).swap
-    exact ⟨l, v, hv, hr, rfl⟩
+      (fun a b h => (heads b a h).swap) (fun a b h => ih b a h) done
+      (trans_iff_headStep.1 hu) (heads a b h).swap
+    exact ⟨l, v, trans_iff_headStep.2 hv, hr, rfl⟩
 
 /-- One step of the `bind` game with equal labels. -/
 theorem ss_bind_step {S : Rel (CTree E C X) (CTree E D X)}
@@ -485,10 +486,10 @@ theorem sb_brS_id (c : C.I) (k k' : C.O c → CTree E C X) (h : ∀ x, k x ~ k' 
 
 theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
     CTree.forever k i ~ k i >>= fun j => .guard (.forever k j) :=
-  sbisim_of_observe_eq (observe_forever k i)
+  sbisim_of_head_eq (head_forever k i)
 
 theorem sbisim_iter_unfold {I : Type (max u v)} {i : I} {s : I → CTree E C (I ⊕ X)} :
-    CTree.iter i s ~ s i >>= CTree.iterK s := sbisim_of_observe_eq (observe_iter i s)
+    CTree.iter i s ~ s i >>= CTree.iterK s := sbisim_of_head_eq (head_iter i s)
 
 open CTree in
 /-- Flattening nested iteration preserves strong bisimulation, with no restriction on `k`. -/
@@ -499,20 +500,20 @@ theorem sbisim_iter_codiagonal {I : Type (max u v)} (k : I → CTree E C (I ⊕ 
   let flat := fun j => merge <$> k j
   let nestedK := fun z => iterK k z >>= iterK inner
   let flatK := iterK flat ∘ merge
-  have resume (j : I) : (inner j >>= iterK inner).observe = (k j >>= nestedK).observe := calc
-    _ = ((k j >>= iterK k) >>= iterK inner).observe := by
-      simp only [observe_bind, inner, observe_iter]
+  have resume (j : I) : (inner j >>= iterK inner).head = (k j >>= nestedK).head := calc
+    _ = ((k j >>= iterK k) >>= iterK inner).head := by
+      simp only [head_bind, inner, head_iter]
     _ = _ := by rw [bind_assoc]
-  have enter (j : I) := (observe_iter j inner).trans (resume j)
-  have single (j : I) : (iter j flat).observe = (k j >>= flatK).observe :=
-    (observe_iter j flat).trans (congrArg observe (bind_map merge (k j) (iterK flat)))
+  have enter (j : I) := (head_iter j inner).trans (resume j)
+  have single (j : I) : (iter j flat).head = (k j >>= flatK).head :=
+    (head_iter j flat).trans (congrArg head (bind_map merge (k j) (iterK flat)))
   -- The residual body is shared; either kind of back edge returns to this relation.
   let S (a b : CTree E C X) := ∃ v : CTree E C (I ⊕ (I ⊕ X)),
-    a.observe = (v >>= nestedK).observe ∧ b.observe = (v >>= flatK).observe
+    a.head = (v >>= nestedK).head ∧ b.head = (v >>= flatK).head
   refine sbisim_of_matching_heads S ?_ _ _ ⟨k i, enter i, single i⟩
   rintro a b ⟨v, ha, hb⟩
-  rw [ha, hb, observe_bind, observe_bind]
-  cases v.observe with
+  rw [ha, hb, head_bind, head_bind]
+  cases v.head with
   | ret z =>
     rcases z with j | j | x
     · exact .guard ⟨k j, resume j, single j⟩
@@ -525,7 +526,7 @@ theorem sbisim_iter_codiagonal {I : Type (max u v)} (k : I → CTree E C (I ⊕ 
   | br c h => exact .br c fun x => ⟨h x, rfl, rfl⟩
 
 theorem sbisim_spin_unfold : (CTree.spin : CTree E C X) ~ (CTree.guard .spin : CTree E C X) :=
-  sbisim_of_observe_eq rfl
+  sbisim_of_head_eq rfl
 
 end SbProofSystem
 
@@ -537,6 +538,8 @@ theorem sbisim_spinS_gen_nonempty (c c' : C.I) (x : C.O c) (y : C.O c') :
     (CTree.spinS_gen c : CTree E C X) ~ (.spinS_gen c' : CTree E C X) := by
   coinduction R hR ih
   have hg := sbisim_clos_sb hR _ _ _ _ (sb_guard _) ih (sbisim_symm (sb_guard _))
+  apply sbisim_clos_sb (.step hR) _ _ _ _ (sbisim_of_head (head_spinS_gen c)) ?_
+    (sbisim_symm (sbisim_of_head (head_spinS_gen c')))
   exact step_sb_brS_gen (R := R) (L := Eq) c c'
     (fun _ => .guard (.spinS_gen c)) (fun _ => .guard (.spinS_gen c'))
     rfl (fun _ => ⟨y, hg⟩) fun _ => ⟨x, hg⟩
@@ -639,11 +642,12 @@ theorem sbisim_brS_inv {c₁ c₂ : C.I} {k₁ : C.O c₁ → CTree E C X} {k₂
 /-- Head constructors that can never be bisimilar. `vis e k ~ stuck` holds when `e` has no
 answers, so that case requires an inhabitant. -/
 def areBisimIncompat (t u : CTree E C X) : Prop :=
-  match t.observe, u.observe with
-  | .br .., _ | _, .br .. | .guard _, _ | _, .guard _ => False
-  | .ret _, .ret _ | .vis .., .vis .. | .step _, .step _ | .stuck, .stuck => False
-  | .vis e _, .stuck | .stuck, .vis e _ => Nonempty (E.O e)
-  | _, _ => True
+  ∀ a, Exposes t a → ∀ b, Exposes u b →
+    match a, b with
+    | .br .., _ | _, .br .. | .guard _, _ | _, .guard _ => False
+    | .ret _, .ret _ | .vis .., .vis .. | .step _, .step _ | .stuck, .stuck => False
+    | .vis e _, .stuck | .stuck, .vis e _ => Nonempty (E.O e)
+    | _, _ => True
 
 theorem sbisim_trans_l {l : Label.{u,v} E} {t t' u : CTree E C X} (h : t ~ u)
     (ht : trans l t t') : ∃ u', trans l u u' :=
@@ -654,13 +658,15 @@ theorem sbisim_trans_r {l : Label.{u,v} E} {t u u' : CTree E C X} (h : t ~ u)
   let ⟨_, t', ht, _, hl⟩ := (sbisim_unfold.1 h).2 l u' hu; ⟨t', hl ▸ ht⟩
 
 theorem sbisim_absurd {t u : CTree E C X} (hi : areBisimIncompat t u) (h : t ~ u) : False := by
-  have hl : ∀ l t', Trans_ l t.observe t' → ∃ u', Trans_ l u.observe u' :=
-    fun _ _ ht => sbisim_trans_l h ht
-  have hr : ∀ l u', Trans_ l u.observe u' → ∃ t', Trans_ l t.observe t' :=
-    fun _ _ hu => sbisim_trans_r h hu
-  unfold areBisimIncompat at hi
-  generalize t.observe = a at hi hl hr
-  generalize u.observe = b at hi hl hr
+  have hl : ∀ l t', HeadStep l t.head t' → ∃ u', HeadStep l u.head u' :=
+    fun _ _ ht => let ⟨v, hv⟩ := sbisim_trans_l h (trans_iff_headStep.2 ht)
+                  ⟨v, trans_iff_headStep.1 hv⟩
+  have hr : ∀ l u', HeadStep l u.head u' → ∃ t', HeadStep l t.head t' :=
+    fun _ _ hu => let ⟨v, hv⟩ := sbisim_trans_r h (trans_iff_headStep.2 hu)
+                  ⟨v, trans_iff_headStep.1 hv⟩
+  have hi := hi _ (.complete t) _ (.complete u)
+  generalize t.head = a at hi hl hr
+  generalize u.head = b at hi hl hr
   cases a <;> cases b <;> simp only at hi
   all_goals first
     | (obtain ⟨_, hm⟩ := hl _ _ .val; cases hm)
@@ -672,7 +678,7 @@ theorem sbisim_absurd {t u : CTree E C X} (hi : areBisimIncompat t u) (h : t ~ u
 
 theorem sbisim_ret_vis_inv {r : X} {e : E.I} {k : E.O e → CTree E C X}
     (h : (pure r : CTree E C X) ~ .vis e k) : False :=
-  sbisim_absurd (by simp [areBisimIncompat]) h
+  sbisim_absurd (by simp [areBisimIncompat, forall_exposes_iff]) h
 
 theorem sbisim_ret_BrS_inv {r : X} {c : C.I} {k : C.O c → CTree E C X}
     (h : (pure r : CTree E C X) ~ .brS c k) : False := by

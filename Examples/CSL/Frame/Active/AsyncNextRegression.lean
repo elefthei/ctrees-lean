@@ -42,8 +42,8 @@ theorem yielding_step : owned_step yielding (act .parent .yield) cfg := by
   show focus_step yielding 1
     #v[denote (.write 1 4), denote (.bind .yield fun _ => .write 2 6)] #v[.child, .parent] 1
     (act .parent .yield) cfg
-  refine .inr (.inl ⟨fun _ => denote (.write 2 6), ⟨0, _, .nil _, ?_⟩, rfl, rfl⟩)
-  change (denote (.bind .yield fun _ => .write 2 6)).observe = _
+  refine .inr (.inl ⟨fun _ => denote (.write 2 6), ⟨0, GuardPrefix.of_head ?_⟩, rfl, rfl⟩)
+  change (denote (.bind .yield fun _ => .write 2 6)).head = _
   rw [denote, source_raw_bind, source_raw_yield_head]
   rfl
 

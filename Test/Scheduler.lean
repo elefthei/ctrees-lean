@@ -30,7 +30,7 @@ private def prog {B : Effect.{0}} : CTree.{0,1} (stateE Nat) B Type :=
 example {F B : Effect.{0}} :
     trans (.val ((Bool, 7) : Type × Nat))
       (interp_stateL (h_state (E := F) (C := B)) (prog (B := B)) 1) .stuck :=
-  .guard (.guard (.guard .val))
+  trans_iff_headStep.2 (HeadStep.guard (HeadStep.guard (HeadStep.guard HeadStep.val)))
 
 example {E B : Effect.{0}} : entails (.ret (fun (T : Type) _ => T = Nat))
     (pure Nat : CTree.{0,1} E B Type) .pure := ret_ret .pure rfl
@@ -38,13 +38,13 @@ example {E B : Effect.{0}} : entails (.ret (fun (T : Type) _ => T = Nat))
 section Raw
 variable {E B : Effect.{0}} [Bn -< B]
 
-example (v : Pool E B 2) : (schedule_rr 2 v none 0).observe =
+example (v : Pool E B 2) : (schedule_rr 2 v none 0).head =
     .vis (.inr (0 : Nat)) fun _ => .guard (schedule_rr 2 v (some 0) 1) := rfl
 
-example (v : Pool E B 0) : (schedule 0 v none).observe = .ret (⟨⟩ : PUnit.{2}) := rfl
+example (v : Pool E B 0) : (schedule 0 v none).head = .ret (⟨⟩ : PUnit.{2}) := rfl
 
-example (v : Pool E B 1) (h : v[0].observe = .stuck) :
-    (schedule 1 v (some 0)).observe = .stuck := schedule_focused_stuck 0 v 0 h
+example (v : Pool E B 1) (h : v[0].head = .stuck) :
+    (schedule 1 v (some 0)).head = .stuck := schedule_focused_stuck 0 v 0 h
 
 end Raw
 
@@ -56,18 +56,18 @@ example (h : (op : E.I) → StateT S (CTree.{0,0} F B) (E.O op)) (ts : Pool E B 
     ktrans (interp_schedule_nd h 1 ts none s) w
       (guards 3 (interp_schedule_nd h 1 ts (some 0) s)) w := by
   apply Ktrans.tau hw
-  unfold CTree.trans
-  rw [interp_schedule_nd_select_zero_observe]
-  exact .step
+  apply trans_iff_headStep.2
+  rw [interp_schedule_nd_select_zero_head]
+  exact HeadStep.step
 
 example (h : (op : E.I) → StateT S (ctreeW.{0,0} W Bn) (E.O op)) (ts : Pool E Bn 1) (s : S)
     (w : World.{0,1} (writerE (W ⊕ Nat))) (hw : NotDone w) :
     ktrans (interp_schedule_rr h 1 ts none 0 s) w
       (guards 2 (interp_schedule_rr h 1 ts (some 0) 1 s)) (.obs (.inr (0 : Nat)) ⟨⟩) := by
   apply Ktrans.obs _ _ hw
-  unfold CTree.trans
-  rw [interp_schedule_rr_select_observe h 0 ts 0 s]
-  exact Trans_.obs (E := writerE (W ⊕ Nat)) (e := .inr 0)
+  apply trans_iff_headStep.2
+  rw [interp_schedule_rr_select_head h 0 ts 0 s]
+  exact HeadStep.obs (E := writerE (W ⊕ Nat)) (e := .inr 0)
     (k := fun _ => guards 2 (interp_schedule_rr h 1 ts (some 0) 1 s)) ⟨⟩
 
 end Interpreted
@@ -89,7 +89,7 @@ private def pulsePrefix {E : Effect.{0}} {X : Type v}
     Nat → Nat → List Nat → CTree.{0,v} E Bn X → Option (List PulseEvent)
   | _, 0, _, _ => some []
   | 0, _ + 1, _, _ => none
-  | fuel + 1, n + 1, script, t => match t.observe with
+  | fuel + 1, n + 1, script, t => match t.head with
     | .ret _ | .stuck | .br ⟨0⟩ _ => none
     | .guard u | .step u => pulsePrefix decode fuel (n + 1) script u
     | .vis e k =>
@@ -133,14 +133,14 @@ example : pulsePrefix decodeOffers 80 5 [] twoPulses = none := by decide +kernel
 example : pulsePrefix decodeOffers 0 0 [] twoPulses = some [] := rfl
 
 example {E B : Effect.{0}} [Bn -< B] (v : Pool E B 2) :
-    (schedule_with_offers 2 v none).observe = .vis (.inl (.point 2)) fun _ =>
+    (schedule_with_offers 2 v none).head = .vis (.inl (.point 2)) fun _ =>
       .vis (.inl (.offered (live_slot_ref (0 : Fin 2)))) fun _ =>
       .vis (.inl (.offered (live_slot_ref (1 : Fin 2)))) fun _ =>
       CTree.brn 2 fun i => .vis (.inr (.inr (slot_index i))) fun _ =>
         .guard (schedule_with_offers 2 v (some i)) := rfl
 
 example {E B : Effect.{0}} [Bn -< B] (v : Pool E B 2) :
-    (schedule_with_offers_offer_prefix 2 1 (fun _ => 1) v).observe =
+    (schedule_with_offers_offer_prefix 2 1 (fun _ => 1) v).head =
       .vis (.inl (.offered (live_slot_ref (1 : Fin 2)))) fun _ =>
         schedule_with_offers_offer_prefix 2 0 (fun _ => 1) v := rfl
 
@@ -161,7 +161,7 @@ private def yielding {E B : Effect.{0}} : Thread E B :=
 example {E B : Effect.{0}} {W S : Type}
     (h : (e : E.I) → StateT S (ctreeW.{0,0} W B) (E.O e)) (s : S) :
     ThreadSegment h (fun _ t u => t = u) yielding s [] (pure ⟨⟩) s :=
-  .equ (u := .vis (.inl ⟨⟩) (fun _ => pure ⟨⟩)) rfl (.yield (fun _ => pure ⟨⟩) s) rfl
+  .of_head_eq (u := .vis (.inl ⟨⟩) (fun _ => pure ⟨⟩)) rfl (.yield (fun _ => pure ⟨⟩) s)
 
 open Tisl.CSL
 
@@ -169,7 +169,7 @@ example (c d : OwnedCfg) (a : OwnedAction) :
     focus_step c 0 #v[yielding] #v[.child] 0 a d ↔
       a = act .child .yield ∧ d = set_pool c (mk_pool 1 #v[pure ⟨⟩] #v[.child] none) := by
   rw [focus_step_head_yield c 0 #v[yielding] #v[.child] 0 (fun _ => pure ⟨⟩) 0 a d
-    ⟨_, .nil _, rfl⟩]
+    (HeadAfter.iff_head.2 ⟨_, .nil _, rfl⟩)]
   constructor
   · rintro ⟨k, hk, rfl, rfl⟩
     rw [show k = _ from funext hk]
@@ -179,7 +179,7 @@ example (c d : OwnedCfg) (a : OwnedAction) :
 example (t : Thread sE Bn) (ht : unguarded t) : ¬ headed spin t := by
   intro h
   obtain ⟨q, hq⟩ := self_guard_headed_guard _ t rfl h
-  exact ht q hq
+  exact (unguarded_iff_head.mp ht) q hq
 
 example {E B : Effect.{0}} : galigned (spin : Thread E B) spin := galigned_refl _
 

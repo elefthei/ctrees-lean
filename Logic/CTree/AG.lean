@@ -56,7 +56,7 @@ end BasicLemmas
 
 /-- Silent divergence has no productive global derivation. -/
 theorem guard_fixed_no_ag {E B : Effect.{u}} {X : Type (max u v)} (t : CTree.{u,v} E B X) (w : World E)
-    (φ : TiclL E) (ht : t.observe = .guard t) : ¬ entails (AG φ) t w := fun h => by
+    (φ : TiclL E) (ht : t.head = .guard t) : ¬ entails (AG φ) t w := fun h => by
   obtain ⟨t', w', tr⟩ := (agc_unfold.1 h).2.1
   obtain ⟨l, tr, -⟩ := ktrans_trans.1 tr
   exact isStuck_of_self_guard ht _ _ tr

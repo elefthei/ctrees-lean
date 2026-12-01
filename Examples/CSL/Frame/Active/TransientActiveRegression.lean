@@ -115,16 +115,16 @@ theorem finite_step (ph : phase) (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   cases ph
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 a c' ⟨_, .nil _, rfl⟩).1
+      (focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).1
         ((owned_step_focus c0 1 #v[tc, tp0] #v[.child, .parent] 1 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, rfl⟩).1
+      (focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).1
         ((owned_step_focus c1 1 #v[tc, tp1] #v[.child, .parent] 1 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
-  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c2 1 #v[tc, pure ⟨⟩] _ 1 0 a c' ⟨_, .nil _, rfl⟩).1
+  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c2 1 #v[tc, pure ⟨⟩] _ 1 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).1
       ((owned_step_focus c2 1 #v[tc, pure ⟨⟩] #v[.child, .parent] 1 a c' rfl).1 H)
     refine ⟨nofun, rfl, ?_⟩
     rw [vector_remove_pair, vector_remove_pair]; exact owned_equ_Equivalence.refl _
@@ -132,11 +132,11 @@ theorem finite_step (ph : phase) (a : OwnedAction) (c' : OwnedCfg) :
     obtain rfl := fin1_eq j
     exact ⟨nofun, rfl, owned_equ_Equivalence.refl _⟩
   · obtain ⟨k, kind, y, d, Hk, Hp, rfl, rfl⟩ :=
-      (focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, rfl⟩).1
+      (focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).1
         ((owned_step_focus c4 0 #v[tc] #v[.child] 0 a c' rfl).1 H)
     cases Hp
     exact ⟨nofun, rfl, replace_equ _ _ _ _ _ _ _ _ (Hk _)⟩
-  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c5 0 #v[pure ⟨⟩] _ 0 0 a c' ⟨_, .nil _, rfl⟩).1
+  · obtain ⟨rfl, rfl⟩ := (focus_step_head_ret c5 0 #v[pure ⟨⟩] _ 0 0 a c' ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).1
       ((owned_step_focus c5 0 #v[pure ⟨⟩] #v[.child] 0 a c' rfl).1 H)
     refine ⟨nofun, rfl, ?_⟩
     rw [vector_remove_single, vector_remove_single]; exact owned_equ_Equivalence.refl _
@@ -147,20 +147,20 @@ theorem finite_step_exists (ph : phase) : ph ≠ .P6 →
   intro Hlast
   cases ph
   · exact (owned_step_focus c0 1 #v[tc, tp0] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 _ _ ⟨_, .nil _, rfl⟩).2
+      ((focus_step_head_prim c0 1 _ _ 1 _ (fun _ => tp1) 0 _ _ ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).2
         ⟨fun _ => tp1, _, _, emit_cfg c0 .parent (2, 1), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c1 1 #v[tc, tp1] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, rfl⟩).2
+      ((focus_step_head_prim c1 1 _ _ 1 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).2
         ⟨fun _ => pure ⟨⟩, _, _, emit_cfg c1 .parent (2, 0), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c2 1 #v[tc, pure ⟨⟩] #v[.child, .parent] 1 _ _ rfl).2
-      ((focus_step_head_ret c2 1 _ _ 1 0 _ _ ⟨_, .nil _, rfl⟩).2
+      ((focus_step_head_ret c2 1 _ _ 1 0 _ _ ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).2
         ⟨rfl, by rw [vector_remove_pair, vector_remove_pair]; rfl⟩)
   · exact (owned_step_sel c3 0 #v[tc] #v[.child] _ _ rfl).2 ⟨0, rfl, rfl⟩
   · exact (owned_step_focus c4 0 #v[tc] #v[.child] 0 _ _ rfl).2
-      ((focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, rfl⟩).2
+      ((focus_step_head_prim c4 0 _ _ 0 _ (fun _ => pure ⟨⟩) 0 _ _ ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).2
         ⟨fun _ => pure ⟨⟩, _, _, emit_cfg c4 .child (1, 1), fun _ => rfl, rfl, rfl, rfl⟩)
   · exact (owned_step_focus c5 0 #v[pure ⟨⟩] #v[.child] 0 _ _ rfl).2
-      ((focus_step_head_ret c5 0 _ _ 0 0 _ _ ⟨_, .nil _, rfl⟩).2
+      ((focus_step_head_ret c5 0 _ _ 0 0 _ _ ⟨_, .nil _, exposes_iff_head.mpr rfl⟩).2
         ⟨rfl, by rw [vector_remove_single, vector_remove_single]; rfl⟩)
   · exact absurd rfl Hlast
 

@@ -108,31 +108,31 @@ variable {E B : Effect.{0}} [Bn -< B]
 /-! ## One-node facts about the observed scheduler -/
 
 @[simp] theorem schedule_with_offers_empty_none (v : Pool E B 0) :
-    (schedule_with_offers 0 v none).observe = .ret ⟨⟩ := rfl
+    (schedule_with_offers 0 v none).head = .ret ⟨⟩ := rfl
 
 theorem schedule_with_offers_no_focus_nonempty (n : Nat) (v : Pool E B (n + 1)) :
-    (schedule_with_offers (n + 1) v none).observe =
+    (schedule_with_offers (n + 1) v none).head =
       .vis (.inl (.point (n + 1))) fun _ =>
         schedule_with_offers_offer_prefix (n + 1) (n + 1) (fun i => i) v := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, CTree.vis_bind, observe_vis,
+  simp only [schedule_with_offers, head_iter, scheduleTurn, CTree.vis_bind, head_vis,
     offerEvents_bind]
   rw [chooseSlot_bind (F := scheduler_observedE E) nd_scheduler (fun i => .inr (.inr i)) n ⟨⟩]
   rfl
 
 theorem schedule_with_offers_offer_prefix_succ (m n : Nat) (embed : LiveSlot (n + 1) → LiveSlot m)
     (v : Pool E B m) :
-    (schedule_with_offers_offer_prefix m (n + 1) embed v).observe =
+    (schedule_with_offers_offer_prefix m (n + 1) embed v).head =
       .vis (.inl (.offered (live_slot_ref (embed 0)))) fun _ =>
         schedule_with_offers_offer_prefix m n (fun i => embed i.succ) v := rfl
 
 theorem schedule_with_offers_offer_prefix_zero_nonempty (n : Nat)
     (embed : LiveSlot 0 → LiveSlot (n + 1)) (v : Pool E B (n + 1)) :
-    (schedule_with_offers_offer_prefix (n + 1) 0 embed v).observe =
+    (schedule_with_offers_offer_prefix (n + 1) 0 embed v).head =
       (match n, v with
         | 0, v => .vis (.inr (.inr (0 : Nat))) fun _ => .guard (schedule_with_offers 1 v (some 0))
         | m + 1, v => CTree.brn (m + 2) fun i =>
             .vis (.inr (.inr (slot_index i))) fun _ => .guard (schedule_with_offers (m + 2) v (some i))
-        : observed_completed E B).observe := by
+        : observed_completed E B).head := by
   cases n <;> rfl
 
 /-- The exhausted offer prefix does not depend on the (empty) embedding. -/
@@ -143,59 +143,59 @@ theorem schedule_with_offers_offer_prefix_zero (m : Nat) (embed embed' : LiveSlo
   rw [show embed = embed' from funext fun i => i.elim0]
 
 theorem schedule_with_offers_focused_ret (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .ret ⟨⟩) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (h : v[i].head = .ret ⟨⟩) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .guard (schedule_with_offers n (v.eraseIdx i) none) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_stuck (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .stuck) : (schedule_with_offers (n + 1) v (some i)).observe = .stuck := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+    (h : v[i].head = .stuck) : (schedule_with_offers (n + 1) v (some i)).head = .stuck := by
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_br (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    {c : B.I} (k : B.O c → Thread E B) (h : v[i].observe = .br c k) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    {c : B.I} (k : B.O c → Thread E B) (h : v[i].head = .br c k) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .br c fun j => .guard (schedule_with_offers (n + 1) (v.set i (k j)) (some i)) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_step (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .step t) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (t : Thread E B) (h : v[i].head = .step t) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .step (.guard (schedule_with_offers (n + 1) (v.set i t) (some i))) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_guard (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .guard t) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (t : Thread E B) (h : v[i].head = .guard t) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .guard (schedule_with_offers (n + 1) (v.set i t) (some i)) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_yield (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (k : PUnit → Thread E B) (h : v[i].head = .vis (.inl ⟨⟩) k) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .guard (schedule_with_offers (n + 1) (v.set i (k ⟨⟩)) none) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_fork (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (k : Bool → Thread E B) (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .guard (schedule_with_offers (n + 2) (Vector.cons (k true) (v.set i (k false)))
         (some i.succ)) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem schedule_with_offers_focused_user_event (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) (e : E.I) (k : E.O e → Thread E B)
-    (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    (schedule_with_offers (n + 1) v (some i)).observe =
+    (h : v[i].head = .vis (.inr (.inr e)) k) :
+    (schedule_with_offers (n + 1) v (some i)).head =
       .vis (.inr (.inl e)) fun x => .guard (schedule_with_offers (n + 1) (v.set i (k x)) (some i)) := by
-  simp only [schedule_with_offers, observe_iter, scheduleTurn, h]
+  simp only [schedule_with_offers, head_iter, scheduleTurn, h]
   rfl
 
 theorem swo_prefix_succ_eq (m n : Nat) (embed : LiveSlot (n + 1) → LiveSlot m) (v : Pool E B m) :
@@ -251,9 +251,9 @@ theorem schedule_with_offers_focus_guards (a n : Nat) (v : Pool E B (n+1)) (i : 
         (schedule_with_offers (n+1) (v.set i u) (some i)) := by
     induction p with
     | nil => exact .nil _
-    | @cons t q z b ho _ ih =>
+    | @edge t q z b ho _ ih =>
       refine .cons ?_ ih
-      have h := schedule_with_offers_focused_guard n (v.set i t) i q (by simpa using ho)
+      have h := schedule_with_offers_focused_guard n (v.set i t) i q (by simpa using ho.head_eq)
       rw [Vector.set_set (xs := v) t i.isLt] at h
       exact h
   exact (schedule_with_offers_pool_proper _ _ _ (some i) (pool_replace_current v i)) ▸ path hx
@@ -261,10 +261,10 @@ theorem schedule_with_offers_focus_guards (a n : Nat) (v : Pool E B (n+1)) (i : 
 /-! ## Erasure of the observation tier, node by node -/
 
 theorem forget_scheduler_offers_no_focus_nonempty_unfold (n : Nat) (v : Pool E B (n + 1)) :
-    (forget_scheduler_offers (schedule_with_offers (n + 1) v none)).observe =
+    (forget_scheduler_offers (schedule_with_offers (n + 1) v none)).head =
       .guard (forget_scheduler_offers
         (schedule_with_offers_offer_prefix (n + 1) (n + 1) (fun i => i) v)) := by
-  rw [forget_scheduler_offers, observe_interpL, schedule_with_offers_no_focus_nonempty]
+  rw [forget_scheduler_offers, head_interpL, schedule_with_offers_no_focus_nonempty]
   rfl
 
 theorem forget_scheduler_offers_offer_prefix_succ_stutter (m n : Nat)
@@ -289,7 +289,7 @@ theorem forget_scheduler_offers_no_focus_stutters_to_offer_prefix (n : Nat)
     forget_scheduler_offers (schedule_with_offers (n + 1) v none) ~
       forget_scheduler_offers
         (schedule_with_offers_offer_prefix (n + 1) (n + 1) (fun i => i) v) := by
-  exact sbisim_trans (sbisim_of_observe (forget_scheduler_offers_no_focus_nonempty_unfold n v)) (sb_guard _)
+  exact sbisim_trans (sbisim_of_head (forget_scheduler_offers_no_focus_nonempty_unfold n v)) (sb_guard _)
 
 /-- Needs `LawfulSubeffect Bn B` (unlike Rocq) to pick the only branch of a unary `brn`. -/
 theorem forget_scheduler_offers_offer_prefix_zero_nonempty_unfold [LawfulSubeffect Bn B]
@@ -322,13 +322,13 @@ theorem forget_scheduler_offers_no_focus_projection_to_focused [LawfulSubeffect 
     (sbisim_trans (forget_scheduler_offers_offer_prefix_stutter _ _ _ v)
       (forget_scheduler_offers_offer_prefix_zero_nonempty_unfold n _ v))
 
-theorem forget_scheduler_offers_empty_observe (v : Pool E B 0) :
-    (forget_scheduler_offers (schedule_with_offers 0 v none)).observe = .ret ⟨⟩ := by
-  rw [forget_scheduler_offers, observe_interpL, schedule_with_offers_empty_none]
+theorem forget_scheduler_offers_empty_head (v : Pool E B 0) :
+    (forget_scheduler_offers (schedule_with_offers 0 v none)).head = .ret ⟨⟩ := by
+  rw [forget_scheduler_offers, head_interpL, schedule_with_offers_empty_none]
 
 theorem forget_scheduler_offers_empty_no_focus_projection (v : Pool E B 0) :
     forget_scheduler_offers (schedule_with_offers 0 v none) ~ (pure ⟨⟩ : Completed E B) := by
-  exact sbisim_of_observe_eq (forget_scheduler_offers_empty_observe v)
+  exact sbisim_of_head_eq (forget_scheduler_offers_empty_head v)
 
 /-! ## The erased observed scheduler, node by node -/
 
@@ -336,88 +336,88 @@ theorem forget_scheduler_offers_empty_no_focus_projection (v : Pool E B 0) :
 def erased_schedule (n : Nat) (v : Pool E B n) (focus : Option (Fin n)) : Completed E B :=
   forget_scheduler_offers (schedule_with_offers n v focus)
 
-theorem erased_focused_ret_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .ret ⟨⟩) :
-    (erased_schedule (n + 1) v (some i)).observe = .guard (erased_schedule n (v.eraseIdx i) none) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_ret n v i h]
+theorem erased_focused_ret_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (h : v[i].head = .ret ⟨⟩) :
+    (erased_schedule (n + 1) v (some i)).head = .guard (erased_schedule n (v.eraseIdx i) none) := by
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_ret n v i h]
   rfl
 
-theorem erased_focused_stuck_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .stuck) : (erased_schedule (n + 1) v (some i)).observe = .stuck := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_stuck n v i h]
+theorem erased_focused_stuck_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (h : v[i].head = .stuck) : (erased_schedule (n + 1) v (some i)).head = .stuck := by
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_stuck n v i h]
 
-theorem erased_focused_br_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
-    (k : B.O c → Thread E B) (h : v[i].observe = .br c k) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_br_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
+    (k : B.O c → Thread E B) (h : v[i].head = .br c k) :
+    (erased_schedule (n + 1) v (some i)).head =
       .br c fun j => guards 2 (erased_schedule (n + 1) (v.set i (k j)) (some i)) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_br n v i k h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_br n v i k h]
   rfl
 
-theorem erased_focused_step_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .step t) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_step_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (t : Thread E B) (h : v[i].head = .step t) :
+    (erased_schedule (n + 1) v (some i)).head =
       .step (guards 2 (erased_schedule (n + 1) (v.set i t) (some i))) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_step n v i t h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_step n v i t h]
   rfl
 
-theorem erased_focused_guard_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .guard t) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_guard_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (t : Thread E B) (h : v[i].head = .guard t) :
+    (erased_schedule (n + 1) v (some i)).head =
       .guard (erased_schedule (n + 1) (v.set i t) (some i)) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_guard n v i t h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_guard n v i t h]
   rfl
 
-theorem erased_focused_yield_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_yield_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (k : PUnit → Thread E B) (h : v[i].head = .vis (.inl ⟨⟩) k) :
+    (erased_schedule (n + 1) v (some i)).head =
       .guard (erased_schedule (n + 1) (v.set i (k ⟨⟩)) none) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_yield n v i k h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_yield n v i k h]
   rfl
 
-theorem erased_focused_fork_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_fork_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (k : Bool → Thread E B) (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (erased_schedule (n + 1) v (some i)).head =
       .guard (erased_schedule (n + 2) (Vector.cons (k true) (v.set i (k false)))
         (some i.succ)) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_fork n v i k h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_fork n v i k h]
   rfl
 
-theorem erased_focused_user_event_observe (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (e : E.I) (k : E.O e → Thread E B) (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    (erased_schedule (n + 1) v (some i)).observe =
+theorem erased_focused_user_event_head (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
+    (e : E.I) (k : E.O e → Thread E B) (h : v[i].head = .vis (.inr (.inr e)) k) :
+    (erased_schedule (n + 1) v (some i)).head =
       .vis (.inl e) fun x => guards 2 (erased_schedule (n + 1) (v.set i (k x)) (some i)) := by
-  rw [erased_schedule, forget_scheduler_offers, observe_interpL, schedule_with_offers_focused_user_event n v i e k h]
+  rw [erased_schedule, forget_scheduler_offers, head_interpL, schedule_with_offers_focused_user_event n v i e k h]
   rfl
 
 theorem forget_scheduler_offers_focused_br_projection (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) {c : B.I} (k : B.O c → Thread E B) (h : v[i].observe = .br c k) :
+    (i : Fin (n + 1)) {c : B.I} (k : B.O c → Thread E B) (h : v[i].head = .br c k) :
     forget_scheduler_offers (schedule_with_offers (n + 1) v (some i)) ~
       .br c fun j =>
         forget_scheduler_offers (schedule_with_offers (n + 1) (v.set i (k j)) (some i)) := by
-  refine sbisim_trans (sbisim_of_observe (erased_focused_br_observe n v i k h)) ?_
+  refine sbisim_trans (sbisim_of_head (erased_focused_br_head n v i k h)) ?_
   exact sb_br_id _ _ _ fun _ => sb_guard_l (sb_guard _)
 
 theorem forget_scheduler_offers_focused_step_projection (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (t : Thread E B) (h : v[i].observe = .step t) :
+    (i : Fin (n + 1)) (t : Thread E B) (h : v[i].head = .step t) :
     forget_scheduler_offers (schedule_with_offers (n + 1) v (some i)) ~
       .step (forget_scheduler_offers (schedule_with_offers (n + 1) (v.set i t) (some i))) := by
-  refine sbisim_trans (sbisim_of_observe (erased_focused_step_observe n v i t h)) ?_
+  refine sbisim_trans (sbisim_of_head (erased_focused_step_head n v i t h)) ?_
   exact sb_step (sb_guard_l (sb_guard _))
 
 theorem forget_scheduler_offers_focused_fork_projection (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (k : Bool → Thread E B) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    (i : Fin (n + 1)) (k : Bool → Thread E B) (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
     forget_scheduler_offers (schedule_with_offers (n + 1) v (some i)) ~
       .guard (forget_scheduler_offers (schedule_with_offers (n + 2)
         (Vector.cons (k true) (v.set i (k false))) (some i.succ))) := by
-  exact sbisim_of_observe_eq (erased_focused_fork_observe n v i k h)
+  exact sbisim_of_head_eq (erased_focused_fork_head n v i k h)
 
 theorem forget_scheduler_offers_focused_user_event_projection (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) (e : E.I) (k : E.O e → Thread E B)
-    (h : v[i].observe = .vis (.inr (.inr e)) k) :
+    (h : v[i].head = .vis (.inr (.inr e)) k) :
     forget_scheduler_offers (schedule_with_offers (n + 1) v (some i)) ~
       .vis (.inl e) fun x =>
         forget_scheduler_offers (schedule_with_offers (n + 1) (v.set i (k x)) (some i)) := by
-  refine sbisim_trans (sbisim_of_observe (erased_focused_user_event_observe n v i e k h)) ?_
+  refine sbisim_trans (sbisim_of_head (erased_focused_user_event_head n v i e k h)) ?_
   exact sbisim_vis_id _ _ _ fun _ => ⟨sb_guard_l (sb_guard _), rfl⟩
 
 omit [Bn -< B] in
@@ -432,7 +432,7 @@ theorem erased_focus_guards (a n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
     GuardPath a (erased_schedule (n + 1) v (some i))
       (erased_schedule (n + 1) (v.set i x) (some i)) :=
   (schedule_with_offers_focus_guards a n v i x hx).map forget_scheduler_offers
-    (fun h => by rw [forget_scheduler_offers, observe_interpL, h]; rfl)
+    (fun h => by rw [forget_scheduler_offers, head_interpL, h]; rfl)
 
 theorem erased_offer_prefix_guards : ∀ (m r : Nat) (embed : LiveSlot r → LiveSlot m)
     (v : Pool E B m),
@@ -502,44 +502,44 @@ theorem erased_pick_step (a b n : Nat) (ts us : Pool E B (n + 1)) {T U : Complet
 
 private theorem erased_focus_step (n m N : Nat) (ts us : Pool E B (N+1)) (i : Fin (N+1))
     {T U : Completed E B} (hp : pool_guard_equ ts us)
-    (ho : ts[i].observe = us[i].observe)
+    (ho : ts[i].head = us[i].head)
     (hT : GuardPrefix n T (erased_schedule (N+1) ts (some i)))
     (hU : GuardPrefix m U (schedule (N+1) us (some i))) :
     GalignF ErasedOffersRel T U := by
-  generalize hs : ts[i].observe = o
+  generalize hs : ts[i].head = o
   have hu := ho.symm.trans hs
   cases o with
   | ret r =>
-    exact .guard n m _ _ (hT.snoc (erased_focused_ret_observe N ts i hs))
+    exact .guard n m _ _ (hT.snoc (erased_focused_ret_head N ts i hs))
       (hU.snoc (schedule_focused_ret N us i hu))
       (.node 0 0 N _ _ none (pool_guard_equ_remove ts us i hp) (.refl _) (.refl _))
   | stuck =>
-    exact .stuck n m (hT.head_eq (erased_focused_stuck_observe N ts i hs))
+    exact .stuck n m (hT.head_eq (erased_focused_stuck_head N ts i hs))
       (hU.head_eq (schedule_focused_stuck N us i hu))
   | guard t =>
-    exact .guard n m _ _ (hT.snoc (erased_focused_guard_observe N ts i t hs))
+    exact .guard n m _ _ (hT.snoc (erased_focused_guard_head N ts i t hs))
       (hU.snoc (schedule_focused_guard N us i t hu))
       (.node 0 0 _ _ _ _ (pool_guard_equ_replace ts us i t hp) (.refl _) (.refl _))
   | step t =>
-    exact .step n m _ _ (hT.at_head (erased_focused_step_observe N ts i t hs))
+    exact .step n m _ _ (hT.at_head (erased_focused_step_head N ts i t hs))
       (hU.at_head (schedule_focused_step N us i t hu))
       (.node 2 1 _ _ _ _ (pool_guard_equ_replace ts us i t hp) (.guards _ _) (.guards _ _))
   | br c k =>
-    exact .br n m c _ _ (hT.at_head (erased_focused_br_observe N ts i k hs))
+    exact .br n m c _ _ (hT.at_head (erased_focused_br_head N ts i k hs))
       (hU.at_head (schedule_focused_br N us i k hu))
       fun x => .node 2 1 _ _ _ _ (pool_guard_equ_replace ts us i (k x) hp)
         (.guards _ _) (.guards _ _)
   | vis e k =>
     rcases e with ⟨⟩ | ⟨⟩ | e
-    · exact .guard n m _ _ (hT.snoc (erased_focused_yield_observe N ts i k hs))
+    · exact .guard n m _ _ (hT.snoc (erased_focused_yield_head N ts i k hs))
         (hU.snoc (schedule_focused_yield N us i k hu))
         (.node 0 0 _ _ _ none (pool_guard_equ_replace ts us i _ hp) (.refl _) (.refl _))
-    · exact .guard n m _ _ (hT.snoc (erased_focused_fork_observe N ts i k hs))
+    · exact .guard n m _ _ (hT.snoc (erased_focused_fork_head N ts i k hs))
         (hU.snoc (schedule_focused_fork N us i k hu))
         (.node 0 0 _ _ _ (some i.succ)
           (pool_guard_equ_cons _ _ _ (pool_guard_equ_replace ts us i _ hp)) (.refl _) (.refl _))
     · exact .vis n m (.inl e) _ _
-        (hT.at_head (erased_focused_user_event_observe N ts i e k hs))
+        (hT.at_head (erased_focused_user_event_head N ts i e k hs))
         (hU.at_head (schedule_focused_user_event N us i e k hu))
         fun x => .node 2 1 _ _ _ _ (pool_guard_equ_replace ts us i (k x) hp)
           (.guards _ _) (.guards _ _)
@@ -555,7 +555,7 @@ theorem erased_offers_rel_step (T U : Completed E B) (hr : ErasedOffersRel T U) 
   | .selected a b n ts us i hp hT hU =>
     exact .vis a b _ _ _ hT hU fun _ => .node 2 1 (n+1) ts us (some i) hp (.guards _ _) (.guards _ _)
   | .node a b 0 ts us none hp hT hU =>
-    exact .ret a b ⟨⟩ (hT.head_eq (forget_scheduler_offers_empty_observe ts))
+    exact .ret a b ⟨⟩ (hT.head_eq (forget_scheduler_offers_empty_head ts))
       (hU.head_eq (schedule_empty_none us))
   | .node a b (n+1) ts us none hp hT hU =>
     exact erased_pick_step (a+(n+2)) b n ts us hp (hT.append (erased_no_focus_guards n ts)) hU
@@ -564,7 +564,7 @@ theorem erased_offers_rel_step (T U : Completed E B) (hr : ErasedOffersRel T U) 
     obtain ⟨p, q, x, y, px, py, hxy⟩ := guard_equ_guards _ _ (hp i)
     apply erased_focus_step (a+p) (b+q) n (ts.set i x) (us.set i y) i
     · exact vector_replace_pointwise (fun p q : Thread E B => guard_equ p q)
-        ts us i x y (fun j _ => hp j) (.rel (.inl hxy))
+        ts us i x y (fun j _ => hp j) (guard_equ_head _ _ hxy)
     · simpa using hxy
     · exact hT.append (erased_focus_guards p n ts i x px).prefix
     · exact hU.append (schedule_focus_guards q n us i y py).prefix
@@ -598,9 +598,9 @@ variable {E B : Effect.{0}}
 `offered_in_scheduler_prefix`). -/
 inductive OfferedInSchedulerPrefix (n : Nat) (i : LiveSlot n) : observed_completed E B → Prop
   | here {t : observed_completed E B} (k : PUnit → observed_completed E B) :
-      t.observe = .vis (.inl (.offered (live_slot_ref i))) k → OfferedInSchedulerPrefix n i t
+      Exposes t (.vis (.inl (.offered (live_slot_ref i))) k) → OfferedInSchedulerPrefix n i t
   | later {t : observed_completed E B} (obs : SchedulerObsOp) (k : PUnit → observed_completed E B) :
-      t.observe = .vis (.inl obs) k → OfferedInSchedulerPrefix n i (k ⟨⟩) →
+      Exposes t (.vis (.inl obs) k) → OfferedInSchedulerPrefix n i (k ⟨⟩) →
       OfferedInSchedulerPrefix n i t
 
 theorem schedule_with_offers_offer_prefix_offers [Bn -< B] (m : Nat) : ∀ (n : Nat)
@@ -612,15 +612,15 @@ theorem schedule_with_offers_offer_prefix_offers [Bn -< B] (m : Nat) : ∀ (n : 
   | succ n ih =>
     intro embed v i
     cases i using Fin.cases with
-    | zero => exact .here _ (schedule_with_offers_offer_prefix_succ m n embed v)
+    | zero => exact .here _ (exposes_iff_head.mpr rfl)
     | succ j =>
-      exact .later _ _ (schedule_with_offers_offer_prefix_succ m n embed v)
+      exact .later _ _ (exposes_iff_head.mpr rfl)
         (ih (fun j => embed j.succ) v j)
 
 theorem show_no_focus_offers_every_live_slot_prefix [Bn -< B] (n : Nat) (v : Pool E B (n + 1))
     (i : LiveSlot (n + 1)) :
     OfferedInSchedulerPrefix (n + 1) i (schedule_with_offers (n + 1) v none) :=
-  .later _ _ (schedule_with_offers_no_focus_nonempty n v)
+  .later _ _ (exposes_iff_head.mpr (schedule_with_offers_no_focus_nonempty n v))
     (schedule_with_offers_offer_prefix_offers (n + 1) (n + 1) (fun i => i) v i)
 
 end OfferedPrefix

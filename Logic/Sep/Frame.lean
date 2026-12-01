@@ -145,9 +145,9 @@ theorem guards_to_step_interpStateWith {E F B : Effect.{u}} {X : Type (max u v)}
     guards_to_step (interpStateWith h dec t s) := by
   induction ht with
   | step t u H =>
-    exact .step _ _ (by rw [observe_interpStateWith, H])
+    exact .step _ _ (exposes_iff_head.2 (by rw [head_interpStateWith, H.head_eq]))
   | guard t u H _ ih =>
-    exact .guard _ _ (by rw [observe_interpStateWith, H]) ih
+    exact .guard _ _ (exposes_iff_head.2 (by rw [head_interpStateWith, H.head_eq])) ih
 
 theorem guards_to_step_interp_state {E F B : Effect.{u}} {X S : Type u}
     (h : (e : E.I) → StateT S (CTree.{u,0} F B) (E.O e)) (t : CTree.{u,0} E B X) (s : S)
@@ -264,10 +264,10 @@ include split HH
 theorem frame_shape {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s s' : SSig)
     (HF : Framable okE u) (HR : frame_rel fr s s') :
     csim_shape (ER fr) (frameRV fr) (frame_tree h dec okE fr)
-      (interpStateWith h dec u s).observe (interpStateWith h dec u s').observe := by
+      (interpStateWith h dec u s).head (interpStateWith h dec u s').head := by
   have HF := (framable_unfold okE u).1 HF
-  rw [observe_interpStateWith, observe_interpStateWith]
-  generalize u.observe = ou at HF ⊢
+  rw [head_interpStateWith, head_interpStateWith]
+  generalize u.head = ou at HF ⊢
   cases HF with
   | ret x => exact .ret _ _ ⟨rfl, HR⟩
   | stuck => exact .stuck _
@@ -276,12 +276,12 @@ theorem frame_shape {X : Type v} (fr : ManagedHeap) (u : CTree.{0,v} Es Bn X) (s
   | vis e k he hk =>
     dsimp only
     cases HH fr e s s' he HR with
-    | stuck Er => rw [Er, stuck_bind, observe_stuck]; exact .stuck _
+    | stuck Er => rw [Er, stuck_bind, head_stuck]; exact .stuck _
     | ret s₀ x s₁ HR₀ Er Er' =>
-      simp only [Er, Er', pure_bind', split, observe_guard]
+      simp only [Er, Er', pure_bind', split, head_guard]
       exact .guard _ _ (frame_tree_intro h dec okE fr _ s₀ s₁ (hk x) HR₀)
     | log o o' s₀ x s₁ HE HR₀ Er Er' =>
-      simp only [Er, Er', vis_bind, pure_bind', split, observe_vis]
+      simp only [Er, Er', vis_bind, pure_bind', split, head_vis]
       exact .vis _ _ _ _ HE rfl fun _ _ _ => frame_tree_guard h dec okE fr _ s₀ s₁ (hk x) HR₀
   | br c k hg hk =>
     exact .br _ _ _ (fun y => guards_to_step_can_trans _ (guards_to_step_guard _

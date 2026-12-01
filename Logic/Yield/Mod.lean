@@ -59,7 +59,7 @@ def scheduleTurn {F : Effect.{0}} (sch : Scheduler)
   | ⟨0, _, none, _⟩ => pure (.inr ⟨⟩)
   | ⟨0, _, some i, _⟩ => i.elim0
   | ⟨n+1, v, none, st⟩ => boundary n v st
-  | ⟨n+1, v, some i, st⟩ => match v[i].observe with
+  | ⟨n+1, v, some i, st⟩ => match v[i].head with
     | .ret _ => pure (.inl ⟨n, v.eraseIdx i, none, st⟩)
     | .stuck => .stuck
     | .br c k => .br c fun x => pure (.inl ⟨n+1, v.set i (k x), some i, st⟩)
@@ -81,18 +81,18 @@ def schedule_policy [Bn -< B] (sch : Scheduler) (n : Nat) (v : Pool E B n)
   .iter ⟨n,v,focus,st⟩ (scheduleTurn sch (fun e => ⟨.inl e, id⟩) fun m pool s =>
     chooseSlot sch (fun i => .inr i) m s fun j s' => pure (.inl ⟨m+1,pool,some j,s'⟩))
 
-theorem observe_schedule_policy [Bn -< B] (sch : Scheduler) (n : Nat) (v : Pool E B n)
+theorem head_schedule_policy [Bn -< B] (sch : Scheduler) (n : Nat) (v : Pool E B n)
     (focus : Option (Fin n)) (st : sch.sched_state) :
-    (schedule_policy sch n v focus st).observe = match n, v, focus, st with
+    (schedule_policy sch n v focus st).head = match n, v, focus, st with
       | 0, _, none, _ => .ret ⟨⟩
       | n + 1, v, none, st =>
         (br_alts (E := E ⊕ₑ schedE) (sch.sched_arity n st) fun a =>
           .vis (.inr (slot_index (sch.sched_pick n st a).1))
             fun _ => .guard (schedule_policy sch (n + 1) v (some (sch.sched_pick n st a).1)
-              (sch.sched_pick n st a).2)).observe
+              (sch.sched_pick n st a).2)).head
       | 0, _, some i, _ => i.elim0
       | n + 1, v, some i, st =>
-        match v[i].observe with
+        match v[i].head with
         | .ret _ => .guard (schedule_policy sch n (v.eraseIdx i) none st)
         | .stuck => .stuck
         | .br c k => .br c fun j => .guard (schedule_policy sch (n + 1) (v.set i (k j)) (some i) st)
@@ -109,10 +109,10 @@ theorem observe_schedule_policy [Bn -< B] (sch : Scheduler) (n : Nat) (v : Pool 
     | none => rfl
     | some i => exact i.elim0
   | succ n => cases focus with
-    | none => simp only [schedule_policy, observe_iter, scheduleTurn, chooseSlot_bind]; rfl
+    | none => simp only [schedule_policy, head_iter, scheduleTurn, chooseSlot_bind]; rfl
     | some i =>
-      simp only [schedule_policy, observe_iter, scheduleTurn]
-      cases ho : v[i].observe with
+      simp only [schedule_policy, head_iter, scheduleTurn]
+      cases ho : v[i].head with
       | vis op k => rcases op with y | f | e <;> rfl
       | _ => rfl
 
@@ -127,12 +127,12 @@ def schedule_rr [Bn -< B] (n : Nat) (v : Pool E B n) (focus : Option (Fin n)) (c
 
 theorem schedule_policy_no_focus_nonempty [Bn -< B] (sch : Scheduler) (n : Nat)
     (v : Pool E B (n + 1)) (st : sch.sched_state) :
-    (schedule_policy sch (n + 1) v none st).observe =
+    (schedule_policy sch (n + 1) v none st).head =
       (br_alts (E := E ⊕ₑ schedE) (sch.sched_arity n st) fun a =>
         .vis (.inr (slot_index (sch.sched_pick n st a).1))
           fun _ => .guard (schedule_policy sch (n + 1) v (some (sch.sched_pick n st a).1)
-            (sch.sched_pick n st a).2)).observe :=
-  observe_schedule_policy sch (n+1) v none st
+            (sch.sched_pick n st a).2)).head :=
+  head_schedule_policy sch (n+1) v none st
 
 end Scheduler
 
@@ -177,174 +177,174 @@ section SchedulerFacts
 variable {E B : Effect.{0}} [Bn -< B]
 
 @[simp] theorem schedule_policy_empty_none (sch : Scheduler) (v : Pool E B 0)
-    (st : sch.sched_state) : (schedule_policy sch 0 v none st).observe = .ret ⟨⟩ := by
+    (st : sch.sched_state) : (schedule_policy sch 0 v none st).head = .ret ⟨⟩ := by
   rfl
 
 theorem schedule_policy_focused_ret (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (st : sch.sched_state) (h : v[i].observe = .ret ⟨⟩) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (i : Fin (n + 1)) (st : sch.sched_state) (h : v[i].head = .ret ⟨⟩) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .guard (schedule_policy sch n (v.eraseIdx i) none st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_stuck (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (st : sch.sched_state) (h : v[i].observe = .stuck) :
-    (schedule_policy sch (n + 1) v (some i) st).observe = .stuck := by
-  simp only [observe_schedule_policy, h]
+    (i : Fin (n + 1)) (st : sch.sched_state) (h : v[i].head = .stuck) :
+    (schedule_policy sch (n + 1) v (some i) st).head = .stuck := by
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_br (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) {c : B.I} (k : B.O c → Thread E B) (st : sch.sched_state)
-    (h : v[i].observe = .br c k) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (h : v[i].head = .br c k) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .br c fun j => .guard (schedule_policy sch (n + 1) (v.set i (k j)) (some i) st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_step (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (t : Thread E B) (st : sch.sched_state) (h : v[i].observe = .step t) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (i : Fin (n + 1)) (t : Thread E B) (st : sch.sched_state) (h : v[i].head = .step t) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .step (.guard (schedule_policy sch (n + 1) (v.set i t) (some i) st)) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_guard (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
-    (i : Fin (n + 1)) (t : Thread E B) (st : sch.sched_state) (h : v[i].observe = .guard t) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (i : Fin (n + 1)) (t : Thread E B) (st : sch.sched_state) (h : v[i].head = .guard t) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .guard (schedule_policy sch (n + 1) (v.set i t) (some i) st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_yield (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) (k : PUnit → Thread E B) (st : sch.sched_state)
-    (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (h : v[i].head = .vis (.inl ⟨⟩) k) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .guard (schedule_policy sch (n + 1) (v.set i (k ⟨⟩)) none st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_fork (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) (k : Bool → Thread E B) (st : sch.sched_state)
-    (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .guard (schedule_policy sch (n + 2) (Vector.cons (k true) (v.set i (k false)))
         (some i.succ) st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
 theorem schedule_policy_focused_user_event (sch : Scheduler) (n : Nat) (v : Pool E B (n + 1))
     (i : Fin (n + 1)) (e : E.I) (k : E.O e → Thread E B) (st : sch.sched_state)
-    (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    (schedule_policy sch (n + 1) v (some i) st).observe =
+    (h : v[i].head = .vis (.inr (.inr e)) k) :
+    (schedule_policy sch (n + 1) v (some i) st).head =
       .vis (.inl e) fun x => .guard (schedule_policy sch (n + 1) (v.set i (k x)) (some i) st) := by
-  simp only [observe_schedule_policy, h]
+  simp only [head_schedule_policy, h]
 
-@[simp] theorem schedule_empty_none (v : Pool E B 0) : (schedule 0 v none).observe = .ret ⟨⟩ :=
+@[simp] theorem schedule_empty_none (v : Pool E B 0) : (schedule 0 v none).head = .ret ⟨⟩ :=
   schedule_policy_empty_none _ v _
 
 theorem schedule_focused_ret (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .ret ⟨⟩) :
-    (schedule (n + 1) v (some i)).observe = .guard (schedule n (v.eraseIdx i) none) :=
+    (h : v[i].head = .ret ⟨⟩) :
+    (schedule (n + 1) v (some i)).head = .guard (schedule n (v.eraseIdx i) none) :=
   schedule_policy_focused_ret _ n v i _ h
 
 theorem schedule_focused_stuck (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (h : v[i].observe = .stuck) : (schedule (n + 1) v (some i)).observe = .stuck :=
+    (h : v[i].head = .stuck) : (schedule (n + 1) v (some i)).head = .stuck :=
   schedule_policy_focused_stuck _ n v i _ h
 
 theorem schedule_focused_br (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
-    (k : B.O c → Thread E B) (h : v[i].observe = .br c k) :
-    (schedule (n + 1) v (some i)).observe =
+    (k : B.O c → Thread E B) (h : v[i].head = .br c k) :
+    (schedule (n + 1) v (some i)).head =
       .br c fun j => .guard (schedule (n + 1) (v.set i (k j)) (some i)) :=
   schedule_policy_focused_br _ n v i k _ h
 
 theorem schedule_focused_step (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .step t) :
-    (schedule (n + 1) v (some i)).observe = .step (.guard (schedule (n + 1) (v.set i t) (some i))) :=
+    (t : Thread E B) (h : v[i].head = .step t) :
+    (schedule (n + 1) v (some i)).head = .step (.guard (schedule (n + 1) (v.set i t) (some i))) :=
   schedule_policy_focused_step _ n v i t _ h
 
 theorem schedule_focused_guard (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (h : v[i].observe = .guard t) :
-    (schedule (n + 1) v (some i)).observe = .guard (schedule (n + 1) (v.set i t) (some i)) :=
+    (t : Thread E B) (h : v[i].head = .guard t) :
+    (schedule (n + 1) v (some i)).head = .guard (schedule (n + 1) (v.set i t) (some i)) :=
   schedule_policy_focused_guard _ n v i t _ h
 
 theorem schedule_focused_yield (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    (schedule (n + 1) v (some i)).observe = .guard (schedule (n + 1) (v.set i (k ⟨⟩)) none) :=
+    (k : PUnit → Thread E B) (h : v[i].head = .vis (.inl ⟨⟩) k) :
+    (schedule (n + 1) v (some i)).head = .guard (schedule (n + 1) (v.set i (k ⟨⟩)) none) :=
   schedule_policy_focused_yield _ n v i k _ h
 
 theorem schedule_focused_fork (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (schedule (n + 1) v (some i)).observe =
+    (k : Bool → Thread E B) (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (schedule (n + 1) v (some i)).head =
       .guard (schedule (n + 2) (Vector.cons (k true) (v.set i (k false))) (some i.succ)) :=
   schedule_policy_focused_fork _ n v i k _ h
 
 theorem schedule_focused_user_event (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (e : E.I) (k : E.O e → Thread E B) (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    (schedule (n + 1) v (some i)).observe =
+    (e : E.I) (k : E.O e → Thread E B) (h : v[i].head = .vis (.inr (.inr e)) k) :
+    (schedule (n + 1) v (some i)).head =
       .vis (.inl e) fun x => .guard (schedule (n + 1) (v.set i (k x)) (some i)) :=
   schedule_policy_focused_user_event _ n v i e k _ h
 
 @[simp] theorem schedule_rr_empty_none (v : Pool E B 0) (cursor : Nat) :
-    (schedule_rr 0 v none cursor).observe = .ret ⟨⟩ :=
+    (schedule_rr 0 v none cursor).head = .ret ⟨⟩ :=
   schedule_policy_empty_none _ v _
 
 theorem schedule_rr_focused_ret (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (cursor : Nat) (h : v[i].observe = .ret ⟨⟩) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (cursor : Nat) (h : v[i].head = .ret ⟨⟩) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .guard (schedule_rr n (v.eraseIdx i) none cursor) :=
   schedule_policy_focused_ret _ n v i _ h
 
 theorem schedule_rr_focused_stuck (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (cursor : Nat) (h : v[i].observe = .stuck) :
-    (schedule_rr (n + 1) v (some i) cursor).observe = .stuck :=
+    (cursor : Nat) (h : v[i].head = .stuck) :
+    (schedule_rr (n + 1) v (some i) cursor).head = .stuck :=
   schedule_policy_focused_stuck _ n v i _ h
 
 theorem schedule_rr_focused_br (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1)) {c : B.I}
-    (k : B.O c → Thread E B) (cursor : Nat) (h : v[i].observe = .br c k) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (k : B.O c → Thread E B) (cursor : Nat) (h : v[i].head = .br c k) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .br c fun j => .guard (schedule_rr (n + 1) (v.set i (k j)) (some i) cursor) :=
   schedule_policy_focused_br _ n v i k _ h
 
 theorem schedule_rr_focused_step (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (cursor : Nat) (h : v[i].observe = .step t) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (t : Thread E B) (cursor : Nat) (h : v[i].head = .step t) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .step (.guard (schedule_rr (n + 1) (v.set i t) (some i) cursor)) :=
   schedule_policy_focused_step _ n v i t _ h
 
 theorem schedule_rr_focused_guard (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (t : Thread E B) (cursor : Nat) (h : v[i].observe = .guard t) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (t : Thread E B) (cursor : Nat) (h : v[i].head = .guard t) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .guard (schedule_rr (n + 1) (v.set i t) (some i) cursor) :=
   schedule_policy_focused_guard _ n v i t _ h
 
 theorem schedule_rr_focused_yield (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E B) (cursor : Nat) (h : v[i].observe = .vis (.inl ⟨⟩) k) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (k : PUnit → Thread E B) (cursor : Nat) (h : v[i].head = .vis (.inl ⟨⟩) k) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .guard (schedule_rr (n + 1) (v.set i (k ⟨⟩)) none cursor) :=
   schedule_policy_focused_yield _ n v i k _ h
 
 theorem schedule_rr_focused_fork (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E B) (cursor : Nat) (h : v[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (k : Bool → Thread E B) (cursor : Nat) (h : v[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .guard (schedule_rr (n + 2) (Vector.cons (k true) (v.set i (k false))) (some i.succ)
         cursor) :=
   schedule_policy_focused_fork _ n v i k _ h
 
 theorem schedule_rr_focused_user_event (n : Nat) (v : Pool E B (n + 1)) (i : Fin (n + 1))
     (e : E.I) (k : E.O e → Thread E B) (cursor : Nat)
-    (h : v[i].observe = .vis (.inr (.inr e)) k) :
-    (schedule_rr (n + 1) v (some i) cursor).observe =
+    (h : v[i].head = .vis (.inr (.inr e)) k) :
+    (schedule_rr (n + 1) v (some i) cursor).head =
       .vis (.inl e) fun x => .guard (schedule_rr (n + 1) (v.set i (k x)) (some i) cursor) :=
   schedule_policy_focused_user_event _ n v i e k _ h
 
 /-- An unfocused nondeterministic boundary: one selection event for a singleton pool, otherwise a
 hidden branch over all slots. -/
 theorem schedule_no_focus_nonempty (n : Nat) (v : Pool E B (n + 1)) :
-    (schedule (n + 1) v none).observe = (match n, v with
+    (schedule (n + 1) v none).head = (match n, v with
       | 0, v => .vis (.inr (0 : Nat)) fun _ => .guard (schedule 1 v (some 0))
       | m + 1, v => CTree.brn (m + 2) fun i =>
           .vis (.inr (slot_index i)) fun _ => .guard (schedule (m + 2) v (some i))
-      : Completed E B).observe := by
+      : Completed E B).head := by
   cases n <;> exact schedule_policy_no_focus_nonempty nd_scheduler _ v ⟨⟩
 
 theorem schedule_rr_no_focus_nonempty (n : Nat) (v : Pool E B (n + 1)) (cursor : Nat) :
-    (schedule_rr (n + 1) v none cursor).observe =
+    (schedule_rr (n + 1) v none cursor).head =
       .vis (.inr (slot_index (rr_pick n cursor)))
         fun _ => .guard (schedule_rr (n + 1) v (some (rr_pick n cursor)) (cursor + 1)) := by
-  exact observe_schedule_policy rr_scheduler _ v none cursor
+  exact head_schedule_policy rr_scheduler _ v none cursor
 
 /-- Stripping a guard from the focused slot consumes just the loop's back-edge guard. -/
 theorem schedule_policy_focus_path (sch : Scheduler) (n : Nat) (v : Pool E B (n+1))
@@ -353,19 +353,19 @@ theorem schedule_policy_focus_path (sch : Scheduler) (n : Nat) (v : Pool E B (n+
       (schedule_policy sch (n+1) (v.set i u) (some i) st) := by
   induction p with
   | nil => exact .nil _
-  | @cons t q z k ho _ ih =>
+  | @edge t q z k ho _ ih =>
     refine .cons ?_ ih
-    have h := schedule_policy_focused_guard sch n (v.set i t) i q st (by simpa using ho)
+    have h := schedule_policy_focused_guard sch n (v.set i t) i q st (by simpa using ho.head_eq)
     rw [Vector.set_set (xs := v) t i.isLt] at h
     exact h
 
-theorem schedule_policy_focus_set_observe_eq (sch : Scheduler) (n : Nat) (v : Pool E B (n+1))
-    (i : Fin (n+1)) (st : sch.sched_state) {t u : Thread E B} (ho : t.observe = u.observe) :
-    (schedule_policy sch (n+1) (v.set i t) (some i) st).observe =
-      (schedule_policy sch (n+1) (v.set i u) (some i) st).observe := by
+theorem schedule_policy_focus_set_head_eq (sch : Scheduler) (n : Nat) (v : Pool E B (n+1))
+    (i : Fin (n+1)) (st : sch.sched_state) {t u : Thread E B} (ho : t.head = u.head) :
+    (schedule_policy sch (n+1) (v.set i t) (some i) st).head =
+      (schedule_policy sch (n+1) (v.set i u) (some i) st).head := by
   have erase (a : Thread E B) : (v.set i a).eraseIdx i = v.eraseIdx i := vector_remove_replace v i a
-  simp only [observe_schedule_policy, Fin.getElem_fin, Vector.getElem_set_self, ho]
-  cases u.observe with
+  simp only [head_schedule_policy, Fin.getElem_fin, Vector.getElem_set_self, ho]
+  cases u.head with
   | vis e k => rcases e with _ | _ | _ <;> simp only [Vector.set_set]
   | _ => simp only [Vector.set_set, erase]
 
@@ -499,9 +499,9 @@ variable {E B : Effect.{0}} {X : Type v}
 @[simp] theorem project_scheduled_scheduled (i : Nat) (k : PUnit → CTree.{0,v} (E ⊕ₑ schedE) B X) :
     project_scheduled (.vis (.inr i) k) = .step (.guard (project_scheduled (k ⟨⟩))) := rfl
 
-theorem project_scheduled_observe_eq {t u : CTree.{0,v} (E ⊕ₑ schedE) B X}
-    (ht : t.observe = u.observe) : (project_scheduled t).observe = (project_scheduled u).observe :=
-  interpL_observe_eq handle_scheduled_step ht
+theorem project_scheduled_head_eq {t u : CTree.{0,v} (E ⊕ₑ schedE) B X}
+    (ht : t.head = u.head) : (project_scheduled t).head = (project_scheduled u).head :=
+  interpL_head_eq handle_scheduled_step ht
 
 end Project
 

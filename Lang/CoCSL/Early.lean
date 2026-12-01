@@ -39,16 +39,16 @@ theorem source_raw_exp_mult {X : Type} (ea eb : CExp) (K : Nat → CTree.{0,0} C
 including halt and guarded loop re-entry. -/
 theorem source_raw_while_unfold (test : CExp) (body : CProg Unit)
     (K : Option Unit → Thread sE Bn) :
-    (denote_flow (.while test body) >>= K).observe =
+    (denote_flow (.while test body) >>= K).head =
       (denote_exp test >>= fun value =>
         if is_true value then
           denote_flow body >>= fun flow =>
             match flow with
             | none => K none
             | some _ => .guard (denote_flow (.while test body) >>= K)
-        else K (some ())).observe := by
-  conv => lhs; rw [source_raw_while, observe_bind, observe_iter, ← observe_bind]
-  apply congrArg CTree.observe
+        else K (some ())).head := by
+  conv => lhs; rw [source_raw_while, head_bind, head_iter, ← head_bind]
+  apply congrArg CTree.head
   rw [denote_flow_cwhile]
   simp only [cwhile_iteration, bind_assoc]
   congr 1; funext value
@@ -138,7 +138,7 @@ theorem interp_nd_source_guard (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
 
 theorem interp_nd_source_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (σ : SSig) :
-    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ).observe =
+    (interp_schedule_nd sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K)) (some i) σ).head =
       (interp_schedule_nd sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
@@ -146,8 +146,8 @@ theorem interp_nd_source_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : F
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) σ).observe :=
-  interp_nd_focus_set_observe_eq n ts i σ (source_raw_while_unfold test body K)
+          else K (some ()))) (some i) σ).head :=
+  interp_nd_focus_set_head_eq n ts i σ (source_raw_while_unfold test body K)
 
 /-! ## Focused equations under a scheduling policy -/
 
@@ -237,7 +237,7 @@ theorem interp_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
     (σ : SSig) :
     (interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
-        (some i) st σ).observe =
+        (some i) st σ).head =
       (interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
@@ -245,8 +245,8 @@ theorem interp_fair_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) st σ).observe :=
-  interp_fair_focus_set_observe_eq sch n ts i st σ (source_raw_while_unfold test body K)
+          else K (some ()))) (some i) st σ).head :=
+  interp_fair_focus_set_head_eq sch n ts i st σ (source_raw_while_unfold test body K)
 
 end FairKernel
 
@@ -319,7 +319,7 @@ theorem interp_rr_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
     (test : CExp) (body : CProg Unit) (K : Option Unit → Thread sE Bn) (cursor : Nat)
     (σ : SSig) :
     (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.while test body) >>= K))
-        (some i) cursor σ).observe =
+        (some i) cursor σ).head =
       (interp_schedule_rr sh (n + 1)
         (ts.set i (denote_exp test >>= fun value =>
           if is_true value then
@@ -327,7 +327,7 @@ theorem interp_rr_while_unfold (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n +
               match flow with
               | none => K none
               | some _ => .guard (denote_flow (.while test body) >>= K)
-          else K (some ()))) (some i) cursor σ).observe :=
+          else K (some ()))) (some i) cursor σ).head :=
   interp_fair_while_unfold rr_scheduler n ts i test body K cursor σ
 
 /-! ## Observable emission and cooperative selection -/

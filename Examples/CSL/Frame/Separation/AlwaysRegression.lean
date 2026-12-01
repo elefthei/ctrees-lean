@@ -40,8 +40,8 @@ def tW (a v tag : Nat) : Thread sE Bn :=
   .vis (E := CEff) (.inr (.inr (.inl (.write a v)))) fun _ => tE a v tag
 
 theorem cloop_unfold (a v tag : Nat) :
-    (denote (cloop a v tag)).observe = (tW a v tag).observe := by
-  show (denote_flow (.untilNone _) >>= _).observe = _
+    (denote (cloop a v tag)).head = (tW a v tag).head := by
+  show (denote_flow (.untilNone _) >>= _).head = _
   rw [source_raw_until]
   simp only [body, source_raw_bind, source_raw_write_head, source_raw_emit_head,
     source_raw_yield_head, source_raw_ret]
@@ -53,7 +53,7 @@ inductive phase
   | PY
 
 def in_phase (a v tag : Nat) : phase → Thread sE Bn → Prop
-  | .PW, t => ∃ n, HeadAfter n t (tW a v tag).observe
+  | .PW, t => ∃ n, HeadAfter n t (.vis (.inr (.inr (.inl (.write a v)))) (fun _ => tE a v tag))
   | .PE, t => t = tE a v tag
   | .PY, t => t = tY a v tag
 
@@ -89,7 +89,7 @@ theorem phase_thread_in (a v tag : Nat) (ph : phase) (t : Thread sE Bn) :
   · exact H
   · exact H
   · subst t
-    exact ⟨1, _, .cons rfl (.nil _), cloop_unfold a v tag⟩
+    exact ⟨1, _, .cons rfl (.nil _), exposes_iff_head.mpr (cloop_unfold a v tag)⟩
 
 theorem tE_in (a v tag : Nat) : in_phase a v tag .PE (tE a v tag) := rfl
 theorem tY_in (a v tag : Nat) : in_phase a v tag .PY (tY a v tag) := rfl
@@ -160,14 +160,22 @@ theorem phase_cfg_other (i k : Side) (a0 v0 tag0 : Nat) (ph : phase) (c : OwnedC
 /-! ## Release ranks -/
 
 /-- 3/2/1 before a write/emit/yield head; guards count as a write head. -/
-def head_rank (t : Thread sE Bn) : Nat :=
-  match t.observe with
+def node_rank : CTreeF CEff Bn PUnit (Thread sE Bn) → Nat
   | .vis e _ =>
     match e with
     | .inl _ => 1
     | .inr (.inr (.inr (.inr _))) => 2
     | _ => 3
   | _ => 3
+
+noncomputable def head_rank (t : Thread sE Bn) : Nat := by
+  classical
+  exact if ∃ o, Exposes t o ∧ node_rank o = 1 then 1
+    else if ∃ o, Exposes t o ∧ node_rank o = 2 then 2 else 3
+
+private theorem head_rank_spec (t : Thread sE Bn) :
+    head_rank t = (if node_rank t.head = 1 then 1 else if node_rank t.head = 2 then 2 else 3) := by
+  simp only [head_rank, exists_exposes_iff]
 
 theorem head_rank_equ (t u : Thread sE Bn) : t = u → head_rank t = head_rank u := by
   rintro rfl; rfl
@@ -182,21 +190,22 @@ theorem head_rank_phase (a v tag : Nat) (ph : phase) (t : Thread sE Bn) :
   cases ph with
   | PW =>
     rintro ⟨_, z, path, hz⟩
+    have hz := hz.head_eq
     cases path with
-    | nil => simp [head_rank, hz, tW, phase_rank]
-    | cons h _ => simp [head_rank, h, phase_rank]
-  | PE => rintro rfl; simp [head_rank, tE, phase_rank]
-  | PY => rintro rfl; simp [head_rank, tY, phase_rank]
+    | nil => simp [head_rank_spec, node_rank, hz, phase_rank]
+    | edge h _ => simp [head_rank_spec, node_rank, h.head_eq, phase_rank]
+  | PE => rintro rfl; simp [head_rank_spec, node_rank, tE, phase_rank]
+  | PY => rintro rfl; simp [head_rank_spec, node_rank, tY, phase_rank]
 
 /-- The focused thread's rank; `0` when the scheduler must select. -/
-def rank (d : OwnedCfg) : Nat :=
+noncomputable def rank (d : OwnedCfg) : Nat :=
   match focused_thread d.pool with
   | some (t, _) => head_rank t
   | none => 0
 
 /-- Lineage `i`'s release rank: `0` when `i` is directly ready (focused or selectable), else the
 foreign focused head's rank. -/
-def release_rank (i : Side) (d : OwnedCfg) : Nat :=
+noncomputable def release_rank (i : Side) (d : OwnedCfg) : Nat :=
   match focused_thread d.pool with
   | some (t, j) => if side_eqb j i then 0 else head_rank t
   | none => 0
@@ -253,8 +262,8 @@ theorem hC_hP_disj : hC # hP := ⟨hsingle_disj _ _ _ _ (by decide), hdisj_hemp 
 theorem Inv_c0 : Inv c0 := by
   refine ⟨init_owned_wf _ _ _ _ _ _ (managed_wf_preallocated _) (managed_wf_preallocated _)
     hC_hP_disj, rfl, rfl, denote pc, denote pp, some 1, rfl, .inr ⟨rfl, ⟨0, ?_⟩, .PW, 0, ?_⟩⟩
-  · exact ⟨_, .nil _, cloop_unfold 1 1 1⟩
-  · exact ⟨_, .nil _, cloop_unfold 2 8 0⟩
+  · exact ⟨_, .nil _, exposes_iff_head.mpr (cloop_unfold 1 1 1)⟩
+  · exact ⟨_, .nil _, exposes_iff_head.mpr (cloop_unfold 2 8 0)⟩
 
 /-- Every action preserves `Inv`; a focused action lowers the rank. -/
 theorem Inv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
@@ -489,10 +498,10 @@ theorem run_step (n : Nat) :
   dsimp only at Hc Hp Hpool ⊢
   unfold owned_step
   rw [Hpool]
-  have HWc : thC .PW (denote pc) := ⟨0, _, .nil _, cloop_unfold 1 1 1⟩
-  have HWp : thP .PW (denote pp) := ⟨0, _, .nil _, cloop_unfold 2 8 0⟩
-  have HGc : thC .PW GLc := ⟨1, _, .cons rfl (.nil _), cloop_unfold 1 1 1⟩
-  have HGp : thP .PW GLp := ⟨1, _, .cons rfl (.nil _), cloop_unfold 2 8 0⟩
+  have HWc : thC .PW (denote pc) := ⟨0, _, .nil _, exposes_iff_head.mpr (cloop_unfold 1 1 1)⟩
+  have HWp : thP .PW (denote pp) := ⟨0, _, .nil _, exposes_iff_head.mpr (cloop_unfold 2 8 0)⟩
+  have HGc : thC .PW GLc := ⟨1, _, .cons rfl (.nil _), exposes_iff_head.mpr (cloop_unfold 1 1 1)⟩
+  have HGp : thP .PW GLp := ⟨1, _, .cons rfl (.nil _), exposes_iff_head.mpr (cloop_unfold 2 8 0)⟩
   cases p
   · exact phase_step_intro c 1 #v[denote pc, denote pp] #v[.child, .parent] 1 2 8 0 .PW HWp Hp
   · exact phase_step_intro c 1 #v[denote pc, tE 2 8 0] #v[.child, .parent] 1 2 8 0 .PE
@@ -568,8 +577,8 @@ def tM : Thread sE Bn :=
 def tWc : Thread sE Bn :=
   .vis (E := CEff) (.inr (.inr (.inl (.write 1 1)))) fun _ => pure ⟨⟩
 
-theorem bparent_unfold : (denote bparent).observe = tM.observe := by
-  show (denote_flow (.untilNone _) >>= _).observe = _
+theorem bparent_unfold : (denote bparent).head = tM.head := by
+  show (denote_flow (.untilNone _) >>= _).head = _
   rw [source_raw_until, source_raw_bind, source_raw_emit_head]
   rfl
 
@@ -580,13 +589,13 @@ theorem bchild_unfold : denote bchild = tWc := by
 def BInv (d : OwnedCfg) : Prop :=
   owned_wf d ∧ cell0 d ∧
   ∃ tp, d.pool = mk_pool 2 #v[denote bchild, tp] #v[.child, .parent] (some 1) ∧
-    ∃ m, HeadAfter m tp tM.observe
+    ∃ m, HeadAfter m tp (.vis (.inr (.inr (.inr (.inr (0, 8))))) (fun _ => .guard (denote bparent)))
 
 theorem bC_hP_disj : bC # hP := ⟨hsingle_disj _ _ _ _ (by decide), hdisj_hemp _⟩
 
 theorem BInv_b0 : BInv b0 :=
   ⟨init_owned_wf _ _ _ _ _ _ (managed_wf_preallocated _) (managed_wf_preallocated _) bC_hP_disj,
-    rfl, denote bparent, rfl, 0, _, .nil _, bparent_unfold⟩
+    rfl, denote bparent, rfl, 0, _, .nil _, exposes_iff_head.mpr (bparent_unfold)⟩
 
 /-- Only the parent ever acts: one emission, after its guards. -/
 theorem BInv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
@@ -599,7 +608,7 @@ theorem BInv_step (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
     (focus_step_head_prim d 1 #v[denote bchild, tp] #v[.child, .parent] 1 _ _ m _ _ Hm).1 Hs
   simp only [prim_step, emit_prim, Option.some.injEq, Prod.mk.injEq] at Hprim
   obtain ⟨rfl, -, rfl⟩ := Hprim
-  refine ⟨Hwf', Hc, k y, rfl, 1, _, .cons ?_ (.nil _), bparent_unfold⟩
+  refine ⟨Hwf', Hc, k y, rfl, 1, _, .cons ?_ (.nil _), exposes_iff_head.mpr (bparent_unfold)⟩
   rw [Hk]; rfl
 
 theorem BInv_can (d : OwnedCfg) : BInv d → ∃ d', owned_next d d' ∧ BInv d' := by
@@ -681,8 +690,8 @@ theorem boundary_no_release (I : hprop) (rankC rankP : OwnedCfg → Nat) :
 
 def spin : CProg Unit := .untilNone (.ret (some ()))
 
-theorem spin_unfold : (denote spin).observe = .guard (denote spin) := by
-  show (denote_flow (.untilNone _) >>= _).observe = _
+theorem spin_unfold : (denote spin).head = .guard (denote spin) := by
+  show (denote_flow (.untilNone _) >>= _).head = _
   rw [source_raw_until, source_raw_ret]
   rfl
 

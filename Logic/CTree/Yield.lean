@@ -571,12 +571,12 @@ state is preserved without invoking the handler. -/
 private theorem returning_slot {E B F D : Effect.{0}} {X : Type 1} {n k : Nat}
     (ts : Pool E B (n + 1)) (i : Fin (n + 1))
     (focused : Pool E B (n + 1) → CTree.{0,1} F D X) (rest : Pool E B n → CTree.{0,1} F D X)
-    (ret : ∀ v : Pool E B (n + 1), v[i].observe = .ret ⟨⟩ → focused v ~ rest (v.eraseIdx i))
-    (guard : ∀ (v : Pool E B (n + 1)) q, v[i].observe = .guard q → focused v ~ focused (v.set i q))
+    (ret : ∀ v : Pool E B (n + 1), v[i].head = .ret ⟨⟩ → focused v ~ rest (v.eraseIdx i))
+    (guard : ∀ (v : Pool E B (n + 1)) q, v[i].head = .guard q → focused v ~ focused (v.set i q))
     (h : HeadAfter k ts[i] (.ret ⟨⟩)) : focused ts ~ rest (ts.eraseIdx i) := by
   obtain ⟨z, path, hz⟩ := h
   induction k generalizing ts with
-  | zero => exact ret ts (GuardPath.zero_iff.mp path ▸ hz)
+  | zero => exact ret ts (GuardPath.zero_iff.mp path ▸ hz.head_eq)
   | succ k ih =>
     obtain ⟨q, hq, path⟩ := GuardPath.succ_iff.mp path
     refine sbisim_trans (guard ts q hq) ?_

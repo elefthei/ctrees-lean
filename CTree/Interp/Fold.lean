@@ -58,8 +58,13 @@ theorem translate_bind (t : CTree E B X) (k : X → CTree E B Y) :
 
 theorem translate_spin : translate f (CTree.spin : CTree E B X) = CTree.spin := rfl
 
-theorem observe_translate (t : CTree E B X) :
-    (translate f t).observe = match t.observe with
+private theorem translate_unroll (s : I → CTree E B (I ⊕ X)) (a : CTree E B (I ⊕ X)) :
+    translate f (a >>= iterK s) = (translate f a >>= iterK (fun j => translate f (s j))) := by
+  rw [translate_bind]
+  congr 1; funext z; cases z <;> rfl
+
+theorem head_translate (t : CTree E B X) :
+    (translate f t).head = match t.head with
       | .ret x => .ret x
       | .stuck => .stuck
       | .step t => .step (translate f t)
@@ -68,14 +73,10 @@ theorem observe_translate (t : CTree E B X) :
       | .br c k => .br c fun x => translate f (k x) := by
   induction t <;> try rfl
   case iter X I i s ih =>
-    have turn (a : CTree E B (I ⊕ X)) : translate f (a >>= iterK s) =
-        (translate f a >>= iterK (fun j => translate f (s j))) := by
-      rw [translate_bind]
-      congr 1; funext z; cases z <;> rfl
-    simp only [translate_iter, CTree.observe, ih i]
-    cases (s i).observe with
+    simp only [translate_iter, CTree.head, ih i]
+    cases (s i).head with
     | ret z => cases z <;> rfl
-    | _ => simp only [observeIter, bind_eq, turn]
+    | _ => simp only [headIter, CTreeF.bind, translate_unroll]
 
 /-- How `translate f` relabels a transition (Rocq `translate_label`; a relation because a Lean
 event morphism maps answers backwards, `F.O (f e).1 → E.O e`). -/
@@ -87,23 +88,26 @@ inductive TranslateLabel : Label.{u,v} E → Label.{u,v} F → Prop
 theorem trans_translate {l : Label.{u,v} E} {l' : Label.{u,v} F} {t t' : CTree E B X}
     (hl : TranslateLabel f l l') (h : trans l t t') :
     trans l' (translate f t) (translate f t') := by
-  unfold trans at *
-  rw [observe_translate]
-  generalize t.observe = o at h ⊢
   induction h generalizing l' with
-  | br x _ ih => exact .br x (by rw [observe_translate]; exact ih hl)
-  | guard _ ih => exact .guard (by rw [observe_translate]; exact ih hl)
+  | br x _ ih => exact .br x (ih hl)
+  | guard _ ih => exact .guard (ih hl)
   | step => cases hl; exact .step
   | obs x => cases hl with | obs e y => exact .obs y
   | val => cases hl; exact .val
+  | iter _ ih =>
+    apply trans.iter
+    simpa only [translate_unroll] using ih hl
 
 theorem trans_translate_inv {l' : Label.{u,v} F} {t : CTree E B X} {u' : CTree F B X}
     (h : trans l' (translate f t) u') :
     ∃ l t', TranslateLabel f l l' ∧ trans l t t' ∧ u' = translate f t' := by
-  unfold trans at *
-  generalize ht : (translate f t).observe = o at h
-  induction h generalizing t <;> rw [observe_translate] at ht <;>
-    cases he : t.observe <;> rw [he] at ht <;> cases ht
+  rw [trans_iff_headStep] at h
+  suffices ∃ l t', TranslateLabel f l l' ∧ HeadStep l t.head t' ∧ u' = translate f t' by
+    obtain ⟨l, t', hl, ht, he⟩ := this
+    exact ⟨l, t', hl, trans_iff_headStep.2 ht, he⟩
+  generalize ht : (translate f t).head = o at h
+  induction h using HeadStep.induct generalizing t <;> rw [head_translate] at ht <;>
+    cases he : t.head <;> rw [he] at ht <;> cases ht
   case br.br ih =>
     obtain ⟨l, t', hl, ht', rfl⟩ := ih rfl
     exact ⟨l, t', hl, .br _ ht', rfl⟩
@@ -186,13 +190,13 @@ theorem interpWith_bind (t : CTree.{u,v} E C X) (k : X → CTree.{u,v} E C Y) :
     | inl => rfl
     | inr => exact interpWith_map h dec _ _
 
-theorem observe_interpWith (t : CTree.{u,v} E C X) :
-    (interpWith h dec t).observe = match t.observe with
+theorem head_interpWith (t : CTree.{u,v} E C X) :
+    (interpWith h dec t).head = match t.head with
       | .ret r => .ret r
       | .stuck => .stuck
       | .step q => .step (.guard (interpWith h dec q))
       | .guard q => .guard (interpWith h dec q)
-      | .vis e k => (h e >>= fun x => .guard (interpWith h dec (k (dec e x)))).observe
+      | .vis e k => (h e >>= fun x => .guard (interpWith h dec (k (dec e x)))).head
       | .br c k => .br (Subeffect.map c).1 fun x => .guard (interpWith h dec (k ((Subeffect.map c).2 x))) := by
   induction t <;> try rfl
   case iter X I i s ih =>
@@ -200,13 +204,14 @@ theorem observe_interpWith (t : CTree.{u,v} E C X) :
     have turn (q : CTree.{u,v} E C (I ⊕ X)) :
         interpWith h dec (q >>= iterK s) = interpWith h dec q >>= iterK body := by
       rw [interpWith_bind]; congr 1; funext z; cases z <;> rfl
-    rw [interpWith_iter, observe_iter, observe_bind, ih i, observe_iter, observe_bind]
-    cases (s i).observe with
+    rw [interpWith_iter, head_iter, head_bind, ih i, head_iter, head_bind]
+    cases (s i).head with
     | ret z => cases z <;> rfl
     | vis e k =>
-      change (h e >>= fun x => .guard (interpWith h dec (k (dec e x)))).observe.bind (iterK body) =
-        (h e >>= fun x => .guard (interpWith h dec (k (dec e x) >>= iterK s))).observe
-      rw [← observe_bind, bind_assoc]
+      change (h e >>= fun x => .guard (interpWith h dec (k (dec e x)))).head.bind
+        (iterK body) (fun z => (iterK body z).head) =
+        (h e >>= fun x => .guard (interpWith h dec (k (dec e x) >>= iterK s))).head
+      rw [← head_bind, bind_assoc]
       simp only [guard_bind, turn]
     | _ => simp only [CTreeF.bind, turn, guard_bind, body]
 
@@ -249,15 +254,15 @@ theorem interp_bind (t : CTree.{u,0} E C X) (k : X → CTree.{u,0} E C Y) :
     interp h (t >>= k) = interp h t >>= fun x => interp h (k x) :=
   interpWith_bind h (fun _ => id) t k
 
-theorem observe_interp (t : CTree.{u,0} E C X) :
-    (interp h t).observe = match t.observe with
+theorem head_interp (t : CTree.{u,0} E C X) :
+    (interp h t).head = match t.head with
       | .ret r => .ret r
       | .stuck => .stuck
       | .step q => .step (.guard (interp h q))
       | .guard q => .guard (interp h q)
-      | .vis e k => (h e >>= fun x => .guard (interp h (k x))).observe
+      | .vis e k => (h e >>= fun x => .guard (interp h (k x))).head
       | .br c k => .br (Subeffect.map c).1 fun x => .guard (interp h (k ((Subeffect.map c).2 x))) :=
-  observe_interpWith h (fun _ => id) t
+  head_interpWith h (fun _ => id) t
 
 end interpLaws
 
@@ -293,19 +298,19 @@ theorem interpL_bind (t : CTree.{u,v} E C X) (k : X → CTree.{u,v} E C Y) :
     interpL h (t >>= k) = interpL h t >>= fun x => interpL h (k x) :=
   interpWith_bind (fun e => lift.{u,0,v} (h e)) (fun _ => ULift.down) t k
 
-theorem observe_interpL (t : CTree.{u,v} E C X) :
-    (interpL h t).observe = match t.observe with
+theorem head_interpL (t : CTree.{u,v} E C X) :
+    (interpL h t).head = match t.head with
       | .ret r => .ret r
       | .stuck => .stuck
       | .step q => .step (.guard (interpL h q))
       | .guard q => .guard (interpL h q)
-      | .vis e k => (lift (h e) >>= fun x => .guard (interpL h (k x.down))).observe
+      | .vis e k => (lift (h e) >>= fun x => .guard (interpL h (k x.down))).head
       | .br c k => .br (Subeffect.map c).1 fun x => .guard (interpL h (k ((Subeffect.map c).2 x))) :=
-  observe_interpWith (fun e => lift.{u,0,v} (h e)) (fun _ => ULift.down) t
+  head_interpWith (fun e => lift.{u,0,v} (h e)) (fun _ => ULift.down) t
 
-theorem interpL_observe_eq {t u : CTree.{u,v} E C X} (ht : t.observe = u.observe) :
-    (interpL h t).observe = (interpL h u).observe := by
-  rw [observe_interpL, observe_interpL, ht]
+theorem interpL_head_eq {t u : CTree.{u,v} E C X} (ht : t.head = u.head) :
+    (interpL h t).head = (interpL h u).head := by
+  rw [head_interpL, head_interpL, ht]
 
 end interpLLaws
 
@@ -380,19 +385,19 @@ theorem interpStateWith_bind (t : CTree.{u,v} E C X) (k : X → CTree.{u,v} E C 
     | inr => simp only [Function.comp_apply, Sum.elim_inr, bindK, map_eq, interpStateWith_map, map_map]; rfl
 
 theorem interpStateWith_unfold_iter (st : I → CTree.{u,v} E C (I ⊕ X)) (i : I) (s : S) :
-    (interpStateWith h dec (.iter i st) s).observe = (interpStateWith h dec (st i) s >>= fun
+    (interpStateWith h dec (.iter i st) s).head = (interpStateWith h dec (st i) s >>= fun
       | (.inl j, s') => .guard (interpStateWith h dec (.iter j st) s')
-      | (.inr x, s') => pure (x, s')).observe := by
-  rw [interpStateWith_iter, observe_iter, bind_map]
+      | (.inr x, s') => pure (x, s')).head := by
+  rw [interpStateWith_iter, head_iter, bind_map]
   congr 2; funext ⟨z, s'⟩; cases z <;> rfl
 
-theorem observe_interpStateWith (t : CTree.{u,v} E C X) (s : S) :
-    (interpStateWith h dec t s).observe = match t.observe with
+theorem head_interpStateWith (t : CTree.{u,v} E C X) (s : S) :
+    (interpStateWith h dec t s).head = match t.head with
       | .ret r => .ret (r, s)
       | .stuck => .stuck
       | .step t => .step (.guard (interpStateWith h dec t s))
       | .guard t => .guard (interpStateWith h dec t s)
-      | .vis e k => (h e s >>= fun a => .guard (interpStateWith h dec (k (dec e a).1) (dec e a).2)).observe
+      | .vis e k => (h e s >>= fun a => .guard (interpStateWith h dec (k (dec e a).1) (dec e a).2)).head
       | .br c k => .br (Subeffect.map (E₂ := D) c).1 fun x =>
           .guard (interpStateWith h dec (k ((Subeffect.map (E₂ := D) c).2 x)) s) := by
   induction t generalizing s <;> try rfl
@@ -403,18 +408,19 @@ theorem observe_interpStateWith (t : CTree.{u,v} E C X) (s : S) :
     let go := fun q : (J ⊕ X) × S => interpStateWith h dec (iterK st q.1) q.2
     have next : iterK body ∘ dispatch = go := by
       funext ⟨z, s'⟩; cases z <;> rfl
-    change (iter (i, s) body).observe = _
-    rw [observe_iter]
-    change ((dispatch <$> interpStateWith h dec (st i) s) >>= iterK body).observe = _
-    rw [bind_map, next, observe_bind, ih i]
-    rw [show (iter i st).observe = observeIter st (st i).observe from rfl]
-    cases (st i).observe with
+    change (iter (i, s) body).head = _
+    rw [head_iter]
+    change ((dispatch <$> interpStateWith h dec (st i) s) >>= iterK body).head = _
+    rw [bind_map, next, head_bind, ih i]
+    rw [show (iter i st).head = headIter st (st i).head from rfl]
+    cases (st i).head with
     | ret z => cases z <;> rfl
     | vis e k =>
-      change (h e s >>= fun a => .guard (interpStateWith h dec (k (dec e a).1) (dec e a).2)).observe.bind go = _
-      rw [← observe_bind, bind_assoc]
-      simp only [guard_bind, observeIter, bind_eq, interpStateWith_bind, go]
-    | _ => simp only [CTreeF.bind, observeIter, bind_eq, guard_bind, interpStateWith_bind, go]
+      change (h e s >>= fun a => .guard (interpStateWith h dec (k (dec e a).1) (dec e a).2)).head.bind
+        go (fun z => (go z).head) = _
+      rw [← head_bind, bind_assoc]
+      simp only [guard_bind, headIter, CTreeF.bind, interpStateWith_bind, go]
+    | _ => simp only [CTreeF.bind, headIter, guard_bind, interpStateWith_bind, go]
 
 end interpStateWith
 
@@ -468,21 +474,21 @@ theorem interp_state_bind (t : CTree E C X) (k : X → CTree E C Y) (s : S) :
 
 set_option smartUnfolding false in
 theorem interp_state_unfold_iter (st : I → CTree E C (I ⊕ X)) (i : I) (s : S) :
-    (interp_state h (.iter i st) s).observe = (interp_state h (st i) s >>= fun
+    (interp_state h (.iter i st) s).head = (interp_state h (st i) s >>= fun
       | (.inl j, s') => .guard (interp_state h (.iter j st) s')
-      | (.inr x, s') => pure (x, s')).observe :=
+      | (.inr x, s') => pure (x, s')).head :=
   interpStateWith_unfold_iter h (fun _ => id) st i s
 
-theorem observe_interp_state (t : CTree E C X) (s : S) :
-    (interp_state h t s).observe = match t.observe with
+theorem head_interp_state (t : CTree E C X) (s : S) :
+    (interp_state h t s).head = match t.head with
       | .ret r => .ret (r, s)
       | .stuck => .stuck
       | .step t => .step (.guard (interp_state h t s))
       | .guard t => .guard (interp_state h t s)
-      | .vis e k => (h e s >>= fun xs => .guard (interp_state h (k xs.1) xs.2)).observe
+      | .vis e k => (h e s >>= fun xs => .guard (interp_state h (k xs.1) xs.2)).head
       | .br c k => .br (Subeffect.map (E₂ := D) c).1 fun x =>
           .guard (interp_state h (k ((Subeffect.map (E₂ := D) c).2 x)) s) :=
-  observe_interpStateWith h (fun _ => id) t s
+  head_interpStateWith h (fun _ => id) t s
 
 end interp_stateLaws
 
@@ -532,25 +538,25 @@ theorem interp_stateL_bind (t : CTree.{u,v} E C X) (k : X → CTree.{u,v} E C Y)
 
 set_option smartUnfolding false in
 theorem interp_stateL_unfold_iter (st : I → CTree.{u,v} E C (I ⊕ X)) (i : I) (s : S) :
-    (interp_stateL h (.iter i st) s).observe = (interp_stateL h (st i) s >>= fun
+    (interp_stateL h (.iter i st) s).head = (interp_stateL h (st i) s >>= fun
       | (.inl j, s') => .guard (interp_stateL h (.iter j st) s')
-      | (.inr x, s') => pure (x, s')).observe :=
+      | (.inr x, s') => pure (x, s')).head :=
   interpStateWith_unfold_iter (fun e s => lift.{u,0,v} (h e s)) (fun _ => ULift.down) st i s
 
-theorem observe_interp_stateL (t : CTree.{u,v} E C X) (s : S) :
-    (interp_stateL h t s).observe = match t.observe with
+theorem head_interp_stateL (t : CTree.{u,v} E C X) (s : S) :
+    (interp_stateL h t s).head = match t.head with
       | .ret r => .ret (r, s)
       | .stuck => .stuck
       | .step t => .step (.guard (interp_stateL h t s))
       | .guard t => .guard (interp_stateL h t s)
-      | .vis e k => (lift (h e s) >>= fun xs => .guard (interp_stateL h (k xs.down.1) xs.down.2)).observe
+      | .vis e k => (lift (h e s) >>= fun xs => .guard (interp_stateL h (k xs.down.1) xs.down.2)).head
       | .br c k => .br (Subeffect.map (E₂ := D) c).1 fun x =>
           .guard (interp_stateL h (k ((Subeffect.map (E₂ := D) c).2 x)) s) :=
-  observe_interpStateWith (fun e s => lift.{u,0,v} (h e s)) (fun _ => ULift.down) t s
+  head_interpStateWith (fun e s => lift.{u,0,v} (h e s)) (fun _ => ULift.down) t s
 
-theorem interp_stateL_observe_eq {t u : CTree.{u,v} E C X} (ht : t.observe = u.observe) (s : S) :
-    (interp_stateL h t s).observe = (interp_stateL h u s).observe := by
-  rw [observe_interp_stateL, observe_interp_stateL, ht]
+theorem interp_stateL_head_eq {t u : CTree.{u,v} E C X} (ht : t.head = u.head) (s : S) :
+    (interp_stateL h t s).head = (interp_stateL h u s).head := by
+  rw [head_interp_stateL, head_interp_stateL, ht]
 
 end interp_stateLLaws
 end CTree

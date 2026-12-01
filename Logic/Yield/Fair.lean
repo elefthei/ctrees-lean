@@ -26,12 +26,12 @@ open Event (Effect)
 def sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) : ctreeW.{0,0} Nat Bn PUnit.{1} :=
   .iter st fun s => chooseSlot sch id n s fun _ s' => pure (.inl s')
 
-theorem observe_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
-    (sched_trace sch n st).observe =
+theorem head_sched_trace (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
+    (sched_trace sch n st).head =
       (br_alts (sch.sched_arity n st) fun a =>
         .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
-          .guard (sched_trace sch n (sch.sched_pick n st a).2)).observe := by
-  simp only [sched_trace, observe_iter, chooseSlot_bind]
+          .guard (sched_trace sch n (sch.sched_pick n st a).2)).head := by
+  simp only [sched_trace, head_iter, chooseSlot_bind]
   rfl
 
 theorem sched_trace_select (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
@@ -39,7 +39,7 @@ theorem sched_trace_select (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
       CTree.brn (sch.sched_arity n st + 1) fun a =>
         .vis (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) fun _ =>
           sched_trace sch n (sch.sched_pick n st a).2 := by
-  refine sbisim_trans (sbisim_of_observe_eq (observe_sched_trace sch n st)) (sbisim_trans
+  refine sbisim_trans (sbisim_of_head_eq (head_sched_trace sch n st)) (sbisim_trans
     (br_alts_sbisim _ fun _ => sb_vis _ fun _ => sb_guard _) ?_)
   have key : ∀ m (k : Fin (m + 1) → ctreeW.{0,0} Nat Bn PUnit.{1}), br_alts m k ~ CTree.brn (m + 1) k
     | 0, k => sbisim_symm (sb_br_l _ (⟨0⟩ : ULift (Fin 1)) _ _ fun _ =>
@@ -48,17 +48,13 @@ theorem sched_trace_select (sch : Scheduler) (n : Nat) (st : sch.sched_state) :
     | _ + 1, _ => sbisim_refl _
   exact key _ _
 
-private theorem ktrans_same_head {t u t' : ctreeW.{0,0} Nat Bn PUnit.{1}} {w w'}
-    (h : t.observe = u.observe) : ktrans t w t' w' ↔ ktrans u w t' w' := by
-  simp only [ktrans_trans, CTree.trans, h]
-
 /-- Exact residuals matter for transition induction: the uniform selection bisimulation is not a
 replacement for these native trace transitions. -/
 theorem sched_trace_pick (sch : Scheduler) (n : Nat) (st : sch.sched_state)
     (a : Fin (sch.sched_arity n st + 1)) (w : World.{0,0} (writerE Nat)) (hw : NotDone w) :
     ktrans (sched_trace sch n st) w (.guard (sched_trace sch n (sch.sched_pick n st a).2))
       (.obs (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) ⟨⟩) := by
-  apply (ktrans_same_head (observe_sched_trace sch n st)).2
+  apply (ktrans_iff_of_head_eq (head_sched_trace sch n st)).2
   exact ktrans_br_alts.2 ⟨a, ktrans_vis.2 ⟨⟨⟩, rfl, rfl, hw⟩⟩
 
 theorem sched_trace_pick_inv (sch : Scheduler) (n : Nat) (st : sch.sched_state)
@@ -66,7 +62,7 @@ theorem sched_trace_pick_inv (sch : Scheduler) (n : Nat) (st : sch.sched_state)
     (tr : ktrans (sched_trace sch n st) w t' w') :
     ∃ a, w' = .obs (E := writerE Nat) (slot_index (sch.sched_pick n st a).1) ⟨⟩ ∧
       .guard (sched_trace sch n (sch.sched_pick n st a).2) = t' := by
-  obtain ⟨a, tr⟩ := ktrans_br_alts.1 ((ktrans_same_head (observe_sched_trace sch n st)).1 tr)
+  obtain ⟨a, tr⟩ := ktrans_br_alts.1 ((ktrans_iff_of_head_eq (head_sched_trace sch n st)).1 tr)
   obtain ⟨⟨⟩, rfl, h, -⟩ := ktrans_vis.1 tr
   exact ⟨a, rfl, h⟩
 

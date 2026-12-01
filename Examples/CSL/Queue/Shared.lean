@@ -373,7 +373,7 @@ theorem allocated_shared_queue_empty_stuck (ctx : Ctx) (c : Nat) :
   unfold run_rr_pool
   rw [hpool, rr_pick_even (n := 0) rfl]
   unfold worker
-  apply sbisim_trans (sbisim_of_observe_eq (interp_rr_until_none _ _ _ _ _ _ _))
+  apply sbisim_trans (sbisim_of_head_eq (interp_rr_until_none _ _ _ _ _ _ _))
   rw [interp_rr_bind]
   unfold rotate_once
   rw [interp_rr_bind]

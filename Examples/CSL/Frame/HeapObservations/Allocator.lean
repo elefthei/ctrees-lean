@@ -132,15 +132,15 @@ def empty_log_thread : Thread sE Bn :=
   .iter () fun _ => .vis (.inl ⟨⟩) fun _ => .ret (.inl ())
 
 theorem empty_log_thread_unfold :
-    empty_log_thread.observe = .vis (.inl ⟨⟩) fun _ => .guard empty_log_thread := rfl
+    empty_log_thread.head = .vis (.inl ⟨⟩) fun _ => .guard empty_log_thread := rfl
 
 theorem empty_log_closed_turns :
     ClosedTurns sh #v[empty_log_thread] (fun (_ : Unit) (_ : SSig) => True) := by
   intro _ σ i _
   obtain rfl := fin1_eq i
   exact ⟨(), σ, [], ⟨.guard empty_log_thread,
-    .equ (u := .vis (.inl ⟨⟩) fun _ => .guard empty_log_thread)
-      empty_log_thread_unfold (.yield _ σ) rfl,
+    .of_head_eq (u := .vis (.inl ⟨⟩) fun _ => .guard empty_log_thread)
+      empty_log_thread_unfold (.yield _ σ),
     guard_equ_left _ _ (guard_equ_equ _ _ rfl)⟩, trivial⟩
 
 theorem empty_log_pool_invariance_nd_rr (s : SSig) (focus : Option (Fin 1)) (cursor : Nat)
@@ -198,7 +198,7 @@ theorem repeat_plain_payload_recurrent : RecurrentLabel L repeat_emit_7 := by
 private theorem spinS_not_recurrent :
     ¬ RecurrentLabel L (CTree.spinS : ctreeW.{0,0} Nat Bn PUnit) := by
   intro h
-  have tr : trans .tau (CTree.spinS : ctreeW.{0,0} Nat Bn PUnit) (.guard .spinS) := .step
+  have tr : trans .tau (CTree.spinS : ctreeW.{0,0} Nat Bn PUnit) (.guard .spinS) := .iter .step
   have key : ∀ t : ctreeW.{0,0} Nat Bn PUnit, EventuallyLabel L t → t = .guard .spinS → False := by
     intro t he
     induction he with
@@ -212,7 +212,7 @@ theorem retained_payload_not_recurrent :
     ¬ RecurrentLabel L once_then_silent := by
   refine ⟨ag_log_iff.2 ⟨af_log .pure (.matchA ((ticl_vis _).2 (.obs _ _ rfl))), ?_⟩, ?_⟩
   · have hs : (CTree.spinS : ctreeW.{0,0} Nat Bn PUnit) ~ .step .spinS :=
-      sbisim_trans (sbisim_of_observe_eq (u := .step (.guard .spinS)) observe_spinS) (sb_step (sb_guard _))
+      sbisim_trans (sbisim_of_head_eq (u := .step (.guard .spinS)) head_spinS) (sb_step (sb_guard _))
     suffices H : ∀ t : ctreeW.{0,0} Nat Bn PUnit, t ~ .spinS →
         entails (AG (AF (visWₜ fun n : Nat => n = 7))) t
           (.obs (E := writerE Nat) (7 : Nat) ⟨⟩) from H _ (sbisim_refl _)

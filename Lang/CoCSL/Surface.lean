@@ -27,10 +27,10 @@ open Event (Effect)
 
 /-- The emitting loop body, one emission per iteration. -/
 private theorem denote_emit_loop (tag value : Nat) :
-    (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))).observe =
+    (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))).head =
       .vis (.inr (.inr (.inr (.inr (tag, value))))) fun _ =>
         .guard (denote (.untilNone (.bind (.emit tag value) fun _ => .ret (some ())))) := by
-  show (denote_flow _ >>= _).observe = _
+  show (denote_flow _ >>= _).head = _
   rw [source_raw_until, source_raw_bind, source_raw_emit_head]
   rfl
 
@@ -80,7 +80,7 @@ theorem run_rr_emit_loop_ag (tag value : Nat) (memory : ManagedHeap) (ctx : Ctx)
 
 /-- The silent loop is its own guard. -/
 private theorem denote_silent_loop :
-    (denote (.untilNone (.ret (some ())))).observe = .guard (denote (.untilNone (.ret (some ())))) :=
+    (denote (.untilNone (.ret (some ())))).head = .guard (denote (.untilNone (.ret (some ())))) :=
   rfl
 
 /-- The silent loop starts focused, so the whole run is raw-equivalent to its own guard and hence
@@ -89,13 +89,13 @@ theorem run_nd_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (N
     ¬ entails (AG ⊤) (run_nd (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
   rw [run_nd_unfold]
-  exact interp_schedule_nd_guard_observe sh 0 _ 0 _ s denote_silent_loop
+  exact interp_schedule_nd_guard_head sh 0 _ 0 _ s denote_silent_loop
 
 theorem run_rr_silent_loop_no_ag (s : SSig) (w : World.{0,1} (writerE (CSLObs (Nat × Nat) ⊕ Nat))) :
     ¬ entails (AG ⊤) (run_rr (.untilNone (.ret (some ()))) s) w := by
   refine guard_fixed_no_ag _ w _ ?_
   rw [run_rr_unfold]
-  exact interp_schedule_fair_guard_observe rr_scheduler sh 0 _ 0 _ _ s
+  exact interp_schedule_fair_guard_head rr_scheduler sh 0 _ 0 _ _ s
     denote_silent_loop
 
 /-! ## Yield-language structural surface
@@ -460,7 +460,7 @@ theorem au_csl_raw_while_false {i : Option Type} (test : CExp) (body : CProg Uni
     entails (.cu .A φ ψ) (denote_flow (.while test body)) w := by
   intro htest hfalse hret
   have hnd := ticl_not_done _ htest
-  rw [denote_flow_cwhile, entails_of_observe_eq _ (observe_iter _ _)]
+  rw [denote_flow_cwhile, entails_of_head_eq _ (head_iter _ _)]
   refine u_bind_r_eq (r := .inr (some ())) (wr := w) ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_
@@ -476,7 +476,7 @@ theorem aul_csl_raw_while_halt (test : CExp) (body : CProg Unit) (condition : Na
     entails ψ (pure none : CTree.{0,0} CEff Bn (Option Unit)) w' →
     entails (φ AU ψ) (denote_flow (.while test body)) w := by
   intro htest htrue hbody hnd hret
-  rw [denote_flow_cwhile, entails_of_observe_eq _ (observe_iter _ _)]
+  rw [denote_flow_cwhile, entails_of_head_eq _ (head_iter _ _)]
   refine u_bind_r_eq (r := .inr none) (wr := w') ?_ (auc_here hret)
   rw [cwhile_iteration]
   refine u_bind_r_eq htest ?_

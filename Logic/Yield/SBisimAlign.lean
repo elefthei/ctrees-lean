@@ -83,11 +83,11 @@ theorem interp_rel_bind_step (run : CTree.{u,v} E B X → S → CTree.{u,v} F D 
     (hT : GuardPrefix n T (a >>= fun x => .guard (run (k x) (s x))))
     (hU : GuardPrefix m U (a >>= fun x => .guard (run (k' x) (s x)))) :
     GalignF (InterpRel run) T U := by
-  have head (f : A → CTree.{u,v} F D Y) : (a >>= f).observe = (a.observe.toTree >>= f).observe := by
-    simp only [observe_bind, observe_toTree]
+  have head (f : A → CTree.{u,v} F D Y) : (a >>= f).head = (a.head.toTree >>= f).head := by
+    simp only [head_bind, head_toTree]
   have L := hT.head_eq (head _)
   have R := hU.head_eq (head _)
-  generalize a.observe = o at L R
+  generalize a.head = o at L R
   cases o with
   | ret x =>
     exact .guard n m _ _ (L.snoc rfl) (R.snoc rfl)
@@ -121,8 +121,8 @@ private theorem interp_rel_step (T U : CTree.{u,v} F D X)
       (hp : GuardPrefix n P (interpWith h dec t)) (hw : GuardPrefix a t w) :
       GuardPrefix (n+a) P (interpWith h dec w) :=
     hp.append (hw.map (interpWith h dec)
-      (fun he => by rw [observe_interpWith, observe_interpWith, he])
-      (fun he => by rw [observe_interpWith, he]))
+      (fun he => by rw [head_interpWith, head_interpWith, he])
+      (fun he => by rw [head_interpWith, he]))
   cases hr with
   | bind n m a k k' s hk hT hU => exact interp_rel_bind_step _ n m a k k' s hk hT hU
   | tree n m t u s ha hT hU =>
@@ -171,8 +171,8 @@ theorem istate_rel_step (T U : CTree.{u,v} F D (X × S)) (hr : IstateRel (B := B
       (hp : GuardPrefix n P (interpStateWith h dec t s)) (hw : GuardPrefix a t w) :
       GuardPrefix (n+a) P (interpStateWith h dec w s) :=
     hp.append (hw.map (fun v => interpStateWith h dec v s)
-      (fun he => by rw [observe_interpStateWith, observe_interpStateWith, he])
-      (fun he => by rw [observe_interpStateWith, he]))
+      (fun he => by rw [head_interpStateWith, head_interpStateWith, he])
+      (fun he => by rw [head_interpStateWith, he]))
   cases hr with
   | bind n m a k k' s hk hT hU => exact interp_rel_bind_step _ n m a k k' s hk hT hU
   | tree n m t u s ha hT hU =>
@@ -290,11 +290,11 @@ private theorem sched_rel_select (n m N ar : Nat) (ts us : Pool E B (N + 1))
 
 private theorem sched_rel_focus (n m N : Nat) (ts us : Pool E B (N+1)) (i : Fin (N+1))
     (st : sch.sched_state) {T U : Completed E B} (hp : pool_guard_equ ts us)
-    (ho : ts[i].observe = us[i].observe)
+    (ho : ts[i].head = us[i].head)
     (hT : GuardPrefix n T (schedule_policy sch (N+1) ts (some i) st))
     (hU : GuardPrefix m U (schedule_policy sch (N+1) us (some i) st)) :
     GalignF (SchedRel sch) T U := by
-  generalize hs : ts[i].observe = o
+  generalize hs : ts[i].head = o
   have hu := ho.symm.trans hs
   cases o with
   | ret r =>
@@ -351,7 +351,7 @@ theorem sched_rel_step (T U : Completed E B) (hr : SchedRel sch T U) :
     obtain ⟨a, b, x, y, px, py, hxy⟩ := guard_equ_guards _ _ (hp i)
     apply sched_rel_focus sch (n+a) (m+b) N (ts.set i x) (us.set i y) i st
     · exact vector_replace_pointwise (fun p q : Thread E B => guard_equ p q)
-        ts us i x y (fun j _ => hp j) (.rel (.inl hxy))
+        ts us i x y (fun j _ => hp j) (guard_equ_head _ _ hxy)
     · simpa using hxy
     · exact hT.append (schedule_policy_focus_guards sch st a N ts i x px).prefix
     · exact hU.append (schedule_policy_focus_guards sch st b N us i y py).prefix
@@ -410,9 +410,9 @@ theorem branchfree_schedule_rr {E B : Effect.{0}} [Bn -< B] (n : Nat) (ts : Pool
   revert n ts focus cursor hbf
   coinduction R hR CIH
   intro n ts focus cursor hbf
-  change branchfreeF R (schedule_rr n ts focus cursor).observe
+  rw [fbranchfree_iff_head]
   have guarded {q : Completed E B} (hq : R q) : R (.guard q) :=
-    b_chain hR _ (show branchfreeF R (.guard q) from .guard q hq)
+    b_chain hR _ ((fbranchfree_iff_head R _).2 (.guard q hq))
   match n, ts, focus, hbf with
   | 0, ts, none, _ => rw [schedule_rr_empty_none]; exact .ret _
   | n + 1, ts, none, hbf =>
@@ -421,7 +421,7 @@ theorem branchfree_schedule_rr {E B : Effect.{0}} [Bn -< B] (n : Nat) (ts : Pool
   | 0, _, some i, _ => exact i.elim0
   | n + 1, ts, some i, hbf =>
     have Hi := (branchfree_unfold _).1 (hbf i)
-    generalize hobs : ts[i].observe = o at Hi
+    generalize hobs : ts[i].head = o at Hi
     cases Hi with
     | ret r =>
       rw [schedule_rr_focused_ret n ts i cursor hobs]

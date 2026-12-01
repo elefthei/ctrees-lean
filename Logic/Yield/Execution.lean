@@ -78,15 +78,15 @@ theorem sb_chain_guards_r {R : Rel (ctreeW.{u,v} W B X) (ctreeW.{u,v} W B X)} (h
 def emit_turn_batches (batch : I → List (List W)) (next : I → I) (i : I) : ctreeW.{u,v} W B X :=
   .iter (ULift.up.{v} i) fun j => emit_turns (batch j.down) (pure (.inl (.up (next j.down))))
 
-theorem observe_emit_turn_batches (batch : I → List (List W)) (next : I → I) (i : I) :
-    (emit_turn_batches batch next i : ctreeW.{u,v} W B X).observe =
-      (emit_turns (batch i) (.guard (emit_turn_batches batch next (next i)))).observe := by
-  rw [emit_turn_batches, observe_iter, emit_turns_ret_bind]; rfl
+theorem head_emit_turn_batches (batch : I → List (List W)) (next : I → I) (i : I) :
+    (emit_turn_batches batch next i : ctreeW.{u,v} W B X).head =
+      (emit_turns (batch i) (.guard (emit_turn_batches batch next (next i)))).head := by
+  rw [emit_turn_batches, head_iter, emit_turns_ret_bind]; rfl
 
 theorem emit_turn_batches_unfold_sbisim (batch : I → List (List W)) (next : I → I) (i : I) :
     (emit_turn_batches batch next i : ctreeW.{u,v} W B X) ~
       emit_turns (batch i) (emit_turn_batches batch next (next i) : ctreeW.{u,v} W B X) := by
-  exact sbisim_trans (sbisim_of_observe_eq (observe_emit_turn_batches batch next i))
+  exact sbisim_trans (sbisim_of_head_eq (head_emit_turn_batches batch next i))
     (emit_turns_sbisim _ (sb_guard _))
 
 /-- A root family that runs its own turn batch each round is the batch loop. A nonempty batch
@@ -130,14 +130,14 @@ def model_nd (s : St) : ctreeW.{0,v} W B X :=
     | none => .stuck
     | some (next, logs) => emit_list logs (pure (.inl (.up next)))
 
-theorem observe_model_nd (s : St) :
-    (model_nd n actor step s : ctreeW.{0,v} W B X).observe =
+theorem head_model_nd (s : St) :
+    (model_nd n actor step s : ctreeW.{0,v} W B X).head =
       (CTree.brSn (n + 1) fun i =>
         match step (actor i) s with
         | none => .stuck
-        | some (next, logs) => emit_list logs (.guard (model_nd n actor step next))).observe := by
-  rw [model_nd, observe_iter]
-  apply congrArg CTree.observe
+        | some (next, logs) => emit_list logs (.guard (model_nd n actor step next))).head := by
+  rw [model_nd, head_iter]
+  apply congrArg CTree.head
   simp only [CTree.brSn, brS'_bind]
   congr 1; funext x
   split <;> simp [emit_list_ret_bind]; rfl
@@ -148,7 +148,7 @@ theorem unfold_model_nd_sbisim (s : St) :
         match step (actor i) s with
         | none => .stuck
         | some (next, logs) => emit_list logs (model_nd n actor step next : ctreeW.{0,v} W B X) := by
-  apply sbisim_trans (sbisim_of_observe_eq (observe_model_nd n actor step s))
+  apply sbisim_trans (sbisim_of_head_eq (head_model_nd n actor step s))
   step
   refine step_sb_brSn_id fun i => ?_
   split
@@ -162,8 +162,7 @@ theorem model_turn_finite_steps [LawfulSubeffect Bn B] (i : Fin (n + 1)) (s next
       (.guard (model_nd n actor step next)) := by
   refine .cons (u := emit_list logs (.guard (model_nd n actor step next))) ?_
     (finite_steps_emit_list logs _)
-  unfold CTree.trans
-  rw [observe_model_nd]
+  apply (trans_iff_of_head_eq (head_model_nd n actor step s)).mpr
   have := trans_brS' (B₁ := Bn) (B := B) (c := ⟨n + 1⟩) (fun x : ULift (Fin (n + 1)) =>
     match step (actor x.down) s with
     | none => (.stuck : ctreeW.{0,v} W B X)
@@ -185,15 +184,15 @@ def model_rr (s : St) (cursor : Nat) : ctreeW.{0,v} (W ⊕ Nat) B X :=
       | none => .stuck
       | some (next, logs) => emit_list (logs.map .inl) (pure (.inl (.up (next, j.down.2 + 1))))
 
-theorem observe_model_rr (s : St) (cursor : Nat) :
-    (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X).observe =
+theorem head_model_rr (s : St) (cursor : Nat) :
+    (model_rr n actor step s cursor : ctreeW.{0,v} (W ⊕ Nat) B X).head =
       (CTree.vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n cursor))) fun _ =>
         match step (actor (rr_pick n cursor)) s with
         | none => .stuck
         | some (next, logs) =>
-          emit_list (logs.map .inl) (.guard (model_rr n actor step next (cursor + 1)))).observe := by
-  rw [model_rr, observe_iter]
-  apply congrArg CTree.observe
+          emit_list (logs.map .inl) (.guard (model_rr n actor step next (cursor + 1)))).head := by
+  rw [model_rr, head_iter]
+  apply congrArg CTree.head
   simp only [vis_bind]
   congr 1; funext x
   split <;> simp [emit_list_ret_bind]; rfl
@@ -206,7 +205,7 @@ theorem unfold_model_rr_sbisim (s : St) (cursor : Nat) :
         | some (next, logs) =>
           emit_list (logs.map .inl)
             (model_rr n actor step next (cursor + 1) : ctreeW.{0,v} (W ⊕ Nat) B X) := by
-  apply sbisim_trans (sbisim_of_observe_eq (observe_model_rr n actor step s cursor))
+  apply sbisim_trans (sbisim_of_head_eq (head_model_rr n actor step s cursor))
   refine sb_vis (E := writerE (W ⊕ Nat)) _ fun _ => ?_
   split
   · exact sbisim_refl _

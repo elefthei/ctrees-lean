@@ -23,7 +23,7 @@ theorem phase_rank_equ (c d : OwnedCfg) :
 
 /-- This is the focused phase rank, not either lineage's release rank: selection and emission
 already provide raw progress. -/
-def raw_silence_rank (d : OwnedCfg) : Nat := AlwaysRegression.rank d
+noncomputable def raw_silence_rank (d : OwnedCfg) : Nat := AlwaysRegression.rank d
 
 theorem phase_silent_decreases (d : OwnedCfg) (a : OwnedAction) (d' : OwnedCfg) :
     Inv d → owned_step d a d' → erase_action_label a (joined_heap d') = none →

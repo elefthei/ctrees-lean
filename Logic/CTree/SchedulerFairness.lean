@@ -48,12 +48,12 @@ theorem offered_in_scheduler_prefix_implies_AF (n : Nat) (i : LiveSlot n)
     (hp : OfferedInSchedulerPrefix n i t) : entails (AF (offer_live_slot n i)) t w := by
   induction hp generalizing w with
   | here k hobs =>
-    apply (proper_entails_meq _ (sbisim_of_observe_eq
-      (u := CTree.vis (E := scheduler_observedE E) (.inl (.offered (live_slot_ref i))) k) hobs)).2
+    apply (proper_entails_meq _ (sbisim_of_head_eq
+      (u := CTree.vis (E := scheduler_observedE E) (.inl (.offered (live_slot_ref i))) k) hobs.head_eq)).2
     exact (af_vis PUnit.unit).1 (.inr ⟨hnd, fun _ => .matchA (offer_live_slot_now n i _)⟩)
   | later obs k hobs _ ih =>
-    apply (proper_entails_meq _ (sbisim_of_observe_eq
-      (u := CTree.vis (E := scheduler_observedE E) (.inl obs) k) hobs)).2
+    apply (proper_entails_meq _ (sbisim_of_head_eq
+      (u := CTree.vis (E := scheduler_observedE E) (.inl obs) k) hobs.head_eq)).2
     exact (af_vis PUnit.unit).1 (.inr ⟨hnd, fun _ => ih _ (.obs _ _)⟩)
 
 /-- At a nonempty scheduling point, every live slot is eventually offered. -/
@@ -162,7 +162,7 @@ def canonicalHead (w : World.{0,1} (scheduler_observedE E)) :
   | .vis e k => ∀ x, SchedulerOfferCanonical (k x) (.obs e x)
 
 theorem canonical_head {t : observed_completed E B} {w} (hc : SchedulerOfferCanonical t w)
-    (hnd : NotDone w) : canonicalHead w t.observe := by
+    (hnd : NotDone w) : canonicalHead w t.head := by
   cases hc with
   | schedule n v focus w hw =>
     cases focus with
@@ -174,7 +174,7 @@ theorem canonical_head {t : observed_completed E B} {w} (hc : SchedulerOfferCano
       cases n with
       | zero => exact i.elim0
       | succ n =>
-        cases hv : v[i].observe with
+        cases hv : v[i].head with
         | ret x => rw [schedule_with_offers_focused_ret n v i hv]; exact .schedule _ _ _ _ hw
         | stuck => rw [schedule_with_offers_focused_stuck n v i hv]; trivial
         | step t0 =>
@@ -204,16 +204,16 @@ theorem canonical_head {t : observed_completed E B} {w} (hc : SchedulerOfferCano
       | succ m =>
         rw [schedule_with_offers_offer_prefix_zero_nonempty]
         cases m with
-        | zero => simp only [observe_vis]; exact fun _ => .guard trivial (.schedule _ _ _ _ trivial)
+        | zero => simp only [head_vis]; exact fun _ => .guard trivial (.schedule _ _ _ _ trivial)
         | succ m =>
-          simp only [CTree.brn, CTree.br', observe_br]
+          simp only [CTree.brn, CTree.br', head_br]
           exact fun _ => .picked _ _ _ _ hw
   | guard _ hc => exact hc
   | choice n v w hw =>
-    simp only [CTree.brn, CTree.br', observe_br]
+    simp only [CTree.brn, CTree.br', head_br]
     exact fun _ => .picked _ _ _ _ hw
   | picked n v i w hw =>
-    simp only [observe_vis]
+    simp only [head_vis]
     exact fun _ => .guard trivial (.schedule _ _ _ _ trivial)
   | done | finish => cases hnd
 
@@ -225,10 +225,10 @@ theorem canonical_of_isDone {t : observed_completed E B} {w} (h : IsDone PUnit.{
 
 theorem scheduler_offer_canonical_trans {l : Label.{0,1} (scheduler_observedE E)}
     {os : CTreeF.{0,1,_} (scheduler_observedE E) B PUnit.{2} (observed_completed E B)}
-    {t' : observed_completed E B} (tr : Trans_ l os t') :
+    {t' : observed_completed E B} (tr : HeadStep l os t') :
     ∀ w w', (NotDone w → canonicalHead w os) → label_world l w w' →
       SchedulerOfferCanonical t' w' := by
-  induction tr with
+  induction tr using HeadStep.induct with
   | br x _ ih => exact fun w w' h hlw => ih w w' (fun nd => canonical_head (h nd x) nd) hlw
   | guard _ ih => exact fun w w' h hlw => ih w w' (fun nd => canonical_head (h nd) nd) hlw
   | step => rintro w _ h ⟨nd, rfl⟩; exact h nd
@@ -238,7 +238,7 @@ theorem scheduler_offer_canonical_trans {l : Label.{0,1} (scheduler_observedE E)
 theorem scheduler_offer_canonical_step {t t' : observed_completed E B} {w w'}
     (hc : SchedulerOfferCanonical t w) (h : ktrans t w t' w') : SchedulerOfferCanonical t' w' :=
   let ⟨_, tr, hlw⟩ := ktrans_label_world h
-  scheduler_offer_canonical_trans tr w w' (canonical_head hc) hlw
+  scheduler_offer_canonical_trans (trans_iff_headStep.1 tr) w w' (canonical_head hc) hlw
 
 theorem scheduler_progress_shape_implies_AG {t : observed_completed E B} {w}
     (hp : SchedulerProgress t w) (hc : SchedulerOfferCanonical t w) :

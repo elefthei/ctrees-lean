@@ -33,7 +33,7 @@ theorem ostep_yield (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vecto
     v[j] = .vis (E := CEff) (.inl ⟨⟩) k → v.set j (k ⟨⟩) = v' →
     owned_step c (act g[j] .yield) (set_pool c (mk_pool (n + 1) v' g none)) := by
   rintro H Hh rfl
-  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inl ⟨k, ⟨0, head_of_eq Hh⟩, rfl, rfl⟩))
+  exact (owned_step_focus _ _ _ _ _ _ _ H).2 (.inr (.inl ⟨k, ⟨0, GuardPrefix.of_head (congrArg CTree.head Hh)⟩, rfl, rfl⟩))
 
 theorem ostep_fork (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (k : Bool → Thread sE Bn) (v' : Pool sE Bn (n + 1)) :
@@ -44,7 +44,7 @@ theorem ostep_fork (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
         (some j.succ))) := by
   rintro H Hh rfl
   exact (owned_step_focus _ _ _ _ _ _ _ H).2
-    (.inr (.inr (.inl ⟨k, ⟨0, head_of_eq Hh⟩, rfl, rfl⟩)))
+    (.inr (.inr (.inl ⟨k, ⟨0, GuardPrefix.of_head (congrArg CTree.head Hh)⟩, rfl, rfl⟩)))
 
 theorem ostep_ret (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (v' : Pool sE Bn n) (g' : Vector Side n) :
@@ -53,7 +53,7 @@ theorem ostep_ret (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector 
     owned_step c (act g[j] .ret) (set_pool c (mk_pool n v' g' none)) := by
   rintro H Hh rfl rfl
   exact (owned_step_focus _ _ _ _ _ _ _ H).2
-    (.inr (.inr (.inr (.inl ⟨⟨0, head_of_eq Hh⟩, rfl, rfl⟩))))
+    (.inr (.inr (.inr (.inl ⟨⟨0, GuardPrefix.of_head (congrArg CTree.head Hh)⟩, rfl, rfl⟩))))
 
 theorem ostep_prim (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector Side (n + 1))
     (j : Fin (n + 1)) (e : sE.I) (k : sE.O e → Thread sE Bn) (kind : OwnedKind) (y : sE.O e)
@@ -64,7 +64,7 @@ theorem ostep_prim (c : OwnedCfg) (n : Nat) (v : Pool sE Bn (n + 1)) (g : Vector
     owned_step c (act g[j] kind) (set_pool c1 (mk_pool (n + 1) v' g (some j))) := by
   rintro H Hh Hp rfl
   exact (owned_step_focus _ _ _ _ _ _ _ H).2
-    (.inr (.inr (.inr (.inr ⟨e, k, kind, y, c1, ⟨0, head_of_eq Hh⟩, Hp, rfl, rfl⟩))))
+    (.inr (.inr (.inr (.inr ⟨e, k, kind, y, c1, ⟨0, GuardPrefix.of_head (congrArg CTree.head Hh)⟩, Hp, rfl, rfl⟩))))
 
 theorem reach_step (c : OwnedCfg) (a : OwnedAction) (c' d : OwnedCfg) :
     owned_step c a c' → reach c' d → reach c d :=
@@ -232,7 +232,7 @@ theorem nested_remove (a : OwnedAction) (c' : OwnedCfg) :
   intro H
   rw [owned_step_focus _ 1 #v[pure ⟨⟩, denote (.write 1 2)] #v[.child, .child] 0 _ _ rfl,
     focus_step_head_ret n_remove 1 #v[pure ⟨⟩, denote (.write 1 2)] #v[.child, .child] 0 0 _ _
-      ⟨_, .nil _, rfl⟩] at H
+      ⟨_, .nil _, exposes_iff_head.mpr rfl⟩] at H
   obtain ⟨rfl, rfl⟩ := H
   refine ⟨rfl, by vremove, ?_⟩
   unfold n_remove n_sched n_fork; vremove; owned_equ_proj
@@ -498,7 +498,7 @@ theorem read_foreign_not_confined : ¬ confined bC (project .child (b0 pread_for
     Star.single ⟨_, ostep_select _ 0 #v[denote pread_foreign] #v[.child] 0
       (by unfold b0 init_owned init_owned_threads; proj_pool)⟩
   exact Hc _ Hr (denote pread_foreign) .child (.inl (.read 2)) (fun _ => denote (.ret ())) rfl
-    ⟨0, head_of_eq (denote_read_bind 2 _)⟩ rfl
+    ⟨0, GuardPrefix.of_head (congrArg CTree.head (denote_read_bind 2 _))⟩ rfl
 
 theorem read_foreign_not_admissible : ¬ admissible pread_foreign .yield bC bP [] 0 :=
   fun ⟨_, _, _, _, _, Hc, _⟩ => read_foreign_not_confined Hc

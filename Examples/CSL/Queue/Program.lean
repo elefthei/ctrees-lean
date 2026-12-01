@@ -155,9 +155,9 @@ private theorem denote_rotate_once_bind {X : Type} (q hdr : Nat)
   simp only [denote, denote_rotate_once, bind_assoc, pure_bind']
 
 theorem denote_worker (q hdr : Nat) :
-    (denote (worker q hdr)).observe =
+    (denote (worker q hdr)).head =
       (denote (rotate_once q hdr) >>= fun _ =>
-        source_yield >>= fun _ => .guard (denote (worker q hdr))).observe := by
+        source_yield >>= fun _ => .guard (denote (worker q hdr))).head := by
   conv => lhs; unfold denote worker
   rw [source_raw_until, source_raw_bind, denote_rotate_once_bind]
   dsimp only
@@ -214,7 +214,7 @@ private theorem interp_rr_worker (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n
           none m p.down.2) := by
   show interp_schedule_rr sh (n + 1)
     (ts.set i (denote_flow (.untilNone _) >>= fun _ => pure ⟨⟩)) (some i) m s ~ _
-  refine sbisim_trans (sbisim_of_observe_eq (interp_rr_until_none _ _ _ _ _ _ _)) ?_
+  refine sbisim_trans (sbisim_of_head_eq (interp_rr_until_none _ _ _ _ _ _ _)) ?_
   rw [interp_rr_bind]
   refine sbisim_trans (interp_rr_rotate_once n ts i q hdr _ m s)
     (sbisim_clo_bind_eq (sbisim_refl _) fun p => ?_)

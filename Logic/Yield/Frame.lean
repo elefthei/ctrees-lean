@@ -41,44 +41,47 @@ variable {E F B : Effect.{u}} {X : Type (max u v)} {A : E.I → Type (max u v)}
 theorem guards_to_step_interpWith (t : CTree.{u,v} E B X) (ht : guards_to_step t) :
     guards_to_step (interpWith h dec t) := by
   induction ht with
-  | step t q ho => exact .step _ (.guard (interpWith h dec q)) (by rw [observe_interpWith, ho])
-  | guard t q ho _ ih => exact .guard _ (interpWith h dec q) (by rw [observe_interpWith, ho]) ih
+  | step t q ho =>
+    exact .step _ (.guard (interpWith h dec q)) (by rw [exposes_iff_head, head_interpWith, ho.head_eq])
+  | guard t q ho _ ih =>
+    exact .guard _ (interpWith h dec q) (by rw [exposes_iff_head, head_interpWith, ho.head_eq]) ih
 
 theorem framable_interpWith (okE : E.I → Prop) (okF : F.I → Prop)
     (Hh : ∀ e, okE e → Framable okF (h e)) :
     ∀ t : CTree.{u,v} E B X, Framable okE t → Framable okF (interpWith h dec t) := by
   coinduction R hR IH
   intro t ht
-  have guarded {q} (hq : R q) : R (.guard q) := b_chain hR _ (.guard _ hq : framableF okF R _)
-  show framableF okF R (interpWith h dec t).observe
-  rw [observe_interpWith]
+  have guarded {q} (hq : R q) : R (.guard q) :=
+    b_chain hR _ ((fframable_iff_head okF R _).2 (.guard _ hq))
+  rw [fframable_iff_head, head_interpWith]
   have ht := (framable_unfold okE t).1 ht
-  generalize t.observe = o at ht ⊢
+  generalize t.head = o at ht ⊢
   cases ht with
   | ret x => exact .ret x
   | stuck => exact .stuck
   | step q hq => exact .step _ (guarded (IH q hq))
   | guard q hq => exact .guard _ (IH q hq)
   | vis e k he hk =>
+    apply (fframable_iff_head okF R _).1
     exact framable_bind_chain okF (.step hR) (h e) _ (Hh e he) fun a =>
-      (show framableF okF R (.guard _) from .guard _ (IH _ (hk (dec e a))))
+      (fframable_iff_head okF R _).2 (.guard _ (IH _ (hk (dec e a))))
   | br c k hg hk => exact .br c _ (fun x => guards_to_step_guard _
       (guards_to_step_interpWith h dec _ (hg x))) fun x => guarded (IH _ (hk x))
 
 theorem guards_to_step_lift (t : CTree.{u,v} E B X) (ht : guards_to_step t) :
     guards_to_step (CTree.lift.{u,v,w} t) := by
   induction ht with
-  | step t q ho => exact .step _ (CTree.lift q) (by rw [observe_lift, ho]; rfl)
-  | guard t q ho _ ih => exact .guard _ (CTree.lift q) (by rw [observe_lift, ho]; rfl) ih
+  | step t q ho => exact .step _ (CTree.lift q) (by rw [exposes_iff_head, head_lift, ho.head_eq]; rfl)
+  | guard t q ho _ ih =>
+    exact .guard _ (CTree.lift q) (by rw [exposes_iff_head, head_lift, ho.head_eq]; rfl) ih
 
 theorem framable_lift (okE : E.I → Prop) : ∀ t : CTree.{u,v} E B X,
     Framable okE t → Framable okE (CTree.lift.{u,v,w} t) := by
   coinduction R _ IH
   intro t ht
-  show framableF okE R (CTree.lift t).observe
-  rw [observe_lift]
+  rw [fframable_iff_head, head_lift]
   have ht := (framable_unfold okE t).1 ht
-  generalize t.observe = o at ht ⊢
+  generalize t.head = o at ht ⊢
   cases ht with
   | ret x => exact .ret _
   | stuck => exact .stuck
@@ -149,10 +152,10 @@ theorem pool_framable_cons {n} (t : Thread E B) (v : Pool E B n)
     pool_framable okE (Vector.cons t v) :=
   vector_cons_pointwise (fun a _ : Thread E B => Framable (okE_thread okE) a) t t v v ht hv
 
-private theorem observe_project_head {t : Completed E B}
-    {o : CTreeF.{0,1,_} (E ⊕ₑ schedE) B PUnit.{2} (Completed E B)} (ho : t.observe = o) :
-    (project_scheduled t).observe = (project_scheduled o.toTree).observe :=
-  project_scheduled_observe_eq (ho.trans (observe_toTree o).symm)
+private theorem head_project_scheduled {t : Completed E B}
+    {o : CTreeF.{0,1,_} (E ⊕ₑ schedE) B PUnit.{2} (Completed E B)} (ho : t.head = o) :
+    (project_scheduled t).head = (project_scheduled o.toTree).head :=
+  project_scheduled_head_eq (ho.trans (head_toTree o).symm)
 
 /-- Every policy preserves framability after projecting selections to steps. -/
 theorem framable_schedule [Bn -< B] (sch : Scheduler) (n : Nat) (ts : Pool E B n)
@@ -162,36 +165,35 @@ theorem framable_schedule [Bn -< B] (sch : Scheduler) (n : Nat) (ts : Pool E B n
   revert n ts focus st hbf hfr
   coinduction R hR ih
   intro n ts focus st hbf hfr
-  have guard_R : ∀ x, R x → R (.guard x) := fun x hx => b_chain hR _
-    (show framableF okE R (CTree.guard _).observe by rw [observe_guard]; exact .guard _ hx)
+  have guard_R : ∀ x, R x → R (.guard x) := fun x hx =>
+    b_chain hR _ ((fframable_iff_head okE R _).2 (.guard _ hx))
   have sched_R : ∀ j (k : PUnit → Completed E B), R (project_scheduled (k ⟨⟩)) →
       R (project_scheduled (.vis (.inr j) k)) := fun j k hk => by
     rw [project_scheduled_scheduled]
     step
-    exact (show framableF okE R (CTree.step _).observe by
-      rw [observe_step]; exact .step _ (guard_R _ hk))
+    exact (fframable_iff_head okE R _).2 (.step _ (guard_R _ hk))
   have sched_gts : ∀ j (k : PUnit → Completed E B),
       guards_to_step (project_scheduled (.vis (.inr j) k)) := fun j k =>
-    .step _ _ (by rw [project_scheduled_scheduled, observe_step])
-  show framableF okE R (project_scheduled (schedule_policy sch n ts focus st)).observe
+    .step _ _ (by rw [exposes_iff_head, project_scheduled_scheduled, head_step])
+  rw [fframable_iff_head]
   rcases focus with _ | i
   · cases n with
     | zero =>
-      rw [observe_project_head (schedule_policy_empty_none sch ts st)]
-      exact (show framableF okE R (project_scheduled (pure ⟨⟩ : CTree.{0,1} _ B PUnit.{2})).observe by
-        rw [project_scheduled_ret, observe_pure]; exact .ret _)
+      rw [head_project_scheduled (schedule_policy_empty_none sch ts st)]
+      exact (show framableF okE R (project_scheduled (pure ⟨⟩ : CTree.{0,1} _ B PUnit.{2})).head by
+        rw [project_scheduled_ret, head_pure]; exact .ret _)
     | succ n =>
-      rw [project_scheduled_observe_eq (observe_schedule_policy sch (n+1) ts none st)]
+      rw [project_scheduled_head_eq (head_schedule_policy sch (n+1) ts none st)]
       generalize sch.sched_pick n st = pick
       generalize sch.sched_arity n st = a at pick
       cases a with
       | zero =>
-        show framableF okE R (project_scheduled (.vis (.inr _) fun _ => _)).observe
-        rw [project_scheduled_scheduled, observe_step]
+        show framableF okE R (project_scheduled (.vis (.inr _) fun _ => _)).head
+        rw [project_scheduled_scheduled, head_step]
         exact .step _ (guard_R _ (guard_R _ (ih _ ts (some (pick 0).1) (pick 0).2 hbf hfr)))
       | succ a =>
-        show framableF okE R (project_scheduled (CTree.br _ fun x => _)).observe
-        rw [project_scheduled_br, observe_br]
+        show framableF okE R (project_scheduled (CTree.br _ fun x => _)).head
+        rw [project_scheduled_br, head_br]
         refine .br _ _ (fun y => guards_to_step_guard _ (sched_gts _ _)) fun y => ?_
         let j := ((Event.Subeffect.map (E₁ := Bn) (E₂ := B) (⟨a+2⟩ : Bn.I)).2 y).down
         exact guard_R _ (sched_R _ _ (guard_R _ (ih _ ts (some (pick j).1) (pick j).2 hbf hfr)))
@@ -200,47 +202,47 @@ theorem framable_schedule [Bn -< B] (sch : Scheduler) (n : Nat) (ts : Pool E B n
     | succ n =>
       have Hi := (branchfree_unfold _).1 (hbf i)
       have Hfi := (framable_unfold _ _).1 (hfr i)
-      generalize hobs : ts[i].observe = ot at Hi Hfi
+      generalize hobs : ts[i].head = ot at Hi Hfi
       cases Hi with
       | ret x =>
-        rw [observe_project_head (schedule_policy_focused_ret sch n ts i st hobs)]
-        simp only [CTreeF.toTree, project_scheduled_guard, observe_guard]
+        rw [head_project_scheduled (schedule_policy_focused_ret sch n ts i st hobs)]
+        simp only [CTreeF.toTree, project_scheduled_guard, head_guard]
         exact .guard _ (ih _ _ _ _ (pool_branchfree_remove _ i hbf)
           (pool_framable_remove okE _ i hfr))
       | stuck =>
-        rw [observe_project_head (schedule_policy_focused_stuck sch n ts i st hobs)]
-        simp only [CTreeF.toTree, project_scheduled_stuck, observe_stuck]
+        rw [head_project_scheduled (schedule_policy_focused_stuck sch n ts i st hobs)]
+        simp only [CTreeF.toTree, project_scheduled_stuck, head_stuck]
         exact .stuck
       | step t ht =>
         cases Hfi with
         | step _ hft =>
-          rw [observe_project_head (schedule_policy_focused_step sch n ts i t st hobs)]
-          simp only [CTreeF.toTree, project_scheduled_step, project_scheduled_guard, observe_step]
+          rw [head_project_scheduled (schedule_policy_focused_step sch n ts i t st hobs)]
+          simp only [CTreeF.toTree, project_scheduled_step, project_scheduled_guard, head_step]
           exact .step _ (guard_R _ (guard_R _ (ih _ _ _ _ (pool_branchfree_replace _ i t hbf ht)
             (pool_framable_replace okE _ i t hfr hft))))
       | guard t ht =>
         cases Hfi with
         | guard _ hft =>
-          rw [observe_project_head (schedule_policy_focused_guard sch n ts i t st hobs)]
-          simp only [CTreeF.toTree, project_scheduled_guard, observe_guard]
+          rw [head_project_scheduled (schedule_policy_focused_guard sch n ts i t st hobs)]
+          simp only [CTreeF.toTree, project_scheduled_guard, head_guard]
           exact .guard _ (ih _ _ _ _ (pool_branchfree_replace _ i t hbf ht)
             (pool_framable_replace okE _ i t hfr hft))
       | vis e k hk =>
         cases Hfi with
         | vis _ _ he hfk =>
           rcases e with ⟨⟩ | ⟨⟩ | e
-          · rw [observe_project_head (schedule_policy_focused_yield sch n ts i k st hobs)]
-            simp only [CTreeF.toTree, project_scheduled_guard, observe_guard]
+          · rw [head_project_scheduled (schedule_policy_focused_yield sch n ts i k st hobs)]
+            simp only [CTreeF.toTree, project_scheduled_guard, head_guard]
             exact .guard _ (ih _ _ _ _ (pool_branchfree_replace _ i _ hbf (hk _))
               (pool_framable_replace okE _ i _ hfr (hfk _)))
-          · rw [observe_project_head (schedule_policy_focused_fork sch n ts i k st hobs)]
-            simp only [CTreeF.toTree, project_scheduled_guard, observe_guard]
+          · rw [head_project_scheduled (schedule_policy_focused_fork sch n ts i k st hobs)]
+            simp only [CTreeF.toTree, project_scheduled_guard, head_guard]
             exact .guard _ (ih _ _ _ _
               (pool_branchfree_cons _ _ (hk true) (pool_branchfree_replace _ i _ hbf (hk false)))
               (pool_framable_cons okE _ _ (hfk true)
                 (pool_framable_replace okE _ i _ hfr (hfk false))))
-          · rw [observe_project_head (schedule_policy_focused_user_event sch n ts i e k st hobs)]
-            simp only [CTreeF.toTree, project_scheduled_user, project_scheduled_guard, observe_vis]
+          · rw [head_project_scheduled (schedule_policy_focused_user_event sch n ts i e k st hobs)]
+            simp only [CTreeF.toTree, project_scheduled_user, project_scheduled_guard, head_vis]
             exact .vis e _ he fun x => guard_R _ (guard_R _ (ih _ _ _ _
               (pool_branchfree_replace _ i _ hbf (hk x))
               (pool_framable_replace okE _ i _ hfr (hfk x))))
@@ -258,8 +260,9 @@ theorem framable_schedule_rr {E : Effect.{0}} (okE : E.I → Prop) (n : Nat) (ts
   revert n ts focus cursor hbf hfr
   coinduction R hR ih
   intro n ts focus cursor hbf hfr
-  have guarded {q} (hq : R q) : R (.guard q) := b_chain hR _ (.guard _ hq : framableF _ R _)
-  show framableF (okE_policy okE) R (schedule_rr n ts focus cursor).observe
+  have guarded {q} (hq : R q) : R (.guard q) :=
+    b_chain hR _ ((fframable_iff_head _ R _).2 (.guard _ hq))
+  rw [fframable_iff_head]
   rcases focus with _ | i
   · cases n with
     | zero => rw [schedule_rr_empty_none]; exact .ret _
@@ -271,7 +274,7 @@ theorem framable_schedule_rr {E : Effect.{0}} (okE : E.I → Prop) (n : Nat) (ts
     | succ n =>
       have Hi := (branchfree_unfold _).1 (hbf i)
       have Hfi := (framable_unfold _ _).1 (hfr i)
-      generalize hobs : ts[i].observe = ot at Hi Hfi
+      generalize hobs : ts[i].head = ot at Hi Hfi
       cases Hi with
       | ret x =>
         rw [schedule_rr_focused_ret n ts i cursor hobs]
@@ -314,9 +317,9 @@ variable {E F B : Effect.{u}} {X : Type (max u v)}
 theorem guards_to_step_translate (f : (e : E.I) → (f : F.I) × (F.O f → E.O e)) (t : CTree.{u,v} E B X)
     (ht : guards_to_step t) : guards_to_step (translate f t) := by
   induction ht with
-  | step t u H => exact .step _ (translate f u) (by rw [observe_translate, H])
+  | step t u H => exact .step _ (translate f u) (by rw [exposes_iff_head, head_translate, H.head_eq])
   | guard t u H _ ih =>
-    exact .guard _ (translate f u) (by rw [observe_translate, H]) ih
+    exact .guard _ (translate f u) (by rw [exposes_iff_head, head_translate, H.head_eq]) ih
 
 /-- One framable node of `translate f t` from one of `t`, if `f` maps admissible events to
 admissible events (shared body of the two `framable_translate_*` theorems). -/
@@ -325,10 +328,10 @@ private theorem framable_translate (f : (e : E.I) → (f : F.I) × (F.O f → E.
     ∀ t : CTree.{u,v} E B X, Framable okE t → Framable okF (translate f t) := by
   coinduction R _ IH
   intro t ht
-  show framableF okF R (translate f t).observe
+  rw [fframable_iff_head]
   have Ht := (framable_unfold okE t).1 ht
-  rw [observe_translate]
-  generalize t.observe = o at Ht ⊢
+  rw [head_translate]
+  generalize t.head = o at Ht ⊢
   cases Ht with
   | ret x => exact .ret x
   | stuck => exact .stuck

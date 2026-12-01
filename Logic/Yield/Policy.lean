@@ -105,122 +105,122 @@ theorem interp_schedule_fair_equ (n : Nat) (ts ts' : Pool E Bn n) (focus : Optio
     interp_schedule_fair sch h n ts focus st σ = interp_schedule_fair sch h n ts' focus st σ := by
   rw [Vector.ext fun i hi => hts ⟨i, hi⟩]
 
-theorem interp_schedule_fair_empty_observe (ts : Pool E Bn 0) (st : sch.sched_state) (σ : Sg) :
-    (interp_schedule_fair sch h 0 ts none st σ).observe = .ret (⟨⟩, σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_empty_none]
+theorem interp_schedule_fair_empty_head (ts : Pool E Bn 0) (st : sch.sched_state) (σ : Sg) :
+    (interp_schedule_fair sch h 0 ts none st σ).head = .ret (⟨⟩, σ) := by
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_empty_none]
 
 theorem interp_schedule_fair_empty (ts : Pool E Bn 0) (st : sch.sched_state) (σ : Sg) :
     interp_schedule_fair sch h 0 ts none st σ ~
       (pure (⟨⟩, σ) : ctreeW.{0,1} (W ⊕ Nat) Bn (PUnit.{2} × Sg)) :=
-  sbisim_of_observe_eq (interp_schedule_fair_empty_observe sch h ts st σ)
+  sbisim_of_head_eq (interp_schedule_fair_empty_head sch h ts st σ)
 
 /-! ### Exact node observations -/
 
-theorem interp_schedule_fair_ret_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+theorem interp_schedule_fair_ret_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .ret ⟨⟩) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .guard (interp_schedule_fair sch h n (ts.eraseIdx i) none st σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_ret sch n ts i st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_ret sch n ts i st hobs]
   rfl
 
-theorem interp_schedule_fair_guard_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .guard t) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+theorem interp_schedule_fair_guard_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .guard t) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .guard (interp_schedule_fair sch h (n + 1) (ts.set i t) (some i) st σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_guard sch n ts i t st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_guard sch n ts i t st hobs]
   rfl
 
-theorem interp_schedule_fair_step_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .step t) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+theorem interp_schedule_fair_step_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .step t) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .step (guards 2 (interp_schedule_fair sch h (n + 1) (ts.set i t) (some i) st σ)) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_step sch n ts i t st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_step sch n ts i t st hobs]
   rfl
 
 /-- The event-only policy keeps a thread-internal branch and both continuation guards. -/
-theorem interp_schedule_fair_br_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+theorem interp_schedule_fair_br_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     {c : Bn.I} (k : Bn.O c → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .br c k) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+    (hobs : ts[i].head = .br c k) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .br c fun j => guards 2 (interp_schedule_fair sch h (n + 1) (ts.set i (k j)) (some i) st σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_br sch n ts i k st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_br sch n ts i k st hobs]
   rfl
 
-theorem interp_schedule_fair_yield_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+theorem interp_schedule_fair_yield_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (k : PUnit → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+    (hobs : ts[i].head = .vis (.inl ⟨⟩) k) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .guard (interp_schedule_fair sch h (n + 1) (ts.set i (k ⟨⟩)) none st σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_yield sch n ts i k st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_yield sch n ts i k st hobs]
   rfl
 
-theorem interp_schedule_fair_fork_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+theorem interp_schedule_fair_fork_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (k : Bool → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+    (hobs : ts[i].head = .vis (.inr (.inl ⟨⟩)) k) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       .guard (interp_schedule_fair sch h (n + 2) (Vector.cons (k true) (ts.set i (k false)))
         (some i.succ) st σ) := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_fork sch n ts i k st hobs]
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_fork sch n ts i k st hobs]
   rfl
 
-theorem interp_schedule_fair_user_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+theorem interp_schedule_fair_user_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (e : E.I) (k : E.O e → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe =
+    (hobs : ts[i].head = .vis (.inr (.inr e)) k) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head =
       (CTree.lift (translate relabel_log (h e σ)) >>= fun p =>
-        guards 2 (interp_schedule_fair sch h (n + 1) (ts.set i (k p.down.1)) (some i) st p.down.2)).observe := by
-  rw [interp_schedule_fair, observe_interp_stateL,
+        guards 2 (interp_schedule_fair sch h (n + 1) (ts.set i (k p.down.1)) (some i) st p.down.2)).head := by
+  rw [interp_schedule_fair, head_interp_stateL,
     schedule_policy_focused_user_event sch n ts i e k st hobs]
   rfl
 
-theorem interp_schedule_fair_stuck_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .stuck) :
-    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).observe = .stuck := by
-  rw [interp_schedule_fair, observe_interp_stateL, schedule_policy_focused_stuck sch n ts i st hobs]
+theorem interp_schedule_fair_stuck_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .stuck) :
+    (interp_schedule_fair sch h (n + 1) ts (some i) st σ).head = .stuck := by
+  rw [interp_schedule_fair, head_interp_stateL, schedule_policy_focused_stuck sch n ts i st hobs]
 
 /-! ### Node equations up to strong bisimulation -/
 
 theorem interp_schedule_fair_ret (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
+    (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .ret ⟨⟩) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       interp_schedule_fair sch h n (ts.eraseIdx i) none st σ :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_ret_observe sch h n ts i st σ hobs)) (sb_guard _)
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_ret_head sch h n ts i st σ hobs)) (sb_guard _)
 
 theorem interp_schedule_fair_guard (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .guard t) :
+    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .guard t) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       interp_schedule_fair sch h (n + 1) (ts.set i t) (some i) st σ :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_guard_observe sch h n ts i t st σ hobs)) (sb_guard _)
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_guard_head sch h n ts i t st σ hobs)) (sb_guard _)
 
 theorem interp_schedule_fair_step (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].observe = .step t) :
+    (t : Thread E Bn) (st : sch.sched_state) (σ : Sg) (hobs : ts[i].head = .step t) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       .step (interp_schedule_fair sch h (n + 1) (ts.set i t) (some i) st σ) :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_step_observe sch h n ts i t st σ hobs))
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_step_head sch h n ts i t st σ hobs))
     (sb_step (guards_sbisim 2 _))
 
 theorem interp_schedule_fair_yield (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (k : PUnit → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
+    (hobs : ts[i].head = .vis (.inl ⟨⟩) k) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       interp_schedule_fair sch h (n + 1) (ts.set i (k ⟨⟩)) none st σ :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_yield_observe sch h n ts i k st σ hobs)) (sb_guard _)
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_yield_head sch h n ts i k st σ hobs)) (sb_guard _)
 
 theorem interp_schedule_fair_fork (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (k : Bool → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    (hobs : ts[i].head = .vis (.inr (.inl ⟨⟩)) k) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       interp_schedule_fair sch h (n + 2) (Vector.cons (k true) (ts.set i (k false)))
         (some i.succ) st σ :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_fork_observe sch h n ts i k st σ hobs)) (sb_guard _)
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_fork_head sch h n ts i k st σ hobs)) (sb_guard _)
 
 theorem interp_schedule_fair_user (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (e : E.I) (k : E.O e → Thread E Bn) (st : sch.sched_state) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
+    (hobs : ts[i].head = .vis (.inr (.inr e)) k) :
     interp_schedule_fair sch h (n + 1) ts (some i) st σ ~
       (CTree.lift (translate relabel_log (h e σ)) >>= fun p =>
         interp_schedule_fair sch h (n + 1) (ts.set i (k p.down.1)) (some i) st p.down.2) :=
-  sbisim_trans (sbisim_of_observe_eq (interp_schedule_fair_user_observe sch h n ts i e k st σ hobs))
+  sbisim_trans (sbisim_of_head_eq (interp_schedule_fair_user_head sch h n ts i e k st σ hobs))
     (sbisim_bind_eq _ fun _ => guards_sbisim 2 _)
 
 private theorem interp_policy_picks (m : Nat) (slot : Fin (m + 1) → Nat)
@@ -232,20 +232,20 @@ private theorem interp_policy_picks (m : Nat) (slot : Fin (m + 1) → Nat)
         guards 2 (interp_stateL (policy_handler h) (next a) σ)) := by
   cases m <;> rfl
 
-theorem interp_schedule_fair_select_observe (n : Nat) (ts : Pool E Bn (n + 1)) (st : sch.sched_state)
+theorem interp_schedule_fair_select_head (n : Nat) (ts : Pool E Bn (n + 1)) (st : sch.sched_state)
     (σ : Sg) :
-    (interp_schedule_fair sch h (n + 1) ts none st σ).observe =
+    (interp_schedule_fair sch h (n + 1) ts none st σ).head =
       (br_alts (sch.sched_arity n st) fun a => guards (if sch.sched_arity n st = 0 then 0 else 1)
         (.vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (sch.sched_pick n st a).1)) fun _ =>
           guards 2 (interp_schedule_fair sch h (n + 1) ts (some (sch.sched_pick n st a).1)
-            (sch.sched_pick n st a).2 σ))).observe := by
-  exact (interp_stateL_observe_eq (policy_handler h)
+            (sch.sched_pick n st a).2 σ))).head := by
+  exact (interp_stateL_head_eq (policy_handler h)
     (u := br_alts (sch.sched_arity n st) fun a =>
       .vis (.inr (slot_index (sch.sched_pick n st a).1)) fun _ =>
         .guard (schedule_policy sch (n + 1) ts (some (sch.sched_pick n st a).1)
           (sch.sched_pick n st a).2))
-    (observe_schedule_policy sch (n + 1) ts none st) σ).trans
-      (congrArg CTree.observe (interp_policy_picks h _ _ _ σ))
+    (head_schedule_policy sch (n + 1) ts none st) σ).trans
+      (congrArg CTree.head (interp_policy_picks h _ _ _ σ))
 
 /-- The scheduling point: the policy's alternatives, each logging its slot and continuing in the
 focused pool. -/
@@ -256,7 +256,7 @@ theorem interp_schedule_fair_select (n : Nat) (ts : Pool E Bn (n + 1)) (st : sch
         .vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (sch.sched_pick n st a).1)) fun _ =>
           interp_schedule_fair sch h (n + 1) ts (some (sch.sched_pick n st a).1)
             (sch.sched_pick n st a).2 σ := by
-  refine sbisim_trans (sbisim_of_observe_eq (interp_schedule_fair_select_observe sch h n ts st σ))
+  refine sbisim_trans (sbisim_of_head_eq (interp_schedule_fair_select_head sch h n ts st σ))
     (br_alts_sbisim _ fun a => ?_)
   exact sbisim_trans (guards_sbisim _ _) (sb_vis _ fun _ => guards_sbisim 2 _)
 
@@ -294,8 +294,8 @@ theorem interp_schedule_fair_select (n : Nat) (ts : Pool E Bn (n + 1)) (st : sch
 
 theorem interp_schedule_fair_stuck_set (n : Nat) (ts : Pool E Bn (n + 1))
     (i : Fin (n + 1)) (st : sch.sched_state) (σ : Sg) :
-    (interp_schedule_fair sch h (n + 1) (ts.set i .stuck) (some i) st σ).observe = .stuck :=
-  interp_schedule_fair_stuck_observe sch h n _ i st σ (by simp)
+    (interp_schedule_fair sch h (n + 1) (ts.set i .stuck) (some i) st σ).head = .stuck :=
+  interp_schedule_fair_stuck_head sch h n _ i st σ (by simp)
 
 /-! ### Focused-slot congruence -/
 

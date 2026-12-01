@@ -102,7 +102,7 @@ theorem can_step_bind_r {t : CTree.{u,v} E B Y} {k : Y → CTree.{u,v} E B X} {R
 theorem can_step_iter {I : Type (max u v)} {k : I → CTree.{u,v} E B (I ⊕ X)} {i : I} {t' : CTree.{u,v} E B (I ⊕ X)}
     {w' : World E} (tr : ktrans (k i) w t' w') (hd : NotDone w') :
     can_step (CTree.iter i k) w := by
-  exact (can_step_of_observe_eq (observe_iter _ _)).2 (can_step_bind_l tr hd)
+  exact (can_step_of_head_eq (head_iter _ _)).2 (can_step_bind_l tr hd)
 
 end CanStepCtrees
 
@@ -132,7 +132,7 @@ theorem can_step_state_bind_r {k : X → CTree.{_,0} E B Y} {s s' : S} {t : CTre
 theorem can_step_state_iter {I : Type u} {k : I → CTree.{_,0} E B (I ⊕ X)} {i : I} {s : S}
     {t' : CTree.{_,0} F B ((I ⊕ X) × S)} {w' : World.{u,u} F} (tr : ktrans (interp_state h (k i) s) w t' w')
     (hd : NotDone w') : can_step (interp_state h (CTree.iter i k) s) w := by
-  exact (can_step_of_observe_eq (interp_state_unfold_iter h k i s)).2 (can_step_bind_l tr hd)
+  exact (can_step_of_head_eq (interp_state_unfold_iter h k i s)).2 (can_step_bind_l tr hd)
 
 end CanStepInterp
 

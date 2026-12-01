@@ -333,11 +333,11 @@ theorem rr_aligned_sym {t u : ctreeW.{u,v} W B X} (h : rr_aligned t u) : rr_alig
   | .log n m o t' u' ht hu h => exact .log m n o u' t' hu ht h
 
 /-- An aligned tree is a stack of guards over a guard or a log, so neither `br`, `step` nor `ret`
-can appear at its head. Rocq's `go T` is a tree `t` with `t.observe = T`. -/
+can appear at its head. Rocq's `go T` is a tree `t` with `t.head = T`. -/
 theorem rr_aligned_match {l : Label.{u,v} (writerE W)} {T : CTreeF.{u,v,_} (writerE W) B X (ctreeW.{u,v} W B X)}
-    {next : ctreeW.{u,v} W B X} (tr : Trans_ l T next) :
-    ∀ t u, t.observe = T → rr_aligned t u → ∃ u', trans l u u' ∧ rr_aligned next u' := by
-  induction tr with
+    {next : ctreeW.{u,v} W B X} (tr : HeadStep l T next) :
+    ∀ t u, t.head = T → rr_aligned t u → ∃ u', trans l u u' ∧ rr_aligned next u' := by
+  induction tr using HeadStep.induct with
   | br | step | val =>
     intro t u ht h
     cases rr_aligned_unfold.1 h with
@@ -378,7 +378,7 @@ theorem rr_aligned_match {l : Label.{u,v} (writerE W)} {T : CTreeF.{u,v,_} (writ
       cases ht.symm.trans hg
     | log n m o t' u' et eu ha =>
       have tr : trans (.obs e x) t (k x) := by
-        rw [CTree.trans, ht]
+        rw [trans_iff_headStep, ht]
         exact .obs x
       obtain ⟨v, hend, hl⟩ := trans_vis_inv (et.trans_iff.1 tr)
       rw [hl, hend]
@@ -386,7 +386,7 @@ theorem rr_aligned_match {l : Label.{u,v} (writerE W)} {T : CTreeF.{u,v,_} (writ
 
 theorem rr_aligned_trans {t u next : ctreeW.{u,v} W B X} {l : Label.{u,v} (writerE W)} (h : rr_aligned t u)
     (tr : trans l t next) : ∃ other, trans l u other ∧ rr_aligned next other :=
-  rr_aligned_match tr t u rfl h
+  rr_aligned_match (trans_iff_headStep.1 tr) t u rfl h
 
 theorem rr_aligned_sbisim {t u : ctreeW.{u,v} W B X} (h : rr_aligned t u) : t ~ u := by
   refine le_gfp (b := sb Eq) (x := rr_aligned) (fun t u h => ⟨?_, ?_⟩) t u h
@@ -476,16 +476,16 @@ def emit_batches (batch : I → List W) (next : I → I) (i : I) : ctreeW.{u,v} 
   .iter (ULift.up.{v} i) fun j => emit_list (batch j.down) (pure (.inl (.up (next j.down))))
 
 /-- The raw unfolding: the administrative guard of `iter` is retained. -/
-theorem observe_emit_batches (batch : I → List W) (next : I → I) (i : I) :
-    (emit_batches batch next i : ctreeW.{u,v} W B X).observe =
-      (emit_list (batch i) (.guard (emit_batches batch next (next i)))).observe := by
-  rw [emit_batches, observe_iter, emit_list_ret_bind]; rfl
+theorem head_emit_batches (batch : I → List W) (next : I → I) (i : I) :
+    (emit_batches batch next i : ctreeW.{u,v} W B X).head =
+      (emit_list (batch i) (.guard (emit_batches batch next (next i)))).head := by
+  rw [emit_batches, head_iter, emit_list_ret_bind]; rfl
 
 /-- The same unfolding after absorbing the administrative guard. -/
 theorem emit_batches_unfold_sbisim (batch : I → List W) (next : I → I) (i : I) :
     (emit_batches batch next i : ctreeW.{u,v} W B X) ~
       emit_list (batch i) (emit_batches batch next (next i) : ctreeW.{u,v} W B X) := by
-  exact sbisim_trans (sbisim_of_observe_eq (observe_emit_batches batch next i))
+  exact sbisim_trans (sbisim_of_head_eq (head_emit_batches batch next i))
     (emit_list_sbisim _ (sb_guard _))
 
 /-- A root family that emits its own batch each round is the batch loop. The nonempty-batch

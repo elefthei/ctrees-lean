@@ -290,9 +290,9 @@ theorem source_raw_ret {A : Type} (x : A) (K : Option A → Thread sE Bn) :
   simp [denote_flow]
 
 theorem source_raw_until {A : Type} (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) :
-    (denote_flow (.untilNone body) >>= K).observe = (denote_flow body >>= until_tail body K).observe := by
+    (denote_flow (.untilNone body) >>= K).head = (denote_flow body >>= until_tail body K).head := by
   rw (occs := .pos [1]) [denote_flow]
-  rw [observe_bind, observe_iter, ← observe_bind, bind_assoc, bind_assoc]
+  rw [head_bind, head_iter, ← head_bind, bind_assoc, bind_assoc]
   congr 2
   funext flow
   rcases flow with _ | _ | _ <;> rfl

@@ -49,7 +49,7 @@ section Scheduler
 open CTree Tisl.Yield
 
 example [Bn -< B] :
-    (schedule_rr 2 #v[.vis (.inl ⟨⟩) fun _ => pure ⟨⟩, pure ⟨⟩] none 0 : Completed E B).observe =
+    (schedule_rr 2 #v[.vis (.inl ⟨⟩) fun _ => pure ⟨⟩, pure ⟨⟩] none 0 : Completed E B).head =
       .vis (.inr (0 : Nat)) fun _ =>
         .guard (schedule_rr 2 #v[.vis (.inl ⟨⟩) fun _ => pure ⟨⟩, pure ⟨⟩] (some 0) 1) :=
   schedule_rr_no_focus_nonempty 1 _ 0
@@ -70,16 +70,17 @@ private def emitOnce : CProg Unit :=
   .untilNone (.bind (.emit 7 9) fun _ => .ret (none : Option Unit))
 
 example (m : ManagedHeap) (ctx : Ctx) (c : Nat) :
-    match (run_nd emitOnce (m, ctx, c)).observe with
+    match (run_nd emitOnce (m, ctx, c)).head with
     | .vis e k => e = CSLObs.emit (stamp (7, 9) c) ∧
         CTree.trans (.val ((⟨⟩, m, ctx, c + 1) : PUnit.{2} × SSig)) (k ⟨⟩) .stuck
     | _ => False := by
-  rw [run_nd_unfold, interp_schedule_nd_user_observe sh 0 #v[denote emitOnce] 0
+  rw [run_nd_unfold, interp_schedule_nd_user_head sh 0 #v[denote emitOnce] 0
     (.inr (.inr (7, 9))) (fun _ => pure ⟨⟩) (m, ctx, c) (by
-      change (denote emitOnce).observe = _
+      change (denote emitOnce).head = _
       rw [denote, emitOnce, source_raw_until, source_raw_bind, source_raw_emit_head]
       rfl), sh_emit]
-  exact ⟨rfl, .guard (.guard (.guard (.guard .val)))⟩
+  exact ⟨rfl, CTree.trans_iff_headStep.2
+    (HeadStep.guard (HeadStep.guard (HeadStep.guard (HeadStep.guard HeadStep.val))))⟩
 
 end CoCSL
 

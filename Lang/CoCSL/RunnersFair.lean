@@ -81,7 +81,7 @@ theorem interp_fair_var_missing (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n 
   rw [source_raw_var]
   refine sbisim_trans (fair_get_ctx sch n ts i _ st s) ?_
   simp only [h]
-  exact sbisim_of_observe_eq (u := .stuck) (interp_schedule_fair_stuck_set sch sh n ts i st s)
+  exact sbisim_of_head_eq (u := .stuck) (interp_schedule_fair_stuck_set sch sh n ts i st s)
 
 theorem interp_fair_ret {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (x : A)
     (K : Option A → Thread sE Bn) (st : sch.sched_state) (σ : SSig) :
@@ -180,25 +180,25 @@ theorem interp_fair_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (
         (some i.succ) st σ := by
   grind
 
-theorem interp_fair_focus_set_observe_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
-    (st : sch.sched_state) (σ : SSig) {t u : Thread sE Bn} (ho : t.observe = u.observe) :
-    (interp_schedule_fair sch sh (n + 1) (ts.set i t) (some i) st σ).observe =
-      (interp_schedule_fair sch sh (n + 1) (ts.set i u) (some i) st σ).observe :=
-  interp_stateL_observe_eq (policy_handler sh) (schedule_policy_focus_set_observe_eq sch n ts i st ho) σ
+theorem interp_fair_focus_set_head_eq (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
+    (st : sch.sched_state) (σ : SSig) {t u : Thread sE Bn} (ho : t.head = u.head) :
+    (interp_schedule_fair sch sh (n + 1) (ts.set i t) (some i) st σ).head =
+      (interp_schedule_fair sch sh (n + 1) (ts.set i u) (some i) st σ).head :=
+  interp_stateL_head_eq (policy_handler sh) (schedule_policy_focus_set_head_eq sch n ts i st ho) σ
 
 theorem interp_fair_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (st : sch.sched_state)
     (σ : SSig) :
     (interp_schedule_fair sch sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K))
-        (some i) st σ).observe =
+        (some i) st σ).head =
       (interp_schedule_fair sch sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
           | none => K none
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
-        (some i) st σ).observe := by
-  exact interp_fair_focus_set_observe_eq sch n ts i st σ (source_raw_until body K)
+        (some i) st σ).head := by
+  exact interp_fair_focus_set_head_eq sch n ts i st σ (source_raw_until body K)
 
 /-! ### Handler-resolved equations -/
 
@@ -379,7 +379,7 @@ theorem run_fair_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (st : s
   rw [run_fair_unfold]
   refine sbisim_trans (interp_schedule_fair_fork sch sh 0 _ 0
     (fun child : Bool => if child then denote p else denote (next ())) st s
-    (by show (denote (.bind (.fork p) next)).observe = _; rw [denote_fork_bind]; simp)) ?_
+    (by show (denote (.bind (.fork p) next)).head = _; rw [denote_fork_bind]; simp)) ?_
   exact sbisim_refl _
 
 end FairKernel
@@ -498,14 +498,14 @@ theorem interp_rr_fork (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1)) (p 
 
 theorem interp_rr_until_none {A : Type} (n : Nat) (ts : Pool sE Bn (n + 1)) (i : Fin (n + 1))
     (body : CProg (Option A)) (K : Option Unit → Thread sE Bn) (m : Nat) (σ : SSig) :
-    (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) m σ).observe =
+    (interp_schedule_rr sh (n + 1) (ts.set i (denote_flow (.untilNone body) >>= K)) (some i) m σ).head =
       (interp_schedule_rr sh (n + 1)
         (ts.set i (denote_flow body >>= fun r =>
           match r with
           | none => K none
           | some none => K (some ())
           | some (some _) => .guard (denote_flow (.untilNone body) >>= K)))
-        (some i) m σ).observe :=
+        (some i) m σ).head :=
   interp_fair_until_none rr_scheduler n ts i body K m σ
 
 theorem run_rr_fork_bind (p : CProg Unit) (next : Unit → CProg Unit) (s : SSig) :

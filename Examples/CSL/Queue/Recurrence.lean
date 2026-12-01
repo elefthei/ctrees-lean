@@ -124,7 +124,7 @@ theorem empty_queue_no_ag (hdr : Nat) (h allocs : Heap) (ctx : Ctx) (c : Nat) (v
   have hst : run hdr ((h, allocs), (ctx, c)) ~
       (CTree.stuck : ctreeW.{0,0} (CSLObs Nat) Bn (PUnit.{1} × SSig)) := by
     unfold run rotate
-    apply sbisim_trans (sbisim_of_observe_eq (interp_state_unfold_iter _ _ _ _))
+    apply sbisim_trans (sbisim_of_head_eq (interp_state_unfold_iter _ _ _ _))
     refine sbisim_trans (sbisim_clo_bind_eq hbody fun _ => sbisim_refl _) ?_
     rw [stuck_bind]; exact sbisim_refl _
   exact ag_stuck ((proper_entails_meq _ hst).1 H)

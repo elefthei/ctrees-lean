@@ -38,54 +38,54 @@ theorem interp_schedule_rr_empty (ts : Pool E Bn 0) (m : Nat) (σ : Sg) :
   interp_schedule_fair_empty rr_scheduler h ts m σ
 
 theorem interp_schedule_rr_ret (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1)) (m : Nat)
-    (σ : Sg) (hobs : ts[i].observe = .ret ⟨⟩) :
+    (σ : Sg) (hobs : ts[i].head = .ret ⟨⟩) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       interp_schedule_rr h n (ts.eraseIdx i) none m σ :=
   interp_schedule_fair_ret rr_scheduler h n ts i m σ hobs
 
 theorem interp_schedule_rr_guard (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .guard t) :
+    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].head = .guard t) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       interp_schedule_rr h (n + 1) (ts.set i t) (some i) m σ :=
   interp_schedule_fair_guard rr_scheduler h n ts i t m σ hobs
 
 theorem interp_schedule_rr_step (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .step t) :
+    (t : Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].head = .step t) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       .step (interp_schedule_rr h (n + 1) (ts.set i t) (some i) m σ) :=
   interp_schedule_fair_step rr_scheduler h n ts i t m σ hobs
 
 theorem interp_schedule_rr_br (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    {c : Bn.I} (k : Bn.O c → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .br c k) :
+    {c : Bn.I} (k : Bn.O c → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].head = .br c k) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       .br c fun x => interp_schedule_rr h (n + 1) (ts.set i (k x)) (some i) m σ :=
-  sbisim_trans (sbisim_of_observe (interp_schedule_fair_br_observe rr_scheduler h n ts i k m σ hobs))
+  sbisim_trans (sbisim_of_head (interp_schedule_fair_br_head rr_scheduler h n ts i k m σ hobs))
     (sb_br_id c _ _ fun _ => guards_sbisim 2 _)
 
 theorem interp_schedule_rr_yield (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (k : PUnit → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .vis (.inl ⟨⟩) k) :
+    (k : PUnit → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].head = .vis (.inl ⟨⟩) k) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       interp_schedule_rr h (n + 1) (ts.set i (k ⟨⟩)) none m σ :=
   interp_schedule_fair_yield rr_scheduler h n ts i k m σ hobs
 
 theorem interp_schedule_rr_fork (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (k : Bool → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].observe = .vis (.inr (.inl ⟨⟩)) k) :
+    (k : Bool → Thread E Bn) (m : Nat) (σ : Sg) (hobs : ts[i].head = .vis (.inr (.inl ⟨⟩)) k) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       interp_schedule_rr h (n + 2) (Vector.cons (k true) (ts.set i (k false))) (some i.succ) m σ :=
   interp_schedule_fair_fork rr_scheduler h n ts i k m σ hobs
 
 theorem interp_schedule_rr_user (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (e : E.I) (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg)
-    (hobs : ts[i].observe = .vis (.inr (.inr e)) k) :
+    (hobs : ts[i].head = .vis (.inr (.inr e)) k) :
     interp_schedule_rr h (n + 1) ts (some i) m σ ~
       (CTree.lift (translate relabel_log (h e σ)) >>= fun p =>
         interp_schedule_rr h (n + 1) (ts.set i (k p.down.1)) (some i) m p.down.2) :=
   interp_schedule_fair_user rr_scheduler h n ts i e k m σ hobs
 
-theorem interp_schedule_rr_stuck_observe (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
-    (m : Nat) (σ : Sg) (hobs : ts[i].observe = .stuck) :
-    (interp_schedule_rr h (n + 1) ts (some i) m σ).observe = .stuck :=
-  interp_schedule_fair_stuck_observe rr_scheduler h n ts i m σ hobs
+theorem interp_schedule_rr_stuck_head (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
+    (m : Nat) (σ : Sg) (hobs : ts[i].head = .stuck) :
+    (interp_schedule_rr h (n + 1) ts (some i) m σ).head = .stuck :=
+  interp_schedule_fair_stuck_head rr_scheduler h n ts i m σ hobs
 
 theorem interp_schedule_rr_user_bind (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin (n + 1))
     (t : Thread E Bn) (e : E.I) (k : E.O e → Thread E Bn) (m : Nat) (σ : Sg)
@@ -95,11 +95,11 @@ theorem interp_schedule_rr_user_bind (n : Nat) (ts : Pool E Bn (n + 1)) (i : Fin
         interp_schedule_rr h (n + 1) (ts.set i (k p.down.1)) (some i) m p.down.2) :=
   interp_schedule_fair_user_bind rr_scheduler h n ts i t e k m σ hnode
 
-theorem interp_schedule_rr_select_observe (n : Nat) (ts : Pool E Bn (n + 1)) (m : Nat) (σ : Sg) :
-    (interp_schedule_rr h (n + 1) ts none m σ).observe =
+theorem interp_schedule_rr_select_head (n : Nat) (ts : Pool E Bn (n + 1)) (m : Nat) (σ : Sg) :
+    (interp_schedule_rr h (n + 1) ts none m σ).head =
       .vis (E := writerE (W ⊕ Nat)) (.inr (slot_index (rr_pick n m))) fun _ =>
         guards 2 (interp_schedule_rr h (n + 1) ts (some (rr_pick n m)) (m + 1) σ) :=
-  interp_schedule_fair_select_observe rr_scheduler h n ts m σ
+  interp_schedule_fair_select_head rr_scheduler h n ts m σ
 
 /-- The scheduling point: the round-robin pick is one logged event. -/
 theorem interp_schedule_rr_select (n : Nat) (ts : Pool E Bn (n + 1)) (m : Nat) (σ : Sg) :
@@ -120,14 +120,14 @@ end RoundRobinInterpretation
 section RoundRobinAlign
 variable {E : Effect.{e}} {X : Type (max e v)}
 
-theorem refine_rr_observe_eq {t u : CTree.{e,v} E Bn X} (c : Nat) (h : t.observe = u.observe) :
-    (refine_rr t c).observe = (refine_rr u c).observe := by
-  rw [observe_refine_rr, observe_refine_rr, h]
+theorem refine_rr_head_eq {t u : CTree.{e,v} E Bn X} (c : Nat) (h : t.head = u.head) :
+    (refine_rr t c).head = (refine_rr u c).head := by
+  rw [head_refine_rr, head_refine_rr, h]
 
 theorem refine_rr_prefix {n} {t u : CTree.{e,v} E Bn X} (c : Nat) (p : GuardPrefix n t u) :
     GuardPrefix n (refine_rr t c) (refine_rr u c) :=
-  p.map (refine_rr · c) (fun h => refine_rr_observe_eq c h)
-    (fun h => by rw [observe_refine_rr, h])
+  p.map (refine_rr · c) (fun h => refine_rr_head_eq c h)
+    (fun h => by rw [head_refine_rr, h])
 
 theorem refine_rr_guards (n : Nat) (t : CTree.{e,v} E Bn X) (c : Nat) :
     GuardPrefix n (refine_rr (guards n t) c) (refine_rr t c) :=
@@ -152,17 +152,17 @@ theorem rr_rel_step (T U : CTree.{e,max e v + 1} E Bn (ULift.{max e v + 1} (X ×
   | guard a b t' u' ht hu ha =>
     exact .guard (n + a) (m + b) _ _ (head (a := a + 1) hT ht) (head (a := b + 1) hU hu)
       (next 0 c ha)
-  | ret a b x ht hu => exact .ret (n + a) (m + b) (.up (x, c)) (head hT ht) (head hU hu)
-  | stuck a b ht hu => exact .stuck (n + a) (m + b) (head hT ht) (head hU hu)
+  | ret a b x ht hu => exact .ret (n + a) (m + b) (.up (x, c)) ((head hT ht).head_eq rfl) ((head hU hu).head_eq rfl)
+  | stuck a b ht hu => exact .stuck (n + a) (m + b) ((head hT ht).head_eq rfl) ((head hU hu).head_eq rfl)
   | step a b t' u' ht hu ha =>
     exact .step (n + a) (m + b) (.guard (refine_rr t' c)) (.guard (refine_rr u' c))
-      (head hT ht) (head hU hu) (next 1 c ha)
+      ((head hT ht).head_eq rfl) ((head hU hu).head_eq rfl) (next 1 c ha)
   | vis a b e k k' ht hu hk =>
     exact .vis (n + a) (m + b) e (fun x => .guard (refine_rr (k x) c))
-      (fun x => .guard (refine_rr (k' x) c)) (head hT ht) (head hU hu) fun x => next 1 c (hk x)
+      (fun x => .guard (refine_rr (k' x) c)) ((head hT ht).head_eq rfl) ((head hU hu).head_eq rfl) fun x => next 1 c (hk x)
   | br a b ar k k' ht hu hk =>
     rcases ar with ⟨_ | p⟩
-    · exact .stuck (n + a) (m + b) (head hT ht) (head hU hu)
+    · exact .stuck (n + a) (m + b) ((head hT ht).head_eq rfl) ((head hU hu).head_eq rfl)
     · exact .guard (n + a) (m + b) _ _ ((head hT ht).snoc rfl) ((head hU hu).snoc rfl)
         (next 0 (c + 1) (hk ⟨rr_pick p c⟩))
 
@@ -178,8 +178,8 @@ theorem galigned_map {B : Effect.{e}} {Y : Type (max e v)} (f : X → Y) {t u : 
     ⟨_, _, h, rfl, rfl⟩
   have head {t w : CTree.{e,v} E B X} {n} (ht : GuardPrefix n t w) :
       GuardPrefix n (f <$> t) (f <$> w) :=
-    ht.map (f <$> ·) (fun h => by rw [observe_map, observe_map, h])
-      (fun h => by rw [observe_map, h]; rfl)
+    ht.map (f <$> ·) (fun h => by rw [head_map, head_map, h])
+      (fun h => by rw [head_map, h]; rfl)
   refine galigned_coind R ?_ _ _ (next ha)
   rintro _ _ ⟨t, u, ha, rfl, rfl⟩
   cases galigned_unfold.1 ha with

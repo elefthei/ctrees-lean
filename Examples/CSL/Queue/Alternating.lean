@@ -126,7 +126,7 @@ theorem srun_turn (u v n : Nat) (s : SSig) :
         fun p => .vis (E := writerE (CSLObs (Nat × Nat) ⊕ Nat))
           (.inr (slot_index (queue_slot (n + 1)))) fun _ => srun u v (n + 1) p.down.2) := by
   unfold srun sched
-  apply sbisim_trans (sbisim_of_observe_eq (interp_stateL_unfold_iter _ _ _ _))
+  apply sbisim_trans (sbisim_of_head_eq (interp_stateL_unfold_iter _ _ _ _))
   refine sbisim_trans (sbisim_clo_bind_eq (interp_sbody_turn u v n s) fun _ => sbisim_refl _) ?_
   rw [bind_assoc]
   exact sbisim_bind_eq _ fun _ => sb_vis _ fun _ => sb_guard _

@@ -32,7 +32,7 @@ theorem loop_turn (a v tag : Nat) (h : ManagedHeap) (ctx : Ctx) (c : Nat) :
       (denote (cloop a v tag)) ((upd h.1 a v, h.2), (ctx, c + 1)) := by
   intro Hv
   obtain ⟨heap, allocs⟩ := h
-  refine ⟨.guard (denote (cloop a v tag)), .equ (cloop_unfold a v tag) ?_ rfl,
+  refine ⟨.guard (denote (cloop a v tag)), .of_head_eq (cloop_unfold a v tag) ?_,
     guard_equ_left _ _ (.refl _)⟩
   refine .user (E := sE) (B := Bn) (Sg := SSig) (e := (Sum.inl (HeapOp.write a v) : sE.I))
     (k := fun _ => tE a v tag) (result := PUnit.unit)
