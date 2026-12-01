@@ -23,6 +23,14 @@
 \AtBeginDocument{\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}%
   \setlength{\abovedisplayshortskip}{7pt}\setlength{\belowdisplayshortskip}{7pt}}
 \begin{document}
+\section*{Proving termination for two disjoint workers}
+A child increments cell~1 from 3 to 4, while its parent increments cell~2
+from 5 to 6. Each emits its new value and yields before returning. Can we prove
+that every execution reaches the expected final state without listing the
+scheduler's choices? The Lean evidence ledger checks 238 declarations, including
+66 from the logic itself. The argument here uses just part of that ledger: we
+prove that one worker returns, then use temporal separation to apply that proof
+to both workers in the same execution.
 % Examples/CSL/Evidence.lean: paired queries type declarations in Gamma.
 % D indexes the ledger, T its Tisl namespace subfamily; neither is a premise list.
 % Notation: ticl/theories/Logic/{Kripke,Syntax,Semantics}.v and Utils/Pcm.v.
@@ -31,6 +39,9 @@
   \qquad \mathcal T\subseteq\mathcal D,\quad |\mathcal T|=66 .
   \tag{1.1}
 \]
+The judgment tracks a computation $t$ together with a world $w$ that remembers
+its last observation. A prefix formula ($L$) can inspect that observation;
+a return formula ($R_X$) can also constrain the value returned at type $X$.
 % uses: Logic/{Kripke,World,Syntax,Semantics}.lean: ktrans, NotDone, Ticl, entails.
 % b=L is prefix syntax; R_X indexes suffixes by return type X (write R at fixed X).
 % Use the same operators on formulas and their truth sets; preceq is pointwise.
@@ -45,6 +56,10 @@
    \top=\op{now}(\lambda w.\,\op{true}).
  \end{aligned}\tag{1.2}
 \]
+Both next operators require a step: a stuck computation cannot satisfy
+universal next just because it has no successors. The least fixed point for
+until gives $\AF Q$ its meaning: every path eventually reaches $Q$; for
+$\EF Q$, one such path suffices.
 % uses: Logic/Semantics.lean: anc, enc, Auc, Euc, agc, egc; Logic/Syntax.lean: F, X abbreviations.
 \[
  \begin{aligned}
@@ -54,6 +69,9 @@
  \qF Q&=\top\qU Q,\qquad q\mathrm X\,Q=\top\qN Q .
  \end{aligned}\tag{1.3}
 \]
+The ledger also checks two independent claims about infinite executions.
+Round robin eventually selects each slot, from every point on its selection
+trace; a nondeterministic scheduler can keep selecting a different slot.
 % companion: Logic/Yield/Fair.lean: FairScheduler, sched_trace, rr_fair, nd_not_fair.
 % T_rho is the selection trace on n (Lean: n'+1) slots; Sigma_rho is the policy state space.
 % RR is fair on this trace; ND can ignore a slot. Neither is used in the worker proof.
@@ -75,6 +93,9 @@
        \qquad \op{RR}\in\mathcal F,\quad\op{ND}\notin\mathcal F .
  \end{aligned}\tag{1.4}
 \]
+A remembered emission alone says nothing about whether the program emits
+again. Requiring a matching stamp above every bound rules out that stale
+observation and forces matching emission labels to recur.
 % companion: Logic/CTree/TraceRules.lean: a currently false remembered Q plus AF visW Q
 % forces an actual future P-label when Q is contained in decidable P. If each Q_k is
 % contained in P, every observation misses some Q_k, and AG AF holds for every k, hits recur.
@@ -99,6 +120,9 @@
    {\operatorname{Rec}_{\op{emit}(P)}(t)}
  \end{aligned}\tag{1.5}
 \]
+The finite worker proof needs neither recurrence nor fairness. Its endpoint,
+$\ret R$, checks $R(x,w)$ in the world \emph{before} the return step:
+every successor must record the same value $x$.
 % uses: Logic/Semantics.lean: entails on ret; Logic/World.lean: DoneWith, predecessor.
 % delta is the matching terminal world. One return value works for *every* successor.
 \[
@@ -109,6 +133,11 @@
  &\hspace{96pt}\land\exists x.\ R(x,w)\land\forall(t',w')\in D(z).\ w'=\delta_x(w).
  \end{aligned}\tag{1.6}
 \]
+\newpage
+\section*{What one worker returns}
+Start with value $a$ at address $j$ and an emission counter of zero. The
+read makes no observation; the write records the updated heap, and the emit
+records $(j,a+1)$ with stamp zero.
 % uses: Examples/CSL/Frame/Shared.lean: region, own, work, proc, work_run, upd_region.
 % The read has no log; heap equality in the observation follows by extensionality.
 % sem^seq is instr_flow_erased, before lifting. Option value first, then state.
@@ -124,6 +153,10 @@
  \Ret\bigl(\op{some}(\bullet),(m_j^{a+1},[],1)\bigr).
  \end{aligned}\tag{1.7}
 \]
+The bind rule says exactly what the continuation $k$ may assume: it gets the
+value $y$ and the world $v$ for which the prefix established $A(y,v)$.
+Strong bisimulation ($\sim$) lets us use the same judgment for the handled
+computation and its equivalent tree.
 % uses: Logic/CTree/Bind.lean: u_bind_r; Logic/Setoid.lean: proper_entails_meq.
 % companion: Logic/CTree/{Iter,State,Soundness,AX}.lean: ag_iter needs its invariant,
 % the head property and a real AX before body AU to an invariant-restoring inl.
@@ -139,6 +172,9 @@
  &t\sim u\ \Longrightarrow\ (t,w\models_b\psi\iff u,w\models_b\psi).
  \end{aligned}\tag{1.8}
 \]
+Because $B_j$ neither forks nor yields, it can run as a sequential prefix
+of the focused worker. Its return carries an option and a state; the
+successful option resumes the worker at its yield with that same state.
 % uses: Lang/CoCSL/Sequential.lean: CoCSL.run_nd_prefix on yield/fork-free work;
 % Shared.lean: work_af_ret_lift. k resumes the selected slot with its actual option and state.
 % Examples/CSL/Frame/Active/TerminationActiveRegression.lean: focused_proc_af, singleton_state,
@@ -155,6 +191,9 @@
  &A_j^a(\uparrow(y,\sigma),w)\iff y=\op{some}(\bullet)\land R_j^a((\bullet,\sigma),w).
  \end{aligned}\tag{1.9}
 \]
+After the yield, the singleton pool offers only slot zero. Whether it
+started focused or not, the worker returns with one emission and its own
+event as its last observation.
 % uses: Examples/CSL/Frame/Shared.lean: work_af_ret_lift; Examples/CSL/Frame/Active/
 % TerminationActiveRegression.lean: focused_proc_af discharges the continuation at o(e);
 % local_proc_af selects slot zero when initially unfocused. Up-arrow is the universe lift
@@ -167,12 +206,17 @@
  \end{gathered}}
  {\boxed{\forall j,a,f.\ L_{j,a}^f,\varepsilon\models_R\AF\ret R_j^a}} \tag{1.10}
 \]
-\newpage
+What if the worker starts with another, untouched heap alongside its own?
+The spatial connective $\star$ splits the initial heap into disjoint pieces.
 % uses: Logic/Sep/Pcm.lean: asep. These are assertions of a single managed heap.
 \[
  (A\star B)(m)\iff\exists h_C,h_P.\ h_C\mathbin{\#} h_P\land
  m\approx h_C\uplus h_P\land A(h_C)\land B(h_P). \tag{2.1}
 \]
+For a framable computation with no allocation, $F_{f*}$ translates each
+observation and return predicate to account for the extra heap $f$. It
+leaves emission payloads alone; the rule does not say that the original
+formula holds unchanged.
 % companion: Logic/Sep/Frame.lean: frame_rel, frameRV, frameER, policyER, ticl_csl_frame(W).
 % H is the CSL handler (or its policy version); the writer answer in o(e) is unit.
 % Nonheap logs are ctx, emit, and (for frameW) scheduler picks. Frame only the heap snapshot.
@@ -206,6 +250,12 @@
       {\mathcal H_{\sigma'}(t),w'\models_b F_{f*}\varphi}
  \end{aligned}\tag{2.2}
 \]
+\newpage
+\section*{From heap separation to two temporal views}
+The parent writes to its own cell, so it cannot serve as a passive heap for
+the child. Instead, project the configuration onto each owner: $z_C$ and
+$z_P$ remember their own last observations, while $z_g$ remembers the last
+observation of either worker.
 % uses: Logic/Sep/{Owned,OwnedProject,OwnedInterp}.lean: project, local_state, joined_state,
 % erasable, active_erasable, owned_interp; Logic/Sep/AsepCore.lean: AsepState, asep_state_ok,
 % asep_step, asep_closed. Projection filters slots, reindexes focus, retains its lineage's
@@ -224,6 +274,9 @@
  &\Cl(I)\iff\forall s,a,s'.\ \OK(s)\land I(s)\land s\xrightarrow{a}s'\Rightarrow I(s').
  \end{aligned}\tag{2.3}
 \]
+At a fixed configuration, $H_C$ and $H_P$ pin the two pieces of the heap to
+their actual owners. This is why the spatial split below recovers a temporal
+fact about each worker in its own world.
 % uses: Logic/Sep/AsepCore.lean: local_obligation, asep_local_pinned, asep_at_intro/inv,
 % asep_sat_intro/inv. O includes well-formedness, hence disjointness. At fixed s the pins
 % recover both projected facts; S additionally chooses the configuration and all three worlds.
@@ -240,6 +293,9 @@
  &S_I(P,Q)(t,w):=\exists s.\ t\sim K(s.c)\land w=w_g(s)\land A_I(P,Q;s).
  \end{aligned}\tag{2.4}
 \]
+An action leaves the other owner's view unchanged up to bisimulation. Even
+the acting worker can appear unchanged: a read may disappear from the
+handled tree, whereas a scheduler selection still contributes a step.
 % uses: Logic/Sep/AsepCore.lean: asep_invisible, asep_local_step_inv, asep_visible_forward_owner.
 % Logic/Sep/{Owned,OwnedInterp}.lean: erase_action_label, prim_reflect_joined (reserved
 % primitives including faults), owned_interp_action, owned_interp_trans_forward and
@@ -270,6 +326,9 @@
  \end{cases}
  \end{aligned}\tag{2.5}
 \]
+The disjunction in the next rule records which worker advanced. Requiring
+both next predicates at the same global step would lose executions in which
+only the child or only the parent moved.
 % companion: Logic/Sep/AsepCore.lean: asep_pred_ok and asynchronous AN/EN composition.
 % AX/EX specialize to live true guards; the new assertion is disjunctive, not simultaneous.
 % roots: Tisl.CSL.asep_anc_compose Tisl.CSL.asep_enc_compose Tisl.CSL.asep_ax_compose Tisl.CSL.asep_ex_compose
@@ -280,6 +339,11 @@
  {S_I(P\qN P',Q\qN Q')\preceq S_I(P,Q)\qN[S_I(P',Q)\lor S_I(P,Q')]} .
  \end{aligned}\tag{2.6}
 \]
+\newpage
+\section*{Joining the two returns}
+In the initial configuration the parent has focus, and the child must first
+be selected. Their cells are disjoint, and the common counter base stays
+zero under every owned action.
 % uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: cfg, initial, admitted,
 % initial_ok, base_inv_closed, local_returns. Shared.admissible_regions supplies disjoint
 % well-formed singleton heaps; both programs use allowed primitives only at owned addresses.
@@ -297,6 +361,9 @@
  &K(\pi_C c_0)\sim L_{1,3}^{\varnothing},\qquad K(\pi_P c_0)\sim L_{2,5}^{0}.
  \end{aligned}\tag{2.7}
 \]
+Apply the one-worker result (1.10) at $(j,a)=(1,3)$ for the child and
+$(2,5)$ for the parent. The initial configuration witnesses both claims
+at once, without requiring the two returns to happen at the same time.
 % uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: termination_inv_init uses
 % asep_at_intro and the two local_returns;
 % both_af_ret introduces this very witness via asep_sat_intro. No fairness premise.
@@ -305,7 +372,9 @@
        \qquad\OK(s_0)\land I_0(s_0)}
  {\boxed{S_{I_0}(\AF\ret R_C,\AF\ret R_P)(z_g(s_0))}} \tag{2.8}
 \]
-\newpage
+Suppose each local computation is ready to return. To identify a global
+result, we need one configuration with an empty pool whose joined state
+supplies the returned value and state.
 % uses: Logic/Sep/AsepCore.lean: asep_ret; Logic/Sep/Asep.lean: asep_ret_elim.
 % J relates a result and its *predecessor world*, not a tree and world. This is the
 % pinned normal form: eliminate the split by well-formedness; conversely use the two
@@ -320,6 +389,9 @@
        \qquad J_I:=J_I(R_C,R_P).
  \end{aligned}\tag{3.1}
 \]
+The pool need not be empty yet: removing a finished thread can be invisible
+to the handled computation. Both local returns lead through such actions to
+one empty pool, with all three predecessor worlds unchanged.
 % uses: Logic/Sep/Asep.lean: asep_ret_frontier, asep_ret_compose. The *same* terminal
 % witness supplies both postconditions, all three predecessor worlds and the joined result.
 % Native ret at s does not require s itself to have an empty pool.
@@ -333,6 +405,10 @@
  &\Cl(I)\ \Longrightarrow\ S_I(T_C,T_P)\preceq\ret J_I .
  \end{aligned}\tag{3.2}
 \]
+Until that joint return, either both workers still satisfy their guards,
+or one has already established its return while the other still has work.
+The three alternatives in $G_I$ let the induction keep the finished side's
+postcondition while the scheduler runs its peer.
 % uses: Logic/Sep/AsepCore.lean: asep_until_guard; Logic/Sep/Asep.lean:
 % asep_auc_ret_compose (nested until induction), asep_euc_ret_compose (finite ranks),
 % asep_af_ret_compose, asep_ef_ret_compose (weaken the three-phase guard to live true).
@@ -349,6 +425,10 @@
  \Cl(I)\Rightarrow S_I(\qF T_C,\qF T_P)\preceq\qF(\ret J_I).
  \end{aligned}\tag{3.3}
 \]
+For comparison, two universal invariants compose under the same closure
+condition. The existential always rule needs a single infinite execution
+with infinitely many retained steps from each owner; two independently
+chosen local paths need not fit together.
 % companion: Logic/Sep/AsepCore.lean: asep_agc_compose uses closure and proper guards.
 % Logic/Sep/Asep.lean: asep_egc_run needs ONE valid run (here r_0 is arbitrary, not c_0's
 % finite example) and infinitely many retained labels per owner. Logic/CTree/EG.lean:
@@ -365,6 +445,11 @@
  {(\EG S_I(P,Q)\ \land\ S_I(\EG P,\EG Q))(z_g(r_0))}
  \end{aligned}\tag{3.4}
 \]
+\newpage
+\section*{When the parent finishes first}
+One legal schedule selects the parent again immediately after it yields.
+At $s_6$ the parent has returned and the child has yet to act, so the global
+world remembers the parent's emission while the child's world is still pure.
 % uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: termination_inv_init,
 % termination_inv_closed (asep_at_auc_ret_step), early_steps, early_termination_inv,
 % early_worlds, early_child_af, early_parent_ret. Logic/Sep/Asep.lean: AU to native ret
@@ -389,6 +474,9 @@
  &\quad z_g(s_6)\in\bigl(G_{I_0}(\top,\bot)\mathbin{\mathrm{AU}}(\ret J_{I_0})\bigr).
  \end{aligned}\tag{3.5}
 \]
+This schedule illustrates the mixed guard; the until rule covers the other
+schedules as well. At the joint return each local counter is one above the
+same base, so the joined state counts two emissions.
 % uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: final_state,
 % base_inv, local_post, final_cells; Examples/CSL/Frame/Shared.lean: both_lookup.
 % h is the partial data map, alpha its allocation table. h(j)=v means lookup j = some v.
@@ -404,6 +492,9 @@
        \qquad J_{I_0}\preceq F .
  \end{aligned}\tag{3.6}
 \]
+For the universal result, use both local $\mathrm{AF}$ proofs in (3.3).
+For the existential result, weaken each local proof to $\mathrm{EF}$
+first, then use the existential composition rule at the same initial state.
 % uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: both_af_ret uses
 % (2.8), base_inv_closed and AF composition. both_ef_ret inverts the same witness, uses
 % ticl_au_eu separately on RC and RP, reintroduces it and uses EF composition.
@@ -416,6 +507,9 @@
        \sem{\qF(\ret J_{I_0})}_R\ \subseteq\ \sem{\qF(\ret F)}_R .
  \end{aligned}\tag{3.7}
 \]
+The owned runner models the source program that forks $p_1$ and continues
+as $p_2$. Bisimulation therefore carries the following judgment back to
+that program.
 % companion: Lang/CoCSL/Owned.lean: CoCSL.owned_fork_runner. The source runner receives
 % the joined initial heap, empty context and base zero. Transport by (1.8) in either direction.
 \[
@@ -430,4 +524,11 @@
  \boxed{K(c_0),\varepsilon\models_R\AF\ret F
        \qquad\land\qquad K(c_0),\varepsilon\models_R\EF\ret F} \tag{3.9}
 \]
+\paragraph{Conclusion.}
+Every execution of the forked program returns with 4 in cell~1, 6 in
+cell~2, an empty context, and an emission count of 2. The proof uses the
+same local increment argument at two addresses; disjoint ownership lets
+each result survive while the other worker runs. The final postcondition
+leaves the last global observation unspecified, so neither the result nor
+its proof requires a particular finishing order.
 \end{document}
