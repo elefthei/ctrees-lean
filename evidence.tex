@@ -1,0 +1,433 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=20mm]{geometry}
+\pagestyle{empty}
+\raggedbottom
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\op}[1]{\mathsf{#1}}
+\newcommand{\ret}{\mathsf{ret}\,}
+\newcommand{\Ret}{\mathsf{Ret}}
+\newcommand{\AF}{\mathrm{AF}\,}
+\newcommand{\EF}{\mathrm{EF}\,}
+\newcommand{\AG}{\mathrm{AG}\,}
+\newcommand{\EG}{\mathrm{EG}\,}
+\newcommand{\qN}{\mathbin{q\mathrm N}}
+\newcommand{\qU}{\mathbin{q\mathrm U}}
+\newcommand{\qF}{q\mathrm F\,}
+\newcommand{\bind}{\mathbin{\gg\!=}}
+\newcommand{\Cl}{\operatorname{Cl}}
+\newcommand{\OK}{\mathcal O}
+\newcommand{\V}{\mathcal V}
+\newcommand{\raw}[1]{\mathrel{\overset{#1}{\longrightarrow}}}
+\setlength{\jot}{2pt}
+\AtBeginDocument{\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}%
+  \setlength{\abovedisplayshortskip}{7pt}\setlength{\belowdisplayshortskip}{7pt}}
+\begin{document}
+% Examples/CSL/Evidence.lean: paired queries type declarations in Gamma.
+% D indexes the ledger, T its Tisl namespace subfamily; neither is a premise list.
+% Notation: ticl/theories/Logic/{Kripke,Syntax,Semantics}.v and Utils/Pcm.v.
+\[
+  \mathcal D=(\Gamma\vdash d_j:\tau_j)_{j=1}^{238},
+  \qquad \mathcal T\subseteq\mathcal D,\quad |\mathcal T|=66 .
+  \tag{1.1}
+\]
+% uses: Logic/{Kripke,World,Syntax,Semantics}.lean: ktrans, NotDone, Ticl, entails.
+% b=L is prefix syntax; R_X indexes suffixes by return type X (write R at fixed X).
+% Use the same operators on formulas and their truth sets; preceq is pointwise.
+\[
+ \begin{aligned}
+ &z=(t,w),\quad D(z)=\{(t',w'):\lvert t,w\rvert\mapsto\lvert t',w'\rvert\},\\
+ &\varepsilon=\op{Pure},\quad W^\circ=\{\varepsilon\}\cup\{\op{Obs}(e,v)\}_{e,v},
+       \quad b\in\{L,R_X\},\\
+ &\sem{\varphi}_b=\{(t,w):t,w\models_b\varphi\},\qquad
+   P\preceq Q\iff\forall z.\ P(z)\Rightarrow Q(z),\\
+ &z\models_L\op{now}\,p\iff w\in W^\circ\land p(w),\qquad
+   \top=\op{now}(\lambda w.\,\op{true}).
+ \end{aligned}\tag{1.2}
+\]
+% uses: Logic/Semantics.lean: anc, enc, Auc, Euc, agc, egc; Logic/Syntax.lean: F, X abbreviations.
+\[
+ \begin{aligned}
+ (P\mathbin{\mathrm{AN}}Q)(z)&\iff P(z)\land D(z)\ne\varnothing\land D(z)\subseteq Q,\\
+ (P\mathbin{\mathrm{EN}}Q)(z)&\iff P(z)\land D(z)\cap Q\ne\varnothing,\qquad q\in\{\mathrm A,\mathrm E\},\\
+ P\qU Q&=\mu Z.\,(Q\lor(P\qN Z)),\qquad q\mathrm G\,P=\nu Z.\,(P\qN Z),\\
+ \qF Q&=\top\qU Q,\qquad q\mathrm X\,Q=\top\qN Q .
+ \end{aligned}\tag{1.3}
+\]
+% companion: Logic/Yield/Fair.lean: FairScheduler, sched_trace, rr_fair, nd_not_fair.
+% T_rho is the selection trace on n (Lean: n'+1) slots; Sigma_rho is the policy state space.
+% RR is fair on this trace; ND can ignore a slot. Neither is used in the worker proof.
+% Fair.lean: agaf_pool_fair/its simulation version concern *program* logs: closed turns,
+% invariant, well-founded rank, helpful slot and live initial world, not just fair picks.
+% Logic/Yield/Execution.lean: finite handler-backed first-yield segments, total invariant-
+% preserving model turns and untouched unselected slots align selections, executions and logs;
+% RR bisimulation starts unfocused with matching cursor, invariant, state and aligned pool.
+% Logic/Yield/Policy.lean: fair-user bind retains the selected continuation, relabels handler
+% logs and does not preempt. This separate branch imposes no fairness on the finite example.
+% roots: Tisl.Yield.rr_fair Tisl.Yield.nd_not_fair Tisl.Yield.agaf_pool_fair Tisl.Yield.agaf_pool_simulation_fair
+% roots: Tisl.Yield.pool_simulation_rr_bisim Tisl.Yield.source_execution_complete Tisl.Yield.interp_schedule_fair_user_bind
+\[
+ \begin{aligned}
+ &\op{visW}\,B=\op{now}(\lambda w.\,\exists e\in B,\,v.\ w=\op{Obs}(e,v)),\\
+ &\Sigma_\rho=\op{states}(\rho),\qquad T_\rho(n,s)=\sem{\op{select}^{\,\omega}}_{\rho,n,s},\\
+ &\mathcal F=\{\rho:\ \forall n>0,\ 0\le j<n,\ s\in\Sigma_\rho,\ w\in W^\circ.\\[-2pt]
+ &\hspace{58pt}T_\rho(n,s),w\models_L\AG\AF\op{visW}\{j\}\},
+       \qquad \op{RR}\in\mathcal F,\quad\op{ND}\notin\mathcal F .
+ \end{aligned}\tag{1.4}
+\]
+% companion: Logic/CTree/TraceRules.lean: a currently false remembered Q plus AF visW Q
+% forces an actual future P-label when Q is contained in decidable P. If each Q_k is
+% contained in P, every observation misses some Q_k, and AG AF holds for every k, hits recur.
+% Logic/Sep/CSL.lean: csl_fresh_implies_recurrent_emission specializes this to stamped bounds.
+% The raw arrow ranges over *all* transition labels, not just visible ones. emit(P) as a
+% label predicate matches only observations of emissions with payload satisfying P.
+% Logic/CTree/State.lean: ag_state_iter_logs requires the head property and a nonempty log
+% prefix before an invariant-restoring inl; backward preservation through pending logs keeps
+% the actual next continuation. Logic/CTree/Trace.lean: finite emit_list prefixes prepend
+% to the first realized chunk; infinite sequences of empty chunks are not realizations.
+% roots: Tisl.af_vis_eventually_label Tisl.agaf_family_recurrent_label Tisl.CSL.csl_fresh_implies_recurrent_emission
+% roots: Tisl.ag_state_iter_logs Tisl.realizes_emit_list_prefix
+\[
+ \begin{aligned}
+ &{\to}=\bigcup_l{\raw l},\qquad
+ \op{emit}(P)=\{\op{obs}(\op{emit}(a,n),\bullet):P(a),\ n\in\mathbb N\},\\
+ &\operatorname{Rec}_B(t)\iff\forall u.\ t\to^*u\Rightarrow
+ u\in\mu X.\{v:(\exists l,y.\ v\raw l y)\\[-2pt]
+ &\hspace{125pt}\land(\forall l,y.\ v\raw l y\Rightarrow B(l)\lor y\in X)\},\\
+ &\frac{\op{Dec}(P)\qquad
+   \forall k.\ t,w\models_L\AG\AF\op{visW}\{\op{emit}(a,n):P(a),\ n\ge k\}}
+   {\operatorname{Rec}_{\op{emit}(P)}(t)}
+ \end{aligned}\tag{1.5}
+\]
+% uses: Logic/Semantics.lean: entails on ret; Logic/World.lean: DoneWith, predecessor.
+% delta is the matching terminal world. One return value works for *every* successor.
+\[
+ \begin{aligned}
+ &\delta_x(\varepsilon)=\op{Done}(x),\qquad
+   \delta_x(\op{Obs}(e,v))=\op{Finish}(e,v,x),\\
+ &t,w\models_R\ret R\iff w\in W^\circ\land D(z)\ne\varnothing\\[-2pt]
+ &\hspace{96pt}\land\exists x.\ R(x,w)\land\forall(t',w')\in D(z).\ w'=\delta_x(w).
+ \end{aligned}\tag{1.6}
+\]
+% uses: Examples/CSL/Frame/Shared.lean: region, own, work, proc, work_run, upd_region.
+% The read has no log; heap equality in the observation follows by extensionality.
+% sem^seq is instr_flow_erased, before lifting. Option value first, then state.
+\[
+ \begin{aligned}
+ &m_j^a=(\{j\mapsto a\},\varnothing),\quad \sigma_j^a=(m_j^a,[],0),\quad
+ e_j^a=\op{emit}((j,a+1),0),\\
+ &B_j=\op{read}(j)\bind(\lambda x.\,\op{write}(j,x+1);\,\op{emit}(j,x+1)),\\
+ &p_j=B_j;\,\op{yield};\,\Ret(\bullet),\qquad
+ o(l)=\op{Obs}(l,\bullet),\quad l\triangleright t=\op{Vis}(l,\lambda\_.\,t),\\
+ &\sem{B_j}^{\rm seq}_{\sigma_j^a}\sim
+ \op{heap}(m_j^{a+1})\triangleright e_j^a\triangleright
+ \Ret\bigl(\op{some}(\bullet),(m_j^{a+1},[],1)\bigr).
+ \end{aligned}\tag{1.7}
+\]
+% uses: Logic/CTree/Bind.lean: u_bind_r; Logic/Setoid.lean: proper_entails_meq.
+% companion: Logic/CTree/{Iter,State,Soundness,AX}.lean: ag_iter needs its invariant,
+% the head property and a real AX before body AU to an invariant-restoring inl.
+% au_state_bind_r passes the actual value, state and predecessor world. soundness is
+% derivability => satisfaction only. an_step checks the guard on step t and target on t
+% at the same live world.
+% roots: Tisl.proper_entails_meq Tisl.ag_iter Tisl.u_bind_r Tisl.soundness Tisl.an_step Tisl.au_state_bind_r
+\[
+ \begin{aligned}
+ &\frac{t,w\models_R\phi\qU\ret A\qquad
+    \forall y,v.\ A(y,v)\Rightarrow k(y),v\models_b\phi\qU\psi}
+    {t\bind k,w\models_b\phi\qU\psi}\\
+ &t\sim u\ \Longrightarrow\ (t,w\models_b\psi\iff u,w\models_b\psi).
+ \end{aligned}\tag{1.8}
+\]
+% uses: Lang/CoCSL/Sequential.lean: CoCSL.run_nd_prefix on yield/fork-free work;
+% Shared.lean: work_af_ret_lift. k resumes the selected slot with its actual option and state.
+% Examples/CSL/Frame/Active/TerminationActiveRegression.lean: focused_proc_af, singleton_state,
+% local_proc_af. Expand the yield, reselect the unique slot, remove its return, run the empty pool.
+% f is absent or some 0. The scheduler returns unit and SSig, not the standalone option.
+\[
+ \begin{aligned}
+ &L_{j,a}^f=\sem{[p_j],f,\sigma_j^a}_{\rm ND},\quad f\in\{\varnothing,0\},\qquad
+ U_{j,a}=\op{lift}(\sem{B_j}^{\rm seq}_{\sigma_j^a}),\\
+ &L_{j,a}^0\sim U_{j,a}\bind k,\quad
+ k(\uparrow(\op{some}(\bullet),\sigma))\sim\sem{[\op{yield};\,\Ret(\bullet)],0,\sigma}_{\rm ND},\\
+ &R_j^a((\bullet,(m,\gamma,n)),w)\iff
+    m\approx m_j^{a+1}\land\gamma=[]\land n=1\land w=o(e_j^a),\\
+ &A_j^a(\uparrow(y,\sigma),w)\iff y=\op{some}(\bullet)\land R_j^a((\bullet,\sigma),w).
+ \end{aligned}\tag{1.9}
+\]
+% uses: Examples/CSL/Frame/Shared.lean: work_af_ret_lift; Examples/CSL/Frame/Active/
+% TerminationActiveRegression.lean: focused_proc_af discharges the continuation at o(e);
+% local_proc_af selects slot zero when initially unfocused. Up-arrow is the universe lift
+% of the actual option/state pair, not a change to the managed heap or scheduled result.
+\[
+ \frac{\begin{gathered}
+ U_{j,a},\varepsilon\models_R\AF\ret A_j^a\qquad
+ \forall r,v.\ A_j^a(r,v)\Rightarrow k(r),v\models_R\AF\ret R_j^a\\
+ (q,\phi)=(\mathrm A,\top),\qquad\operatorname{Fin}(1)=\{0\}
+ \end{gathered}}
+ {\boxed{\forall j,a,f.\ L_{j,a}^f,\varepsilon\models_R\AF\ret R_j^a}} \tag{1.10}
+\]
+\newpage
+% uses: Logic/Sep/Pcm.lean: asep. These are assertions of a single managed heap.
+\[
+ (A\star B)(m)\iff\exists h_C,h_P.\ h_C\mathbin{\#} h_P\land
+ m\approx h_C\uplus h_P\land A(h_C)\land B(h_P). \tag{2.1}
+\]
+% companion: Logic/Sep/Frame.lean: frame_rel, frameRV, frameER, policyER, ticl_csl_frame(W).
+% H is the CSL handler (or its policy version); the writer answer in o(e) is unit.
+% Nonheap logs are ctx, emit, and (for frameW) scheduler picks. Frame only the heap snapshot.
+% Logic/Simulation.lean: simW and framer lift relations through worlds and every atom,
+% even guards (map_atoms, Logic/Syntax.lean). Equal events leave only semantic return transport.
+% Handler compatibility, framability and related states imply conditional simulation:
+% match source moves forward, target moves back *if the source can move*. Prefix transport
+% needs no right uniqueness; suffix transport needs both event and result right uniqueness.
+% Both hold for this frame. Logic/CTree/Sim.lean: bisimulation gives conditional simulation,
+% not conversely. The AN/AU frame_done rules transport terminal DoneWith and its predecessor
+% predicate, not the native ret atom. Logic/Interp/Heap.lean: a positive allocation with no
+% positive free base is structurally equivalent to spin, not stuck or general allocation framing.
+% roots: Tisl.CSL.csim_interp_frame Tisl.CSL.ticl_csl_frame Tisl.CSL.ticl_csl_frameW Tisl.CSL.anr_csl_frame_done Tisl.CSL.aur_csl_frame_done
+% roots: Tisl.ticll_sim Tisl.ticl_sim Tisl.sbisim_csim Tisl.map_atoms Tisl.framer_event_eq Tisl.CSL.frameER_right_unique Tisl.heap_handlerW_alloc_no_space
+\[
+ \begin{aligned}
+ &(h,u)F_f(h',u')\iff h\mathbin{\#} f\land\op{wf}(h)\land u'=u\land h'\approx h\uplus f,\quad u=(\gamma,n),\\
+ &(x,\sigma)V_f(x',\sigma')\iff x=x'\land\sigma F_f\sigma',\\
+ &E_f=\{(\op{heap}(h),\op{heap}(h')):(h,u)F_f(h',u)\}
+       \cup\{(e,e):e\notin\operatorname{im}(\op{heap})\},\\
+ &W_f^\circ=\{(\varepsilon,\varepsilon)\}\cup\{(o(e),o(e')):eE_fe'\},\\
+ &W_f=W_f^\circ\cup\{(\delta_r(w),\delta_{r'}(w')):wW_f^\circ w',\,rV_fr'\},\\
+ &(F_{f*}p)(w')\iff\exists w.\ wW_fw'\land p(w),\\
+ &(F_{f*}R)(r',w')\iff\exists r,w.\ rV_fr'\land wW_fw'\land R(r,w),\\
+ &F_{f*}(\op{now}\,p)=\op{now}(F_{f*}p),\quad F_{f*}(\ret R)=\ret(F_{f*}R),\quad
+ \mathcal H_\sigma(t)=\op{handle}(t,\sigma),\\
+ &F_{f*}(\Omega(\vec\varphi))=\Omega((F_{f*}\varphi_i)_i),\qquad
+ \Omega\in\{\land,\lor,\qN,\qU,q\mathrm G\},\\
+ &\frac{\op{Framable}_{\neg\op{alloc}}(t)\qquad \sigma F_f\sigma'\qquad wW_fw'
+      \qquad \mathcal H_\sigma(t),w\models_b\varphi}
+      {\mathcal H_{\sigma'}(t),w'\models_b F_{f*}\varphi}
+ \end{aligned}\tag{2.2}
+\]
+% uses: Logic/Sep/{Owned,OwnedProject,OwnedInterp}.lean: project, local_state, joined_state,
+% erasable, active_erasable, owned_interp; Logic/Sep/AsepCore.lean: AsepState, asep_state_ok,
+% asep_step, asep_closed. Projection filters slots, reindexes focus, retains its lineage's
+% heap and count. The worlds are last observations, not logs. er contracts owned_wf,
+% framability for allowed component events, branch-freedom and confinement of every
+% reachable pending primitive (even failed accesses). The owned arrow includes asep_advance.
+\[
+ \begin{aligned}
+ &s=(c,w_g,w_C,w_P),\quad \ell\in\{C,P\},\quad \pi_\ell c=c|_\ell,\quad\pi_g c=c,\\
+ &K(c)=\sem{c}_{\rm ND},\quad z_i(s)=(K(\pi_i c),w_i),\quad i\in\{g,C,P\},\\
+ &h_g=h_C\uplus h_P,\quad \sigma_\ell=(h_\ell,\gamma,\beta+n_\ell),\quad
+     \sigma_g=(h_g,\gamma,\beta+n_C+n_P),\\
+ &\op{er}(c)\iff\op{wf}(c)\land\op{framable}(c)\land\op{branchfree}(c)
+      \land\forall c'\in\op{reach}(c).\ \op{confinedHead}(c'),\\
+ &\OK(s)=\bigwedge_i\bigl(\op{er}(\pi_i c)\land w_i\in W^\circ\bigr),\\
+ &\Cl(I)\iff\forall s,a,s'.\ \OK(s)\land I(s)\land s\xrightarrow{a}s'\Rightarrow I(s').
+ \end{aligned}\tag{2.3}
+\]
+% uses: Logic/Sep/AsepCore.lean: local_obligation, asep_local_pinned, asep_at_intro/inv,
+% asep_sat_intro/inv. O includes well-formedness, hence disjointness. At fixed s the pins
+% recover both projected facts; S additionally chooses the configuration and all three worlds.
+% companion: in the static split, state_split_iff gives wf and both projected state predicates;
+% state_split_proper respects owned equivalence. Forgetting proper state obligations yields
+% ordinary spatial separation. No source global_*_split implication is reversed here.
+% roots: Tisl.CSL.asep_sat Tisl.CSL.asep_sat_intro Tisl.CSL.local_obligation_proper
+% roots: Tisl.CSL.state_split_proper Tisl.CSL.state_split_iff Tisl.CSL.state_split_forget Tisl.CSL.asep_at_inv Tisl.CSL.asep_sat_inv
+\[
+ \begin{aligned}
+ &H_\ell(P,s)(h)\iff h\approx h_\ell(c)\land P(z_\ell(s)),\\
+ &A_I(P,Q;s):=\OK(s)\land I(s)\land(H_C(P,s)\star H_P(Q,s))(h_g)\\
+ &\hspace{58pt}\iff\OK(s)\land I(s)\land P(z_C(s))\land Q(z_P(s)),\\
+ &S_I(P,Q)(t,w):=\exists s.\ t\sim K(s.c)\land w=w_g(s)\land A_I(P,Q;s).
+ \end{aligned}\tag{2.4}
+\]
+% uses: Logic/Sep/AsepCore.lean: asep_invisible, asep_local_step_inv, asep_visible_forward_owner.
+% Logic/Sep/{Owned,OwnedInterp}.lean: erase_action_label, prim_reflect_joined (reserved
+% primitives including faults), owned_interp_action, owned_interp_trans_forward and
+% owned_ktrans_terminal. Erased silence preserves the runner up to strong bisimulation;
+% retained actions match the label and residual. Unfocused selection is the stepped slot
+% choice; an empty runner is bisimilar to Ret of the joined value. Zero logs need not erase tau.
+% companion: Logic/Sep/OwnedProject.lean: same_view is an equivalence coarser than owned
+% equality (heaps, context, base/counts/last, emptiness). same_view_project needs the source
+% pool to be empty. Neither same_view nor tree bisimulation means syntactic equality.
+% roots: Tisl.CSL.prim_reflect_joined Tisl.CSL.owned_interp_action Tisl.CSL.same_view_equivalence Tisl.CSL.owned_equ_same_view Tisl.CSL.same_view_project
+% roots: Tisl.CSL.owned_interp_trans_forward Tisl.CSL.owned_interp_visible Tisl.CSL.owned_interp_terminal_trans Tisl.CSL.owned_interp_silent Tisl.CSL.owned_interp_select Tisl.CSL.owned_interp_terminal
+% roots: Tisl.CSL.asep_local_step_inv
+\[
+ \begin{aligned}
+ &z\simeq z'\iff t\sim t'\land w=w',\qquad
+ z\leadsto z'\iff\exists u.\ \lvert t,w\rvert\mapsto\lvert u,w'\rvert\land u\sim t',\\
+ &\frac{\OK(s)\qquad s\xrightarrow{a_\ell}s'\qquad\op{owner}(a_\ell)=\ell}
+ {z_{\bar\ell}(s)\simeq z_{\bar\ell}(s')\quad\land\quad
+ (z_\ell(s)\simeq z_\ell(s')\lor z_\ell(s)\leadsto z_\ell(s'))}\\
+ &\lambda(a,s')=\op{erase}(a,h_g(s'.c)),\quad
+ \lambda(\op{select},s')=\lambda(\op{step},s')=\tau,\quad\lambda(\op{read},s')=\varnothing,\\
+ &s\rightsquigarrow_b s'\iff\exists a.\ s\xrightarrow a s'\land b=[\lambda(a,s')\ne\varnothing],
+ \qquad d(c)=|\op{pool}(c)|,\\
+ &\OK(s),\ (t',w')\in D(z_g(s))\ \Longrightarrow\
+ \begin{cases}
+ \exists r,s'.\ s\rightsquigarrow_0^* r\rightsquigarrow_1 s',\ (t',w')\simeq z_g(s') & w'\in W^\circ,\\
+ \exists r.\ s\rightsquigarrow_0^* r,\ d(r.c)=0,\ w'=\delta_{(\bullet,\sigma_g(r.c))}(w_g) & w'\notin W^\circ .
+ \end{cases}
+ \end{aligned}\tag{2.5}
+\]
+% companion: Logic/Sep/AsepCore.lean: asep_pred_ok and asynchronous AN/EN composition.
+% AX/EX specialize to live true guards; the new assertion is disjunctive, not simultaneous.
+% roots: Tisl.CSL.asep_anc_compose Tisl.CSL.asep_enc_compose Tisl.CSL.asep_ax_compose Tisl.CSL.asep_ex_compose
+\[
+ \begin{aligned}
+ &\V=\{P:P\preceq\top,\ \forall z,z'.\ z\simeq z'\Rightarrow(P(z)\iff P(z'))\},\\
+ &\frac{\Cl(I)\qquad P,P',Q,Q'\in\V}
+ {S_I(P\qN P',Q\qN Q')\preceq S_I(P,Q)\qN[S_I(P',Q)\lor S_I(P,Q')]} .
+ \end{aligned}\tag{2.6}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: cfg, initial, admitted,
+% initial_ok, base_inv_closed, local_returns. Shared.admissible_regions supplies disjoint
+% well-formed singleton heaps; both programs use allowed primitives only at owned addresses.
+% owned_step_frozen keeps the base. project_init_child/parent and singleton_state identify
+% the two local runners (no focus on child, slot 0 focused on parent).
+\[
+ \begin{aligned}
+ &c_0=\op{init}\bigl([(p_1,C),(p_2,P)],1;\ m_1^3,m_2^5,[],0,0,0\bigr),
+       \quad s_0=(c_0,\varepsilon,\varepsilon,\varepsilon),\\
+ &m_1^3\mathbin{\#}m_2^5,\quad \op{wf}(m_j^a),\quad
+   \op{addr}(p_j)=\{j\},\quad\op{allowed}(p_j)
+   \ \Longrightarrow\ \OK(s_0),\\
+ &I_0(s):=(\beta(s.c)=0),\quad I_0(s_0),\quad \Cl(I_0),\qquad
+   R_C=R_1^3,\quad R_P=R_2^5,\\
+ &K(\pi_C c_0)\sim L_{1,3}^{\varnothing},\qquad K(\pi_P c_0)\sim L_{2,5}^{0}.
+ \end{aligned}\tag{2.7}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: termination_inv_init uses
+% asep_at_intro and the two local_returns;
+% both_af_ret introduces this very witness via asep_sat_intro. No fairness premise.
+\[
+ \frac{z_C(s_0)\models_R\AF\ret R_1^3\qquad z_P(s_0)\models_R\AF\ret R_2^5
+       \qquad\OK(s_0)\land I_0(s_0)}
+ {\boxed{S_{I_0}(\AF\ret R_C,\AF\ret R_P)(z_g(s_0))}} \tag{2.8}
+\]
+\newpage
+% uses: Logic/Sep/AsepCore.lean: asep_ret; Logic/Sep/Asep.lean: asep_ret_elim.
+% J relates a result and its *predecessor world*, not a tree and world. This is the
+% pinned normal form: eliminate the split by well-formedness; conversely use the two
+% component heaps and the reflexive joined-result relation at the displayed witness.
+% roots: Tisl.CSL.asep_ret Tisl.CSL.asep_ret_elim
+\[
+ \begin{aligned}
+ &T_\ell=\sem{\ret R_\ell}_R,\qquad J_I(R_C,R_P)((\bullet,\sigma),w)\\
+ &\quad\iff\exists s.\ \OK(s)\land I(s)\land d(s.c)=0\land
+       \sigma=\sigma_g(s.c)\land w=w_g(s)\\[-2pt]
+ &\hspace{87pt}\land\bigwedge_{\ell=C,P}R_\ell((\bullet,\sigma_\ell(s.c)),w_\ell(s)),
+       \qquad J_I:=J_I(R_C,R_P).
+ \end{aligned}\tag{3.1}
+\]
+% uses: Logic/Sep/Asep.lean: asep_ret_frontier, asep_ret_compose. The *same* terminal
+% witness supplies both postconditions, all three predecessor worlds and the joined result.
+% Native ret at s does not require s itself to have an empty pool.
+% roots: Tisl.CSL.asep_ret_compose
+\[
+ \begin{aligned}
+ &\OK(s)\land\bigwedge_{\ell=C,P}T_\ell(z_\ell(s))\ \Longrightarrow\
+   \exists r.\ s\rightsquigarrow_0^* r\land d(r.c)=0\\[-2pt]
+ &\hspace{54pt}\land\bigwedge_{i=g,C,P}w_i(r)=w_i(s)
+       \land K(s.c)\sim\Ret(\bullet,\sigma_g(r.c)),\\
+ &\Cl(I)\ \Longrightarrow\ S_I(T_C,T_P)\preceq\ret J_I .
+ \end{aligned}\tag{3.2}
+\]
+% uses: Logic/Sep/AsepCore.lean: asep_until_guard; Logic/Sep/Asep.lean:
+% asep_auc_ret_compose (nested until induction), asep_euc_ret_compose (finite ranks),
+% asep_af_ret_compose, asep_ef_ret_compose (weaken the three-phase guard to live true).
+% These rules are for native returns, not arbitrary transient endpoints.
+% companion: Examples/CSL/Frame/Active/TransientActiveRegression.lean:
+% no_global_ef_separated_transient_endpoints is a counterexample to that generalization.
+% roots: Tisl.CSL.asep_auc_ret_compose Tisl.CSL.asep_euc_ret_compose Tisl.CSL.asep_af_ret_compose Tisl.CSL.asep_ef_ret_compose
+\[
+ \begin{aligned}
+ &G_I(P,Q)=S_I(P,Q)\lor S_I(T_C,Q)\lor S_I(P,T_P),\\
+ &\frac{P,Q\in\V\qquad\Cl(I)\qquad q\in\{\mathrm A,\mathrm E\}}
+ {S_I(P\qU T_C,Q\qU T_P)\preceq G_I(P,Q)\qU(\ret J_I)}\\
+ &G_I(\top,\top)\preceq\top,\qquad
+ \Cl(I)\Rightarrow S_I(\qF T_C,\qF T_P)\preceq\qF(\ret J_I).
+ \end{aligned}\tag{3.3}
+\]
+% companion: Logic/Sep/AsepCore.lean: asep_agc_compose uses closure and proper guards.
+% Logic/Sep/Asep.lean: asep_egc_run needs ONE valid run (here r_0 is arbitrary, not c_0's
+% finite example) and infinitely many retained labels per owner. Logic/CTree/EG.lean:
+% egc_of_sequence permits same-world bisimilar stutters between genuinely recurrent steps.
+% roots: Tisl.CSL.asep_agc_compose Tisl.CSL.asep_egc_run Tisl.egc_of_sequence
+\[
+ \begin{aligned}
+ &P,Q\in\V,\ \Cl(I)\ \Longrightarrow\ S_I(\AG P,\AG Q)\preceq\AG S_I(P,Q),\\
+ &\frac{\begin{gathered}
+ P,Q\in\V,\qquad \forall n.\ r_n\xrightarrow{a_n} r_{n+1}\land A_I(P,Q;r_n),
+       \qquad \lambda_n=\lambda(a_n,r_{n+1}),\\
+ \forall\ell,N.\ \exists n\ge N.\ \op{owner}(a_n)=\ell\land\lambda_n\ne\varnothing
+ \end{gathered}}
+ {(\EG S_I(P,Q)\ \land\ S_I(\EG P,\EG Q))(z_g(r_0))}
+ \end{aligned}\tag{3.4}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: termination_inv_init,
+% termination_inv_closed (asep_at_auc_ret_step), early_steps, early_termination_inv,
+% early_worlds, early_child_af, early_parent_ret. Logic/Sep/Asep.lean: AU to native ret
+% persists through owned steps; on an erasable empty projection with valid guard it is ret now.
+% The path is existential. The six labels specify parent actions, not six Kripke transitions.
+% early_parent_return_phase, early_not_live_live and early_until_ret use false for the finished
+% side's guard: the third disjunct holds without synchronizing the two endpoints.
+% roots: Tisl.CSL.asep_at_auc_ret_step Tisl.CSL.asep_auc_ret_empty
+\[
+ \begin{aligned}
+ &D_0(s):=A_{I_0}(\AF T_C,\AF T_P;s),\quad D_0(s_0),\quad
+       D_0(s)\land s\xrightarrow a s'\Rightarrow D_0(s'),\\
+ &\exists s_1,\ldots,s_6.\quad
+ s_0\xrightarrow{\op{read}_P(2)}s_1\xrightarrow{(2\,\gets\,6)_P}s_2
+ \xrightarrow{\op{emit}_P((2,6),0)}s_3\xrightarrow{\op{yield}_P}s_4
+ \xrightarrow{\op{select}_P}s_5\xrightarrow{\Ret_P(\bullet)}s_6:\\
+ &\quad w_g(s_6)=w_P(s_6)=o(e_2^5),\quad w_C(s_6)=\varepsilon,\quad
+       d(s_6.c)=1,\quad \op{focus}(s_6.c)=\varnothing,\\
+ &\quad z_C(s_6)\models_R\AF\ret R_C,\qquad d(\pi_P s_6.c)=0,\qquad
+       z_P(s_6)\models_R\ret R_P,\\
+ &\quad S_{I_0}(\top,T_P)(z_g(s_6))\land\neg S_{I_0}(\top,\bot)(z_g(s_6)),\qquad \bot=\varnothing,\\
+ &\quad z_g(s_6)\in\bigl(G_{I_0}(\top,\bot)\mathbin{\mathrm{AU}}(\ret J_{I_0})\bigr).
+ \end{aligned}\tag{3.5}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: final_state,
+% base_inv, local_post, final_cells; Examples/CSL/Frame/Shared.lean: both_lookup.
+% h is the partial data map, alpha its allocation table. h(j)=v means lookup j = some v.
+% The two stamps were local: join the counts at the common base; do not identify global
+% and local predecessor worlds. F intentionally ignores w and the rest of the heap.
+\[
+ \begin{aligned}
+ &\beta=0,\quad\beta+n_C=\beta+n_P=1
+      \ \Longrightarrow\ n_g=\beta+n_C+n_P=2,\\
+ &h_C\approx m_1^4,\quad h_P\approx m_2^6
+      \ \Longrightarrow\ h_g\approx m_1^4\uplus m_2^6,\\
+ &F((\bullet,((h,\alpha),\gamma,n)),w):=[h(1)=4]\land[h(2)=6]\land\gamma=[]\land n=2,
+       \qquad J_{I_0}\preceq F .
+ \end{aligned}\tag{3.6}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean: both_af_ret uses
+% (2.8), base_inv_closed and AF composition. both_ef_ret inverts the same witness, uses
+% ticl_au_eu separately on RC and RP, reintroduces it and uses EF composition.
+% both_af_final_cells and both_ef_final_cells weaken the native return under strong until.
+\[
+ \begin{aligned}
+ &\forall\ell=C,P.\quad \AF T_\ell\preceq\EF T_\ell,\qquad
+       q\in\{\mathrm A,\mathrm E\},\\
+ &z_g(s_0)\in S_{I_0}(\qF T_C,\qF T_P)\ \subseteq\
+       \sem{\qF(\ret J_{I_0})}_R\ \subseteq\ \sem{\qF(\ret F)}_R .
+ \end{aligned}\tag{3.7}
+\]
+% companion: Lang/CoCSL/Owned.lean: CoCSL.owned_fork_runner. The source runner receives
+% the joined initial heap, empty context and base zero. Transport by (1.8) in either direction.
+\[
+ K(c_0)\sim
+ \sem{\op{fork}(p_1);\,p_2}^{\rm ND}_{(m_1^3\uplus m_2^5,[],0)} .\tag{3.8}
+\]
+% uses: Examples/CSL/Frame/Active/TerminationActiveRegression.lean:
+% Examples.CSL.Frame.Active.TerminationActiveRegression.both_af_final_cells
+% Examples.CSL.Frame.Active.TerminationActiveRegression.both_ef_final_cells
+% Upstream: ticl/examples/CSL/Frame/Active.v, TerminationActiveRegression. Lean returns (value,state).
+\[
+ \boxed{K(c_0),\varepsilon\models_R\AF\ret F
+       \qquad\land\qquad K(c_0),\varepsilon\models_R\EF\ret F} \tag{3.9}
+\]
+\end{document}
