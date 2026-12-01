@@ -26,6 +26,14 @@ example {I A : Type} (j : I) (e : E.I) :
 example {I S : Type} (i : I) (s : I → CTree E B (I ⊕ R)) (k : R → CTree E B S) :
     (iter i s >>= k) = .iter i fun j => s j >>= bindK k := rfl
 
+private def countedTurn (again : Bool) : StateT Nat (CTree.{0,0} E B) (Bool ⊕ Nat) :=
+  fun s => if again then pure (.inr s, s + 1) else pure (.inl true, s + 2)
+
+-- The second turn reads the first turn's state and returns its own final state.
+example : trans (.val ((5, 6) : Nat × Nat))
+    ((MonadIter.iter (countedTurn (E := E) (B := B)) false).run 3) .stuck :=
+  .iter (.guard (.iter .val))
+
 example {S T : Type} (t : CTree E B R) (k : R → CTree E B S) (h : S → CTree E B T) :
     (t >>= k) >>= h = t >>= fun x => k x >>= h := CTree.bind_assoc _ _ _
 

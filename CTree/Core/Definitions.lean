@@ -689,6 +689,9 @@ end BindInv
 
 /-! ## Instances -/
 
+instance : MonadIter (CTree.{u,v} E B) where
+  iter body init := .iter init body
+
 instance {E₁ : Effect.{u}} [E₁ -< E] : MonadTrigger E₁ (CTree.{u,0} E B) := ⟨CTree.trigger' E₁⟩
 instance {B₁ : Effect.{u}} [B₁ -< B] : MonadBr B₁ (CTree.{u,0} E B) := ⟨CTree.branch' B₁⟩
 instance : MonadStuck (CTree.{u,v} E B) := ⟨.stuck⟩

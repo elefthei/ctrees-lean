@@ -12,7 +12,13 @@ open Event (Effect Handler Subeffect)
 variable {E C : Effect.{u}} {S : Type u}
 
 section StateMonadOperations
-variable {M : Type u → Type v} [Monad M]
+variable {M : Type u → Type v}
+
+instance [Functor M] [MonadIter M] : MonadIter (StateT S M) where
+  iter body init s := MonadIter.iter (fun (i, s) =>
+    (fun (r, s') => Sum.map (·, s') (·, s') r) <$> body i s) (init, s)
+
+variable [Monad M]
 
 instance [MonadBr C M] : MonadBr C (StateT S M) := ⟨fun c s => do let x ← mbr c; pure (x, s)⟩
 instance [MonadTrigger E M] : MonadTrigger E (StateT S M) :=

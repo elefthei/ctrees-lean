@@ -14,6 +14,10 @@ of a relation, and the sum of two relations (← `Core/Utils.v`).
 namespace CTree
 open Event (Effect Handler)
 
+/-- Iterate from `init`: `inl` starts another turn and `inr` returns the result. -/
+class MonadIter (M : Type u → Type v) where
+  iter {I R : Type u} (body : I → M (I ⊕ R)) (init : I) : M R
+
 /-- Monads that can trigger the events of `E`. -/
 class MonadTrigger (E : Effect.{u}) (M : Type u → Type v) where
   mtrigger : Handler E M

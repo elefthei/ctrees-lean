@@ -24,6 +24,9 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
   `Type (max u v)`; the syntax lives one universe higher. Thus a loop at `CTree.{0,1}` can
   store a `CTree.{0,0}` as its state. `iter i step` takes the state first; `trans.iter`
   inherits the transitions of one unfolded turn. `map` and `bind` are structural.
+- The typeclass method follows Rocq's argument order: `MonadIter.iter body i` is
+  definitionally `CTree.iter i body`. Its `StateT` instance threads the updated state
+  through restarts and returns `(result, finalState)` on exit.
 - `CTree.lift` moves a tree to a larger loop-state universe without changing its events or
   branches. Return values become `ULift`s; `head_lift` describes the change in one layer.
 - Use `=` on tree constructors. For a finite derivation of the next non-loop node use
