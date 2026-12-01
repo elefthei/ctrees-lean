@@ -74,6 +74,9 @@ example (t : CTree E B Nat) :
     (CTree.lift t : CTree.{0,1} E B (ULift Nat)).head = CTreeF.map ULift.up CTree.lift t.head :=
   head_lift t
 
+example (e : E.I) (k : E.O e → CTree E B Nat) (x : E.O e) [DecidableEq E.I] [DecidableEq B.I] :
+    (CTree.vis e k).after [.obs e x] = k x := by simp [CTree.after, CTree.head, CTreeF.child]
+
 example (t u : CTree E B02 Nat) : trans .tau (CTree.brS2 t u) u := trans_brS2_r
 
 example : trans (.val 2) ((pure 1 : CTree E B Nat) >>= fun x => pure (x + 1)) .stuck :=
@@ -97,6 +100,8 @@ example (l : Label E) (u : CTree E B Nat) (h : trans l (pure 3) u) : l = .val 3 
   (trans_ret_inv h).2
 
 /-! Strong bisimulation. -/
+
+example (t : CTree E B Nat) : t ≲ t := ssim_refl t
 
 example : (CTree.guard (pure 1) : CTree E B Nat) ~ (pure 1 : CTree E B Nat) := sb_guard _
 

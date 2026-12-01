@@ -12,17 +12,23 @@ and its exact children; `exposes_iff_head` connects it to the scheduler's comput
 Strong bisimulation (`~`) compares labelled transitions; it uses `OrderHom.gfp` from
 `Mathlib.Order.FixedPoints`.
 
-The default build checks `Event`, `CTree`, `Logic`, `Lang`, all examples, and the
-three `Test` modules with Lean and Mathlib `v4.36.0`. From a checkout:
+With Lean and Mathlib `v4.36.0`, the default build checks `Event`, `CTree`, all modules in
+`Examples`, and `Test.CTree`. From a checkout:
 
 ```sh
 lake exe cache get
 lake build
 ```
 
-`import Logic` includes all 63 [TICL](https://github.com/vellvm/ticl) modules: the cooperative
-schedulers, their temporal and fairness proofs, and the owned heap semantics. `import Lang` adds the
-CoCSL source language. See [migration status](PORTING.md#migration-status) for individual build targets.
+The six directories under [`Examples/`](Examples/) correspond to the upstream examples:
+
+- `AltBisim` and `SimpleSim`: two ways to prove bisimulation, and a one-way simulation.
+- `Coffee`: vending machines with the same traces but different choices after a coin.
+- `CCS`: operational and denotational semantics, and a proof that their bisimilarities agree.
+- `ImpBr`: nondeterministic branching with mutable state.
+- `Yield`: cooperative scheduling, invariant under permutations of the thread pool.
+
+See the [file-by-file porting notes](PORTING.md#examples) for the corresponding Rocq sources.
 
 ## Install
 
