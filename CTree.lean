@@ -7,5 +7,6 @@ public import CTree.Core.Definitions
 public import CTree.Eq.Trans
 public import CTree.Eq.SBisim
 public import CTree.SSim.SSim
+public import CTree.SSim.Trace
 public import CTree.Interp.Fold
 public import CTree.Interp.FoldStateT
