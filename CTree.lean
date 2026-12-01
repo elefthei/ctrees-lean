@@ -11,5 +11,6 @@ public import CTree.SSim.Trace
 public import CTree.SSim.SBisimAlt
 public import CTree.SSim.IterFacts
 public import CTree.Misc.Pure
+public import CTree.Misc.Head
 public import CTree.Interp.Fold
 public import CTree.Interp.FoldStateT
