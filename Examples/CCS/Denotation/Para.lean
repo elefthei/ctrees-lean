@@ -227,8 +227,11 @@ theorem ctx_para_t (hR : Chain (sb Eq) R) (hp : R p p') (hq : R q q') :
     have symm := sb_chain_symm (fun _ _ e ↦ e.symm) (.step hS)
     exact sb_of_forward hS (f hp hq) (f (symm _ _ hp) (symm _ _ hq))
 
-private theorem para_congr (hp : p ~ p') (hq : q ~ q') : (p ∥ q) ~ (p' ∥ q') :=
+@[gcongr] theorem para_congr (hp : p ~ p') (hq : q ~ q') : (p ∥ q) ~ (p' ∥ q') :=
   ctx_para_t (gfp_chain _) hp hq
+
+@[gcongr] theorem new_congr (c : chan) (h : p ~ p') : new c p ~ new c p' :=
+  ctx_new_st c (gfp_chain _) h
 
 /-- An abstract transition: its requested residual need only be bisimilar to the actual one. -/
 private def Takes (p : ccs) (l : Label ActionE) (r : ccs) : Prop :=
@@ -239,19 +242,19 @@ private theorem Takes.ofTrans (h : trans l p r) : Takes p l r := ⟨r, h, sbisim
 private theorem Takes.left (h : Takes p l p') (q : ccs) : Takes (p ∥ q) l (p' ∥ q) := by
   obtain ⟨_, ht, hp⟩ := h
   obtain ⟨z, hz, h⟩ := trans_paraL (q := q) ht
-  exact ⟨z, hz, sbisim_trans h (para_congr hp (sbisim_refl _))⟩
+  exact ⟨z, hz, by grw [h, hp]⟩
 
 private theorem Takes.right (p : ccs) (h : Takes q l q') : Takes (p ∥ q) l (p ∥ q') := by
   obtain ⟨_, ht, hq⟩ := h
   obtain ⟨z, hz, h⟩ := trans_paraR (p := p) ht
-  exact ⟨z, hz, sbisim_trans h (para_congr (sbisim_refl _) hq)⟩
+  exact ⟨z, hz, by grw [h, hq]⟩
 
 private theorem Takes.sync (h : Takes p (comm a) p') (h' : Takes q (comm b) q')
     (hop : are_opposite a b) : Takes (p ∥ q) .tau (p' ∥ q') := by
   obtain ⟨_, ht, hp⟩ := h
   obtain ⟨_, ht', hq⟩ := h'
   obtain ⟨z, hz, h⟩ := trans_paraSynch ht ht' hop
-  exact ⟨z, hz, sbisim_trans h (para_congr hp hq)⟩
+  exact ⟨z, hz, by grw [h, hp, hq]⟩
 
 private theorem Takes.matching (h : Takes q l q') (hR : Chain (sb Eq) R)
     (hp : r ~ p') (hr : R p' q') : ∃ z, trans l q z ∧ R r z :=
@@ -296,22 +299,21 @@ private theorem para_exchange (p q r : ccs) : (p ∥ (q ∥ r)) ~ (q ∥ (p ∥ 
     · rcases trans_para_inv hqr with
         ⟨q', hq, hy⟩ | ⟨r', hr, hy⟩ | ⟨q', r', _, _, hq, hr, ho, rfl, hy⟩
       · exact (Takes.left (.ofTrans hq) (p ∥ r)).matching hS
-          (sbisim_trans hz (para_congr (sbisim_refl _) hy)) (ih _ _ _)
+          (by grw [hz, hy]) (ih _ _ _)
       · exact (Takes.right q (Takes.right p (.ofTrans hr))).matching hS
-          (sbisim_trans hz (para_congr (sbisim_refl _) hy)) (ih _ _ _)
+          (by grw [hz, hy]) (ih _ _ _)
       · exact (Takes.sync (.ofTrans hq) (Takes.right p (.ofTrans hr)) ho).matching hS
-          (sbisim_trans hz (para_congr (sbisim_refl _) hy)) (ih _ _ _)
+          (by grw [hz, hy]) (ih _ _ _)
     · rcases trans_para_inv hqr with ⟨q', hq, hy⟩ | ⟨r', hr, hy⟩ | ⟨_, _, _, _, _, _, _, h, _⟩
       · exact (Takes.sync (.ofTrans hq) (Takes.left (.ofTrans hp) r)
-          (are_opposite_sym ho)).matching hS (sbisim_trans hz (para_congr (sbisim_refl _) hy))
+          (are_opposite_sym ho)).matching hS (by grw [hz, hy])
           (ih _ _ _)
       · exact (Takes.right q (Takes.sync (.ofTrans hp) (.ofTrans hr) ho)).matching hS
-          (sbisim_trans hz (para_congr (sbisim_refl _) hy)) (ih _ _ _)
+          (by grw [hz, hy]) (ih _ _ _)
       · cases h
   exact sb_of_forward hS (f p q r) (f q p r)
 
-theorem paraA (p q r : ccs) : (p ∥ (q ∥ r)) ~ ((p ∥ q) ∥ r) :=
-  sbisim_trans (para_congr (sbisim_refl p) (paraC q r))
-    (sbisim_trans (para_exchange p r q) (paraC r (p ∥ q)))
+theorem paraA (p q r : ccs) : (p ∥ (q ∥ r)) ~ ((p ∥ q) ∥ r) := by
+  grw [paraC q r, para_exchange p r q, paraC r (p ∥ q)]
 
 end Examples.CCS

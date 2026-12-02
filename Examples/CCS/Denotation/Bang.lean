@@ -19,7 +19,7 @@ private def Pool.tree (base : Bool → ccs) : Pool Bool → ccs
 private theorem run_tree (base : Bool → ccs) (s : Pool Bool) : Pool.run base s ~ s.tree base := by
   induction s with
   | leaf i p => exact run_leaf base i p
-  | par s t ih jh => exact sbisim_trans (run_par base s t) (ctx_para_t (gfp_chain _) ih jh)
+  | par s t ih jh => grw [run_par, ih, jh]; rfl
 
 private theorem pb_residual (p q : ccs) (s : Pool Bool) :
     CTree.guard (parabangAt p q s) ~ parabang (s.tree (roots p q)) q :=
@@ -127,11 +127,8 @@ theorem ctx_parabang_t {R : Rel ccs ccs} (hR : Chain (sb Eq) R) {p p' q q'} :
     have sym := sb_chain_symm (fun _ _ h ↦ h.symm) hS.step
     exact two_sides hS (sim hp hq) (sim (sym _ _ hp) (sym _ _ hq))
 
-private theorem pc {p p' q q' : ccs} (hp : p ~ p') (hq : q ~ q') : p ∥ q ~ p' ∥ q' :=
-  ctx_para_t (gfp_chain _) hp hq
-
-private theorem bc {p p' q : ccs} (hp : p ~ p') : parabang p q ~ parabang p' q :=
-  ctx_parabang_t (gfp_chain _) hp (sbisim_refl q)
+@[gcongr] theorem parabang_congr {p p' q q' : ccs} (hp : p ~ p') (hq : q ~ q') :
+    parabang p q ~ parabang p' q' := ctx_parabang_t (gfp_chain _) hp hq
 
 /-- Replace a symbolic target by a bisimilar one when composing transition rules. -/
 private theorem Arrives.toTarget {p r s : ccs} {l} (h : Arrives l p r) (he : r ~ s) :
@@ -142,28 +139,28 @@ private theorem Arrives.toTarget {p r s : ccs} {l} (h : Arrives l p r) (he : r ~
 private theorem Arrives.parR {p q r : ccs} {l} (h : Arrives l q r) :
     Arrives l (p ∥ q) (p ∥ r) := by
   obtain ⟨t, ht, he⟩ := h
-  exact Arrives.toTarget (trans_paraR ht) (pc (sbisim_refl p) he)
+  exact Arrives.toTarget (trans_paraR ht) (by gcongr)
 
 private theorem Arrives.parSync {p p' q q' : ccs} {a b} (hq : Arrives (comm b) q q')
     (hp : trans (comm a) p p') (hop : are_opposite a b) : Arrives .tau (p ∥ q) (p' ∥ q') := by
   obtain ⟨t, ht, he⟩ := hq
-  exact Arrives.toTarget (trans_paraSynch hp ht hop) (pc (sbisim_refl _) he)
+  exact Arrives.toTarget (trans_paraSynch hp ht hop) (by gcongr)
 
 private theorem Arrives.pbL {p p' q : ccs} {l} (h : Arrives l p p') :
     Arrives l (parabang p q) (parabang p' q) := by
   obtain ⟨t, ht, he⟩ := h
-  exact Arrives.toTarget (trans_parabangL ht) (bc he)
+  exact Arrives.toTarget (trans_parabangL ht) (by gcongr)
 
 private theorem Arrives.pbSync {p p' q q' : ccs} {a b} (hp : Arrives (comm a) p p')
     (hq : trans (comm b) q q') (hop : are_opposite a b) :
     Arrives .tau (parabang p q) (parabang (p' ∥ q') q) := by
   obtain ⟨t, ht, he⟩ := hp
-  exact Arrives.toTarget (trans_parabangSL hop ht hq) (bc (pc he (sbisim_refl _)))
+  exact Arrives.toTarget (trans_parabangSL hop ht hq) (by gcongr)
 
 private theorem regroup (p q r : ccs) : (p ∥ q) ∥ r ~ p ∥ (q ∥ r) := sbisim_symm (paraA p q r)
 
 private theorem regroup_res {t p q : ccs} (h : t ~ p ∥ q) (r : ccs) :
-    t ∥ r ~ p ∥ (q ∥ r) := sbisim_trans (pc h (sbisim_refl r)) (regroup _ _ _)
+    t ∥ r ~ p ∥ (q ∥ r) := by grw [h, regroup]
 
 theorem para_parabang (p q r : ccs) : parabang (p ∥ q) r ~ p ∥ parabang q r := by
   revert p q r
@@ -175,20 +172,20 @@ theorem para_parabang (p q r : ccs) : parabang (p ∥ q) r ~ p ∥ parabang q r 
       ⟨a, b, t, v, ht, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨v, hv, et⟩ |
         ⟨u, v, a, b, hu, hv, hop, rfl, et⟩
-      · exact answer hR (trans_paraL hu) (sbisim_trans he (bc et)) (ih u q z)
-      · exact answer hR (Arrives.parR (trans_parabangL hv)) (sbisim_trans he (bc et)) (ih p v z)
+      · exact answer hR (trans_paraL hu) (by grw [he, et]) (ih u q z)
+      · exact answer hR (Arrives.parR (trans_parabangL hv)) (by grw [he, et]) (ih p v z)
       · exact answer hR (Arrives.parSync (trans_parabangL hv) hu hop)
-          (sbisim_trans he (bc et)) (ih u v z)
+          (by grw [he, et]) (ih u v z)
     · exact answer hR (Arrives.parR (trans_parabangR hv))
-        (sbisim_trans he (bc (regroup p q v))) (ih p (q ∥ v) z)
+        (by grw [he, regroup p q v]) (ih p (q ∥ v) z)
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨u, hu, et⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
       · exact answer hR (Arrives.parSync (trans_parabangR hv) hu hop)
-          (sbisim_trans he (bc (regroup_res et v))) (ih u (q ∥ v) z)
+          (by grw [he, regroup_res et v]) (ih u (q ∥ v) z)
       · exact answer hR (Arrives.parR (trans_parabangSL hop hu hv))
-          (sbisim_trans he (bc (regroup_res et v))) (ih p (u ∥ v) z)
+          (by grw [he, regroup_res et v]) (ih p (u ∥ v) z)
       · cases bad
     · exact answer hR (Arrives.parR (trans_parabangSR hop hu hv))
-        (sbisim_trans he (bc (regroup p q (u ∥ v)))) (ih p (q ∥ (u ∥ v)) z)
+        (by grw [he, regroup p q (u ∥ v)]) (ih p (q ∥ (u ∥ v)) z)
   · intro l s h
     have back (x y : ccs) := sb_chain_symm (fun _ _ h ↦ h.symm) hR _ _ (ih x y z)
     rcases trans_para_inv h with ⟨u, hu, he⟩ | ⟨t, ht, he⟩ |
@@ -197,24 +194,25 @@ theorem para_parabang (p q r : ccs) : parabang (p ∥ q) r ~ p ∥ parabang q r 
     · rcases trans_parabang_inv ht with ⟨v, hv, et⟩ | ⟨v, hv, et⟩ |
         ⟨a, b, u, v, hu, hv, hop, rfl, et⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, et⟩
       · exact answer hR (Arrives.pbL (trans_paraR hv))
-          (sbisim_trans he (pc (sbisim_refl _) et)) (back p v)
-      · exact answer hR (Arrives.toTarget (trans_parabangR hv) (bc (regroup p q v)))
-          (sbisim_trans he (pc (sbisim_refl _) et)) (back p (q ∥ v))
+          (by grw [he, et]) (back p v)
+      · exact answer hR (Arrives.toTarget (trans_parabangR hv) (by grw [regroup p q v]))
+          (by grw [he, et]) (back p (q ∥ v))
       · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
-          (bc (regroup p u v))) (sbisim_trans he (pc (sbisim_refl _) et)) (back p (u ∥ v))
-      · exact answer hR (Arrives.toTarget (trans_parabangSR hop hu hv) (bc (regroup p q (u ∥ v))))
-          (sbisim_trans he (pc (sbisim_refl _) et)) (back p (q ∥ (u ∥ v)))
+          (by grw [regroup p u v])) (by grw [he, et]) (back p (u ∥ v))
+      · exact answer hR
+          (Arrives.toTarget (trans_parabangSR hop hu hv) (by grw [regroup p q (u ∥ v)]))
+          (by grw [he, et]) (back p (q ∥ (u ∥ v)))
     · rcases trans_parabang_inv ht with ⟨v, hv, et⟩ | ⟨v, hv, et⟩ |
         ⟨_, _, _, _, _, _, _, bad, _⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
       · exact answer hR (Arrives.pbL (trans_paraSynch hu hv hop))
-          (sbisim_trans he (pc (sbisim_refl _) et)) (back u v)
+          (by grw [he, et]) (back u v)
       · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraL hu) hv hop)
-          (bc (regroup u q v))) (sbisim_trans he (pc (sbisim_refl _) et)) (back u (q ∥ v))
+          (by grw [regroup u q v])) (by grw [he, et]) (back u (q ∥ v))
       · cases bad
       · cases bad
 
 private theorem swap_tail (p q r : ccs) : (p ∥ q) ∥ r ~ (p ∥ r) ∥ q :=
-  sbisim_trans (regroup p q r) (sbisim_trans (pc (sbisim_refl p) (paraC q r)) (paraA p r q))
+  by grw [regroup p q r, paraC q r, paraA p r q]
 
 theorem parabang_aux (p q : ccs) : parabang (p ∥ q) q ~ parabang p q := by
   revert p q
@@ -227,18 +225,18 @@ theorem parabang_aux (p q : ccs) : parabang (p ∥ q) q ~ parabang p q := by
       ⟨a, b, t, v, ht, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨v, hv, et⟩ |
         ⟨u, v, a, b, hu, hv, hop, rfl, et⟩
-      · exact answer hR (trans_parabangL hu) (sbisim_trans he (bc et)) (ih u q)
-      · exact answer hR (trans_parabangR hv) (sbisim_trans he (bc et)) (same _)
-      · exact answer hR (trans_parabangSL hop hu hv) (sbisim_trans he (bc et)) (same _)
-    · exact answer hR (trans_parabangR hv) (sbisim_trans he (bc (swap_tail p q v))) (ih (p ∥ v) q)
+      · exact answer hR (trans_parabangL hu) (by grw [he, et]) (ih u q)
+      · exact answer hR (trans_parabangR hv) (by grw [he, et]) (same _)
+      · exact answer hR (trans_parabangSL hop hu hv) (by grw [he, et]) (same _)
+    · exact answer hR (trans_parabangR hv) (by grw [he, swap_tail p q v]) (ih (p ∥ v) q)
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨u, hu, et⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
       · exact answer hR (trans_parabangSL hop hu hv)
-          (sbisim_trans he (bc (sbisim_trans (pc et (sbisim_refl v)) (swap_tail u q v))))
+          (by grw [he, et, swap_tail u q v])
           (ih (u ∥ v) q)
-      · exact answer hR (trans_parabangSR hop hu hv) (sbisim_trans he (bc (regroup_res et v)))
+      · exact answer hR (trans_parabangSR hop hu hv) (by grw [he, regroup_res et v])
           (same _)
       · cases bad
-    · exact answer hR (trans_parabangSR hop hu hv) (sbisim_trans he (bc (swap_tail p q (u ∥ v))))
+    · exact answer hR (trans_parabangSR hop hu hv) (by grw [he, swap_tail p q (u ∥ v)])
         (ih (p ∥ (u ∥ v)) q)
   · intro l s h
     rcases trans_parabang_inv h with ⟨u, hu, he⟩ | ⟨v, hv, he⟩ |
@@ -248,7 +246,7 @@ theorem parabang_aux (p q : ccs) : parabang (p ∥ q) q ~ parabang p q := by
     · exact answer hR (Arrives.pbL (trans_paraR hv)) he (same _)
     · exact answer hR (Arrives.pbL (trans_paraSynch hu hv hop)) he (same _)
     · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
-        (bc (regroup p u v))) he (same _)
+        (by grw [regroup p u v])) he (same _)
 
 theorem parabang_eq (p q : ccs) : parabang p q ~ p ∥ bang q :=
   sbisim_trans (sbisim_symm (parabang_aux p q)) (para_parabang p q q)

@@ -146,8 +146,8 @@ private theorem det_bind_guard {V : Type (max u v)} {q : CTree.{u,v} F D V} {a :
     induction hq with
     | ret he => exact sbisim_of_head he.head_eq
     | guard he _ ih => exact sbisim_trans (sbisim_of_head he.head_eq) (sbisim_trans (sb_guard _) ih)
-  exact sbisim_trans (sbisim_clo_bind_eq (k₂ := fun x => .guard (k x)) hr
-    (fun x => sbisim_refl _)) (sb_guard (k a))
+  grw [hr]
+  exact sb_guard (k a)
 
 /-- Match one output transition, descending in fuel whenever an input event is handled silently. -/
 private theorem interp_match (hh : ∀ e s, is_simple (h e s))
@@ -219,6 +219,7 @@ private theorem interp_congr (hh : ∀ e s, is_simple (h e s)) :
 
 omit head_run
 
+@[gcongr]
 public theorem interpWith_sbisim_eq {h : (e : E.I) → CTree.{u,v} F D (A e)}
     {dec : ∀ e, A e → E.O e} (hh : ∀ e, is_simple (h e)) {t u : CTree.{u,v} E C X}
     (htu : t ~ u) : interpWith h dec t ~ interpWith h dec u :=
@@ -226,24 +227,29 @@ public theorem interpWith_sbisim_eq {h : (e : E.I) → CTree.{u,v} F D (A e)}
     (h := fun e _ => h e) (dec := fun e a => (dec e a, ⟨⟩)) (enc := fun x _ => x)
     (fun t _ => head_interpWith h dec t) (fun e _ => hh e) t u htu ⟨⟩
 
+@[gcongr]
 public theorem interpStateWith_sbisim_eq {h : (e : E.I) → S → CTree.{u,v} F D (A e)}
     {dec : ∀ e, A e → E.O e × S} (hh : ∀ e s, is_simple (h e s)) {t u : CTree.{u,v} E C X}
     (htu : t ~ u) (s : S) : interpStateWith h dec t s ~ interpStateWith h dec u s :=
   interp_congr (enc := Prod.mk) (head_interpStateWith h dec) hh t u htu s
 
+@[gcongr]
 public theorem interp_sbisim_eq {h : Handler E (CTree.{u,0} F D)} (hh : ∀ e, is_simple (h e))
     {X : Type u} {t u : CTree.{u,0} E C X} (htu : t ~ u) : interp h t ~ interp h u :=
   interpWith_sbisim_eq hh htu
 
+@[gcongr]
 public theorem interp_state_sbisim_eq {h : Handler E (StateT S (CTree.{u,0} F D))}
     (hh : ∀ e s, is_simple (h e s)) {X : Type u} {t u : CTree.{u,0} E C X}
     (htu : t ~ u) (s : S) : interp_state h t s ~ interp_state h u s :=
   interpStateWith_sbisim_eq hh htu s
 
+@[gcongr]
 public theorem interpL_sbisim_eq {h : Handler E (CTree.{u,0} F D)} (hh : ∀ e, is_simple (h e))
     {t u : CTree.{u,v} E C X} (htu : t ~ u) : interpL h t ~ interpL h u :=
   interpWith_sbisim_eq (fun e => is_simple_lift (hh e)) htu
 
+@[gcongr]
 public theorem interp_stateL_sbisim_eq {h : Handler E (StateT S (CTree.{u,0} F D))}
     (hh : ∀ e s, is_simple (h e s)) {t u : CTree.{u,v} E C X}
     (htu : t ~ u) (s : S) : interp_stateL h t s ~ interp_stateL h u s :=

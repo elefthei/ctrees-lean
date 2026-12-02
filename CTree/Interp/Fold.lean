@@ -119,6 +119,7 @@ theorem trans_translate_inv {l' : Label.{u,v} F} {t : CTree E B X} {u' : CTree F
   case val.ret x => exact ⟨.val x, .stuck, .val x, .val, rfl⟩
 
 /-- `translate` preserves strong bisimulation (Rocq instance `translate_sbisim`). -/
+@[gcongr]
 theorem translate_sbisim {t u : CTree E B X} (h : t ~ u) : translate f t ~ translate f u := by
   revert t u
   coinduction R _ ih

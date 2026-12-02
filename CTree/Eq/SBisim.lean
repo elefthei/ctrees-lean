@@ -12,6 +12,10 @@ related by `L`. `sbisim L` is its greatest fixed point (← `Eq/SBisim.v`).
 
 Rocq `step` on a goal `sbisim L t u` is `sbisim_unfold.2`; on a hypothesis it is
 `sbisim_unfold.1`. Coinduction is the `coinduction R hR CIH` tactic; `step` unfolds `R t u`.
+
+Rocq's `Proper` instances for `~` are `@[gcongr]` rules: `gcongr` reduces a goal to its
+subtrees, and `grw [h]` rewrites with `h : t ~ u` below the tagged operations. `rfl`, `symm` and
+`calc` also work on `~`.
 -/
 
 @[expose] public section
@@ -129,11 +133,16 @@ theorem sbisim_equivalence (hL : Equivalence L) :
     Equivalence (sbisim L : Rel (CTree E C X) (CTree E C X)) :=
   sb_chain_equivalence hL (gfp_chain _)
 
+@[refl]
 theorem sbisim_refl (t : CTree E C X) : t ~ t := (sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩).refl t
+@[symm]
 theorem sbisim_symm {t u : CTree E C X} (h : t ~ u) : u ~ t :=
   (sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩).symm h
 theorem sbisim_trans {t u v : CTree E C X} (h₁ : t ~ u) (h₂ : u ~ v) : t ~ v :=
   (sbisim_equivalence ⟨fun _ => rfl, .symm, .trans⟩).trans h₁ h₂
+
+/-- Lets `calc` chain `~` and `grw` rewrite inside it. -/
+instance : IsTrans (CTree E C X) (sbisim Eq) := ⟨fun _ _ _ => sbisim_trans⟩
 
 /-- Trees with the same transitions are bisimilar. -/
 theorem sbisim_of_trans_iff {t u : CTree E C X} (h : ∀ l t', trans l t t' ↔ trans l u t') :
@@ -452,6 +461,7 @@ section SbProofSystem
 theorem sb_ret {x y : X} (h : x = y) : (pure x : CTree E C X) ~ (pure y : CTree E C X) :=
   sbisim_ret (by subst h; rfl)
 
+@[gcongr]
 theorem sb_vis (e : E.I) {k k' : E.O e → CTree E C Y} (h : ∀ x, k x ~ k' x) :
     CTree.vis e k ~ .vis e k' :=
   vis_chain (gfp_chain _) e h
@@ -461,13 +471,16 @@ theorem sb_guard (t : CTree E C X) : CTree.guard t ~ t := sbisim_guard_l (sbisim
 
 theorem sb_guard_l {t u : CTree E C X} (h : t ~ u) : CTree.guard t ~ u := sbisim_guard_l h
 theorem sb_guard_r {t u : CTree E C X} (h : t ~ u) : t ~ CTree.guard u := sbisim_guard_r h
+@[gcongr]
 theorem sb_guard_lr {t u : CTree E C X} (h : t ~ u) : CTree.guard t ~ .guard u := sbisim_guard h
+@[gcongr]
 theorem sb_step {t u : CTree E C X} (h : t ~ u) : CTree.step t ~ .step u := sbisim_step rfl h
 
 theorem sb_br (ci cj : C.I) (k : C.O ci → CTree E C X) (k' : C.O cj → CTree E C X)
     (h₁ : ∀ x, ∃ y, k x ~ k' y) (h₂ : ∀ y, ∃ x, k x ~ k' y) : CTree.br ci k ~ .br cj k' :=
   sbisim_br ci cj k k' h₁ h₂
 
+@[gcongr]
 theorem sb_br_id (c : C.I) (k k' : C.O c → CTree E C X) (h : ∀ x, k x ~ k' x) :
     CTree.br c k ~ .br c k' :=
   sbisim_br_id c k k' h
@@ -480,9 +493,23 @@ theorem sb_brS (ci cj : C.I) (k : C.O ci → CTree E C X) (k' : C.O cj → CTree
     (h₁ : ∀ x, ∃ y, k x ~ k' y) (h₂ : ∀ y, ∃ x, k x ~ k' y) : CTree.brS ci k ~ .brS cj k' :=
   sbisim_brS ci cj k k' rfl h₁ h₂
 
+@[gcongr]
 theorem sb_brS_id (c : C.I) (k k' : C.O c → CTree E C X) (h : ∀ x, k x ~ k' x) :
     CTree.brS c k ~ .brS c k' :=
   sbisim_brS_id c k k' rfl h
+
+@[gcongr] theorem sb_br' {B₁ : Effect.{u}} [B₁ -< C] (c : B₁.I) {k k' : B₁.O c → CTree E C X}
+    (h : ∀ x, k x ~ k' x) : CTree.br' c k ~ .br' c k' := sb_br_id _ _ _ fun _ => h _
+
+@[gcongr] theorem sb_br2 [B2 -< C] {t t' u u' : CTree E C X} (ht : t ~ t') (hu : u ~ u') :
+    CTree.br2 t u ~ .br2 t' u' := sb_br' _ fun b => by split <;> assumption
+
+@[gcongr] theorem sb_brn [Bn -< C] {n : Nat} {k k' : Fin n → CTree E C X} (h : ∀ i, k i ~ k' i) :
+    CTree.brn n k ~ .brn n k' := sb_br' _ fun _ => h _
+
+/-- The `gcongr` form of `sbisim_clo_bind_eq`: both trees share their branch effect. -/
+@[gcongr] theorem sb_bind {t₁ t₂ : CTree E C X} {k₁ k₂ : X → CTree E C Y} (h₁ : t₁ ~ t₂)
+    (h₂ : ∀ x, k₁ x ~ k₂ x) : t₁ >>= k₁ ~ t₂ >>= k₂ := sbisim_clo_bind_eq h₁ h₂
 
 theorem sb_forever_unfold (k : X → CTree E C X) (i : X) :
     CTree.forever k i ~ k i >>= fun j => .guard (.forever k j) :=

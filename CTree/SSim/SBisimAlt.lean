@@ -1,7 +1,7 @@
 /- SPDX-License-Identifier: MIT -/
 module
 
-public import CTree.Eq.SBisim
+public import CTree.SSim.IterFacts
 
 /-!
 # Alternative strong bisimulation
@@ -197,4 +197,51 @@ theorem step_sb'_vis_id {L : Label.{u,v} E → Label.{u,v} E → Prop}
   · exact ss'_gen_vis_id e k' k h
 
 end Constructors
+
+/-! ## `sbisim' Eq` as a congruence
+
+Each rule is its `~` counterpart carried across `sbisim_sbisim'`. The tags make `rfl`, `symm`,
+`calc`, `gcongr` and `grw` work on `sbisim' Eq` goals. -/
+
+section Congruence
+variable {I : Type (max u v)} {t u w : CTree E C X}
+
+@[refl] theorem sbisim'_refl (t : CTree E C X) : sbisim' Eq t t := sbisim_sbisim'.1 (sbisim_refl t)
+
+@[symm] theorem sbisim'_symm (h : sbisim' Eq t u) : sbisim' Eq u t :=
+  sbisim_sbisim'.1 (sbisim_symm (sbisim_sbisim'.2 h))
+
+theorem sbisim'_trans (h₁ : sbisim' Eq t u) (h₂ : sbisim' Eq u w) : sbisim' Eq t w :=
+  sbisim_sbisim'.1 (sbisim_trans (sbisim_sbisim'.2 h₁) (sbisim_sbisim'.2 h₂))
+
+instance : IsTrans (CTree E C X) (sbisim' Eq) := ⟨fun _ _ _ => sbisim'_trans⟩
+
+@[gcongr] theorem sbisim'_bind {t₁ t₂ : CTree E C X} {k₁ k₂ : X → CTree E C Y}
+    (h₁ : sbisim' Eq t₁ t₂) (h₂ : ∀ x, sbisim' Eq (k₁ x) (k₂ x)) :
+    sbisim' Eq (t₁ >>= k₁) (t₂ >>= k₂) :=
+  sbisim_sbisim'.1 (sb_bind (sbisim_sbisim'.2 h₁) fun x ↦ sbisim_sbisim'.2 (h₂ x))
+
+@[gcongr] theorem sbisim'_vis (e : E.I) {k k' : E.O e → CTree E C X}
+    (h : ∀ x, sbisim' Eq (k x) (k' x)) : sbisim' Eq (.vis e k) (.vis e k') :=
+  sbisim_sbisim'.1 (sb_vis e fun x ↦ sbisim_sbisim'.2 (h x))
+
+@[gcongr] theorem sbisim'_br (c : C.I) {k k' : C.O c → CTree E C X}
+    (h : ∀ x, sbisim' Eq (k x) (k' x)) : sbisim' Eq (.br c k) (.br c k') :=
+  sbisim_sbisim'.1 (sb_br_id c k k' fun x ↦ sbisim_sbisim'.2 (h x))
+
+@[gcongr] theorem sbisim'_brS (c : C.I) {k k' : C.O c → CTree E C X}
+    (h : ∀ x, sbisim' Eq (k x) (k' x)) : sbisim' Eq (.brS c k) (.brS c k') :=
+  sbisim_sbisim'.1 (sb_brS_id c k k' fun x ↦ sbisim_sbisim'.2 (h x))
+
+@[gcongr] theorem sbisim'_step (h : sbisim' Eq t u) : sbisim' Eq (.step t) (.step u) :=
+  sbisim_sbisim'.1 (sb_step (sbisim_sbisim'.2 h))
+
+@[gcongr] theorem sbisim'_guard (h : sbisim' Eq t u) : sbisim' Eq (.guard t) (.guard u) :=
+  sbisim_sbisim'.1 (sb_guard_lr (sbisim_sbisim'.2 h))
+
+@[gcongr] theorem sbisim'_iter {s s' : I → CTree E C (I ⊕ X)}
+    (h : ∀ i, sbisim' Eq (s i) (s' i)) (i : I) : sbisim' Eq (.iter i s) (.iter i s') :=
+  sbisim_sbisim'.1 (sbisim_eq_iter (fun j ↦ sbisim_sbisim'.2 (h j)) i)
+
+end Congruence
 end CTree

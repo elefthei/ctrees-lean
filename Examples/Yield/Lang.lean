@@ -125,27 +125,19 @@ local notation "br₁ " t:max => CTree.brn 1 (fun _ ↦ t)
 private theorem schedule_none {F : Effect.{0}} {n} (v : vec F (n+1)) :
     schedule (n+1) v none ~ yield; (CTree.brn (n+1) fun i ↦ schedule (n+1) v (some i)) := by
   apply sbisim_trans (schedule_unfold v none)
-  apply sb_vis
-  intro _
-  apply sbisim_br_id
-  intro _
-  exact sb_guard _
+  change (yield; CTree.brn (n+1) fun i ↦ .guard (schedule (n+1) v (some i))) ~ _
+  grw [sb_guard]
 
 private theorem schedule_pool_eq {F : Effect.{0}} {n} {v w : vec F n} {i : Option (Fin n)}
     (h : ∀ j, v j = w j) : schedule n v i ~ schedule n w i := by
   rw [funext h]
-  exact sbisim_refl _
 
 private theorem resume_one {F : Effect.{0}} (v : vec F 1) (t : thread F) (h : v 0 = t) :
     schedule 1 v none ~ yield; (CTree.brn 1 fun _ ↦ schedule 1 (fun _ ↦ t) (some 0)) := by
   apply sbisim_trans (schedule_none _)
-  apply sb_vis
-  intro _
-  apply sbisim_br_id
-  rintro ⟨i⟩
+  gcongr with _ i
   rw [Fin.eq_zero i]
-  apply schedule_pool_eq
-  exact Fin.forall_fin_one.mpr h
+  exact schedule_pool_eq (Fin.forall_fin_one.mpr h)
 
 theorem schedule_forks_equ (t1 t2 : stmt) :
     schedule 1 (fun _ ↦ denote_imp (.Fork t1 (.Fork t2 .Skip))) (some 0) ~
@@ -188,9 +180,9 @@ theorem schedule_order' (t1 t1' t2 t2' : thread MemE) (h1 : t1 ~ t1') (h2 : t2 ~
 
 theorem schedule_order'' (t1 t1' t2 t2' : thread MemE) (h1 : t1 ~ t1') (h2 : t2 ~ t2') :
     schedule 2 (cons_vec t1 fun _ ↦ t2) none ~ schedule 2 (cons_vec t2' fun _ ↦ t1') none := by
-  apply sbisim_trans (schedule_none _)
-  apply sbisim_trans _ (sbisim_symm (schedule_none _))
-  exact sb_vis _ fun _ ↦ schedule_order' _ _ _ _ h1 h2
+  grw [schedule_none, schedule_none]
+  gcongr 1
+  exact schedule_order' _ _ _ _ h1 h2
 
 private theorem forks_congr {a a' b b'} (ha : denote_imp a ~ denote_imp a')
     (hb : denote_imp b ~ denote_imp b') :
@@ -198,7 +190,8 @@ private theorem forks_congr {a a' b b'} (ha : denote_imp a ~ denote_imp a')
       interp_concurrency (.Fork b' (.Fork a' .Skip)) := by
   apply sbisim_trans (schedule_forks_equ _ _)
   apply sbisim_trans _ (sbisim_symm (schedule_forks_equ _ _))
-  exact sb_vis _ fun _ ↦ sb_vis _ fun _ ↦ sbisim_guard (schedule_order'' _ _ _ _ hb ha)
+  gcongr
+  exact schedule_order'' _ _ _ _ hb ha
 
 theorem commut_forks (s1 s2 : stmt) :
     interp_concurrency (.Fork s1 (.Fork s2 .Skip)) ~
@@ -227,9 +220,11 @@ theorem br1_guard {F : Effect.{0}} {X : Type 1} (t : CTree.{0,1} F Bn X) :
     CTree.brn 1 (fun _ ↦ t) ~ .guard t :=
   sbisim_br_l _ _ _ ⟨0⟩ fun _ ↦ sbisim_symm (sb_guard t)
 
+@[local gcongr]
 private theorem spawn_congr {t u : completed MemE} (h : t ~ u) : interp_spawn t ~ interp_spawn u :=
   interpL_sbisim_eq (h := handle_spawn) handle_spawn_is_simple h
 
+@[local gcongr]
 private theorem yield_congr {t u : CTree.{0,1} (yieldE ⊕ₑ MemE) Bn PUnit.{2}} (h : t ~ u) :
     interp_yield t ~ interp_yield u :=
   interpL_sbisim_eq (h := handle_yield) handle_yield_is_simple h
@@ -237,36 +232,35 @@ private theorem yield_congr {t u : CTree.{0,1} (yieldE ⊕ₑ MemE) Bn PUnit.{2}
 theorem fork_skip_yield (s : stmt) :
     interp_spawn (interp_concurrency (.Seq .YieldS s)) ~
       interp_spawn (interp_concurrency (.Fork s .Skip)) := by
-  apply sbisim_trans (spawn_congr (yield_equ s))
-  apply sbisim_trans _ (sbisim_symm (spawn_congr (fork_skip_equ s)))
+  grw [yield_equ s, fork_skip_equ s]
   exact sbisim_symm (sb_guard _)
 
 private theorem skip_yield (s : stmt) :
     interp_yield (interp_spawn (interp_concurrency (.Seq .YieldS s))) ~
       interp_yield (interp_spawn (interp_concurrency s)) := by
-  apply sbisim_trans (yield_congr (spawn_congr (yield_equ s)))
   have erase : (CTree.guard (yield; br₁ (interp_concurrency s))) ~
-      (yield; interp_concurrency s) :=
-    sbisim_guard_l (sb_vis _ fun _ ↦ sbisim_trans (br1_guard _) (sb_guard _))
-  apply sbisim_trans (yield_congr (spawn_congr erase))
+      (yield; interp_concurrency s) := by
+    grw [sb_guard, br1_guard, sb_guard]
+  grw [yield_equ s, erase]
   exact sbisim_guard_l (sb_guard _)
 
 theorem yield_yield_fork (s : stmt) :
     interp_yield (interp_spawn (interp_concurrency (.Seq .YieldS (.Seq .YieldS s)))) ~
-      interp_yield (interp_spawn (interp_concurrency (.Fork s .Skip))) :=
-  sbisim_trans (skip_yield _) (yield_congr (fork_skip_yield s))
+      interp_yield (interp_spawn (interp_concurrency (.Fork s .Skip))) := by
+  grw [skip_yield, fork_skip_yield]
 
 theorem spawn_skip (s : stmt) :
     interp_yield (interp_spawn (interp_concurrency (.Fork s .Skip))) ~
-      interp_yield (interp_spawn (interp_concurrency s)) :=
-  sbisim_trans (sbisim_symm (yield_congr (fork_skip_yield s))) (skip_yield s)
+      interp_yield (interp_spawn (interp_concurrency s)) := by
+  grw [← fork_skip_yield, skip_yield]
 
 theorem while_true_unfold_sbisim (s : stmt) :
     denote_imp (.While (.Lit 1) s) ~ (denote_imp s >>= fun _ ↦ denote_imp (.While (.Lit 1) s)) := by
   apply sbisim_trans sbisim_iter_unfold
   change ((denote_imp s >>= fun _ ↦ pure (Sum.inl PUnit.unit)) >>= _) ~ _
   rw [CTree.bind_assoc]
-  exact sbisim_bind_eq _ fun _ ↦ sb_guard _
+  gcongr
+  exact sb_guard _
 
 theorem commut_forks_unfold (s : stmt) :
     interp_concurrency (.Fork (.While (.Lit 1) .YieldS) (.Fork s .Skip)) ~
@@ -302,7 +296,8 @@ theorem fork_assign_assign_equ :
   apply sbisim_trans (schedule_unfold _ _)
   apply sbisim_guard
   apply sbisim_trans (resume_one _ (denote_imp (.Assign "x" (.Lit 2))) rfl)
-  exact sb_vis _ fun _ ↦ sbisim_br_id _ _ _ fun _ ↦ assign_equ
+  gcongr
+  exact assign_equ
 
 theorem alist_add_alist_add (k : var) (v v' : value) (l : env) :
     alist_add k v (alist_add k v' l) = alist_add k v l := by
@@ -311,10 +306,11 @@ theorem alist_add_alist_add (k : var) (v v' : value) (l : env) :
 theorem interp_fork_assign_assign (s : env) :
     interp_imp (.Fork (.Assign "x" (.Lit 2)) (.Assign "x" (.Lit 1))) s ~
       interp_imp (.Assign "x" (.Lit 2)) s := by
-  apply sbisim_trans (interp_stateL_sbisim_eq (h := handle_state) handle_state_is_simple
-    (yield_congr (spawn_congr fork_assign_assign_equ)) s)
-  apply sbisim_trans _ (sbisim_symm (interp_stateL_sbisim_eq (h := handle_state)
-    handle_state_is_simple (yield_congr (spawn_congr assign_equ)) s))
+  unfold interp_imp
+  grw [fork_assign_assign_equ, assign_equ]
+  rotate_left
+  · exact handle_state_is_simple
+  · exact handle_state_is_simple
   repeat apply sbisim_guard_l
   repeat apply sbisim_guard_r
   apply sbisim_br_l (C := Bn) ⟨1⟩ _ _ ⟨0⟩
@@ -323,6 +319,5 @@ theorem interp_fork_assign_assign (s : env) :
   change (CTree.ret (PUnit.unit, alist_add "x" 2 (alist_add "x" 1 s))) ~
     CTree.ret (PUnit.unit, alist_add "x" 2 s)
   rw [alist_add_alist_add]
-  exact sbisim_refl _
 
 end Examples.Yield

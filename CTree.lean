@@ -15,3 +15,5 @@ public import CTree.Misc.Pure
 public import CTree.Misc.Head
 public import CTree.Interp.Fold
 public import CTree.Interp.FoldStateT
+public import CTree.Interp.Recursion
+public import CTree.Interp.RecursionFacts

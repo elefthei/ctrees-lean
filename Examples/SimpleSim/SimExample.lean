@@ -20,14 +20,12 @@ def u' : T := .iter () fun _ ↦
 theorem unfold_t : t ~ .vis true fun _ ↦ .vis false fun _ ↦ t := by
   apply sbisim_trans sbisim_iter_unfold
   change CTree.vis (E := PrintE) true (fun _ ↦ .vis false fun _ ↦ .guard t) ~ _
-  exact sb_vis _ fun _ ↦ sb_vis _ fun _ ↦ sb_guard t
+  grw [sb_guard]
 
 theorem unfold_u : u ~ .br' (B₁ := B2) ⟨⟩ fun b ↦ .vis b.down fun _ ↦ u := by
   apply sbisim_trans sbisim_iter_unfold
-  apply sb_br_id
-  intro b
-  change CTree.vis (E := PrintE) b.down (fun _ ↦ .guard u) ~ _
-  exact sb_vis _ fun _ ↦ sb_guard u
+  change CTree.br' (B₁ := B2) ⟨⟩ (fun b ↦ .vis (E := PrintE) b.down fun _ ↦ .guard u) ~ _
+  grw [sb_guard]
 
 theorem unfold_u' : u' ~ CTree.br2 (CTree.trigger true) (CTree.trigger false) >>= fun _ ↦
     .guard u' := by

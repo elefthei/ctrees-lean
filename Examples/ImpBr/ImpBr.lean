@@ -89,9 +89,8 @@ theorem branch_idem (a : stmt) : ⟦.Branch a a⟧ ~ ⟦a⟧ := br2_idem _
 
 theorem branch_congr (a a' b b' : stmt) (ha : ⟦a⟧ ~ ⟦a'⟧) (hb : ⟦b⟧ ~ ⟦b'⟧) :
     ⟦.Branch a b⟧ ~ ⟦.Branch a' b'⟧ := by
-  apply sbisim_br_id
-  rintro ⟨b⟩
-  cases b <;> assumption
+  change CTree.br2 ⟦a⟧ ⟦b⟧ ~ CTree.br2 ⟦a'⟧ ⟦b'⟧
+  gcongr
 
 theorem branch_block_l (a : stmt) : ⟦.Branch .Block a⟧ ~ ⟦a⟧ := br2_stuck_l _
 
@@ -101,8 +100,10 @@ theorem handle_imp_is_simple : ∀ e s, is_simple (handle_imp e s) := by
   intro e s
   cases e <;> exact is_simple_ret _
 
-theorem branch_block_r_interp (a : stmt) (s : env) : ℑ (.Branch a .Block) s ~ ℑ a s :=
-  interp_state_sbisim_eq (h := handle_imp) handle_imp_is_simple (branch_block_r a) s
+theorem branch_block_r_interp (a : stmt) (s : env) : ℑ (.Branch a .Block) s ~ ℑ a s := by
+  unfold interp_imp
+  grw [branch_block_r]
+  exact handle_imp_is_simple
 
 theorem alist_add_alist_add (k : var) (v v' : value) (l : env) :
     alist_add k v (alist_add k v' l) = alist_add k v l := by

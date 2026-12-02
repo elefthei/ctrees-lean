@@ -68,6 +68,7 @@ private theorem iter_match {R : Rel (CTree E C X) (CTree E C X)} (h : ∀ i, s i
   exact ⟨w, .iter hw, hr⟩
 
 /-- Replacing each loop body by a strongly bisimilar tree preserves the iteration. -/
+@[gcongr]
 theorem sbisim_eq_iter (h : ∀ i, s i ~ s' i) (i : I) : CTree.iter i s ~ CTree.iter i s' := by
   revert i
   coinduction R hR ih

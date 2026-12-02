@@ -57,8 +57,8 @@ private def choices (v : vec E n) : completed E :=
   CTree.brn n fun j ↦ .guard (schedule n v (some j))
 
 private theorem choices_bisim (v : vec E n) :
-    choices v ~ CTree.brn n (fun j ↦ schedule n v (some j)) :=
-  sb_br_id _ _ _ fun _ ↦ sb_guard _
+    choices v ~ CTree.brn n (fun j ↦ schedule n v (some j)) := by
+  grw [choices, sb_guard]
 
 private theorem idle_zero (v : vec E 0) : (schedule 0 v none).head = .ret ⟨⟩ := by
   rw [head_schedule]; rfl

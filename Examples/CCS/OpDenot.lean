@@ -66,12 +66,6 @@ theorem bisimilar_bisim : bisim bisimilar := by
 
 def bisim_model (P : term) (q : ccs) : Prop := model P ~ q
 
-private theorem para_congr {p p' q q' : ccs} (hp : p ~ p') (hq : q ~ q') :
-    para p q ~ para p' q' := ctx_para_t (gfp_chain _) hp hq
-
-private theorem new_congr (c : chan) {p p' : ccs} (h : p ~ p') : new c p ~ new c p' :=
-  ctx_new_st c (gfp_chain _) h
-
 private theorem match_trans {p q p' : ccs} (h : p ~ q) (ht : trans l p p') :
     ∃ q', trans l q q' ∧ p' ~ q' := by
   obtain ⟨_, q', hq, h', rfl⟩ := (sbisim_unfold.1 h).1 _ _ ht
@@ -91,20 +85,20 @@ private theorem model_step {a P P'} (h : step a P P') :
   | SParL _ ih =>
     obtain ⟨q, hq, he⟩ := ih
     obtain ⟨r, hr, h'⟩ := trans_paraL (q := model _) hq
-    exact ⟨r, hr, sbisim_trans h' (para_congr he (sbisim_refl _))⟩
+    exact ⟨r, hr, by grw [h', he]; rfl⟩
   | SParR _ ih =>
     obtain ⟨q, hq, he⟩ := ih
     obtain ⟨r, hr, h'⟩ := trans_paraR (p := model _) hq
-    exact ⟨r, hr, sbisim_trans h' (para_congr (sbisim_refl _) he)⟩
+    exact ⟨r, hr, by grw [h', he]; rfl⟩
   | SPar _ _ ihp ihq =>
     obtain ⟨p, hp, ep⟩ := ihp
     obtain ⟨q, hq, eq⟩ := ihq
     obtain ⟨r, hr, h'⟩ := trans_paraSynch hp hq (are_opposite_op _)
-    exact ⟨r, hr, sbisim_trans h' (para_congr ep eq)⟩
+    exact ⟨r, hr, by grw [h', ep, eq]; rfl⟩
   | SRes _ hc ih =>
     obtain ⟨q, hq, he⟩ := ih
     obtain ⟨r, hr, h'⟩ := trans_new hq ((use_channel_can_comm _ _).1 hc)
-    exact ⟨r, hr, sbisim_trans h' (new_congr _ he)⟩
+    exact ⟨r, hr, by grw [h', he]; rfl⟩
   | SRep _ ih =>
     obtain ⟨q, hq, he⟩ := ih
     obtain ⟨r, hr, h'⟩ := match_trans (sbisim_trans (paraC _ _) (sbisim_symm (unfold_bang' _))) hq
@@ -117,8 +111,8 @@ theorem complete : forward bisim_model := by
   exact ⟨q', hq, sbisim_trans (sbisim_symm he) he'⟩
 
 /-- A fresh copy of the replicated process can be absorbed into the replicated tail. -/
-private theorem absorb_copy (p x : ccs) : parabang (para p x) p ~ parabang x p :=
-  sbisim_trans (ctx_parabang_t (gfp_chain _) (paraC p x) (sbisim_refl p)) (parabang_aux x p)
+private theorem absorb_copy (p x : ccs) : parabang (para p x) p ~ parabang x p := by
+  grw [paraC p x, parabang_aux]
 
 /-- With identical copies, the four replication rules reduce to a solo act or a synchronisation. -/
 private theorem bang_trans_inv {p r : ccs} (h : trans l (bang p) r) :
@@ -144,13 +138,13 @@ private theorem step_model (P : term) {r : ccs} {l} (ht : trans l (model P) r) :
   | ParaT P Q ihp ihq =>
     rcases trans_para_inv ht with ⟨x, hx, hr⟩ | ⟨y, hy, hr⟩ | ⟨x, y, a, b, hx, hy, ho, rfl, hr⟩
     · obtain ⟨P', hs, he⟩ := ihp hx
-      exact ⟨_, .SParL hs, sbisim_trans hr (para_congr he (sbisim_refl _))⟩
+      exact ⟨_, .SParL hs, by grw [hr, he]; rfl⟩
     · obtain ⟨Q', hs, he⟩ := ihq hy
-      exact ⟨_, .SParR hs, sbisim_trans hr (para_congr (sbisim_refl _) he)⟩
+      exact ⟨_, .SParR hs, by grw [hr, he]; rfl⟩
     · obtain ⟨P', hp, ep⟩ := ihp hx
       obtain ⟨Q', hq, eq⟩ := ihq hy
       obtain rfl := opposite_right ho
-      exact ⟨_, .SPar hp hq, sbisim_trans hr (para_congr ep eq)⟩
+      exact ⟨_, .SPar hp hq, by grw [hr, ep, eq]; rfl⟩
   | PlusT P Q ihp ihq =>
     rcases trans_plus_inv ht with ⟨_, hx, rfl⟩ | ⟨_, hy, rfl⟩
     · obtain ⟨P', hs, he⟩ := ihp hx
@@ -160,19 +154,16 @@ private theorem step_model (P : term) {r : ccs} {l} (ht : trans l (model P) r) :
   | RestrictT c P ih =>
     obtain ⟨x, hc, hx, hr⟩ := trans_new_inv ht
     obtain ⟨P', hs, he⟩ := ih hx
-    refine ⟨_, .SRes hs ((use_channel_can_comm _ _).2 ?_), sbisim_trans hr (new_congr c he)⟩
+    refine ⟨_, .SRes hs ((use_channel_can_comm _ _).2 ?_), by grw [hr, he]; rfl⟩
     rwa [ιγ hx]
   | rep P ih =>
     rcases bang_trans_inv ht with ⟨x, hx, hr⟩ | ⟨a, b, x, y, hx, hy, ho, rfl, hr⟩
     · obtain ⟨P', hs, he⟩ := ih hx
-      exact ⟨_, SRep' hs, sbisim_trans hr (sbisim_trans (parabang_eq _ _)
-        (para_congr he (sbisim_refl _)))⟩
+      exact ⟨_, SRep' hs, by grw [hr, parabang_eq, he]; rfl⟩
     · obtain ⟨P', hp, ep⟩ := ih hx
       obtain ⟨Q', hq, eq⟩ := ih hy
       obtain rfl := opposite_right ho
-      refine ⟨_, .SRep (.SPar hp (SRep' hq)), sbisim_trans hr ?_⟩
-      exact sbisim_trans (para_parabang _ _ _)
-        (para_congr ep (sbisim_trans (parabang_eq _ _) (para_congr eq (sbisim_refl _))))
+      exact ⟨_, .SRep (.SPar hp (SRep' hq)), by grw [hr, para_parabang, parabang_eq, ep, eq]; rfl⟩
 
 theorem correct : backward bisim_model := by
   intro P q q' l h hq

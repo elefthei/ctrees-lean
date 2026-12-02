@@ -5,7 +5,7 @@ import CTree
 
 namespace Test
 open CTree CTree.CTree
-open Event (Effect)
+open Event (Effect Handler)
 
 variable {E B : Effect.{0}} {R : Type}
 
@@ -105,8 +105,36 @@ example (t : CTree E B Nat) : t ≲ t := ssim_refl t
 
 example : (CTree.guard (pure 1) : CTree E B Nat) ~ (pure 1 : CTree E B Nat) := sb_guard _
 
-example (t u : CTree E B R) (k : R → CTree E B Nat) (h : t ~ u) :
-    (t >>= k) ~ (u >>= k) := sbisim_clo_bind_eq h fun _ => sbisim_refl _
+/-! `gcongr`, `grw` and `calc` use the registered congruences of `~` and `sbisim' Eq`. -/
+
+example (t u : CTree E B R) (k : R → CTree E B Nat) (h : t ~ u) : (t >>= k) ~ (u >>= k) := by
+  gcongr
+
+example (t u : CTree E B R) (k k' : R → CTree E B Nat) (h : t ~ u) (hk : ∀ x, k x ~ k' x) :
+    (t >>= k) ~ (u >>= k') := by
+  gcongr with x
+  exact hk x
+
+-- `grw` rewrites below `vis`, `step` and `>>=`, with a hypothesis and with a law.
+example (e : E.I) (t u : CTree E B R) (k : R → CTree E B Nat) (h : t ~ u) :
+    CTree.vis e (fun _ => .step (.guard (t >>= k))) ~ .vis e fun _ => .step (u >>= k) := by
+  grw [h, sb_guard]
+
+-- The right-hand side is rewritten by symmetry.
+example (t u : CTree E B2 R) (v : CTree E B2 R) (h : t ~ u) : CTree.br2 v u ~ .br2 v t := by
+  grw [h]
+
+example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
+    CTree.iter i (fun j => .guard (s j)) ~ .iter i s := by
+  grw [sb_guard]
+
+example (t u v : CTree E B R) (h₁ : t ~ u) (h₂ : u ~ v) : CTree.step t ~ .step v :=
+  calc CTree.step t ~ .step u := by gcongr
+    _ ~ .step v := by gcongr
+
+example (t u : CTree E B R) (k : R → CTree E B Nat) (h : sbisim' Eq t u) :
+    sbisim' Eq (CTree.guard (u >>= k)) (.guard (t >>= k)) := by
+  grw [h]
 
 example {I : Type} (i : I) (s : I → CTree E B (I ⊕ Nat)) :
     iter i s ~ s i >>= iterK s := sbisim_iter_unfold
@@ -127,5 +155,65 @@ example (c : B.I) : (spin : CTree E B Nat) ~ (spin_gen c : CTree E B Nat) :=
   sbisim_unfold.2 (isStuck_sb spin_isStuck (spin_gen_isStuck _))
 
 example (t u : CTree E B2 R) : CTree.br2 t u ~ .br2 u t := br2_commut t u
+
+/-! General recursion: `mrec` and `rec` tie the knot of bodies that call themselves. -/
+
+/-- Rocq's even/odd example: `(true, n)` asks whether `n` is even, `(false, n)` whether odd. -/
+private def parity :
+    Handler (callE (Bool × Nat) Bool) (CTree.{0,0} (callE (Bool × Nat) Bool ⊕ₑ E) B)
+  | (b, 0) => pure b
+  | (b, n + 1) => trigger_inl1 (!b, n)
+
+-- Three mutual calls, each a silent restart, then the answer: 3 is not even.
+example : trans (.val (ULift.up false)) (mrec (parity (E := E) (B := B)) (true, 3)) .stuck :=
+  .iter (.guard (.iter (.guard (.iter (.guard (.iter .val))))))
+
+private def sumTo : Nat → CTree.{0,0} (callE Nat Nat ⊕ₑ E) B Nat
+  | 0 => pure 0
+  | n + 1 => call n >>= fun r => pure (r + n + 1)
+
+-- The calls are not tail calls: each caller's continuation runs after its callee returns.
+example : trans (.val (ULift.up 3)) (rec (sumTo (E := E) (B := B)) 2) .stuck :=
+  .iter (.guard (.iter (.guard (.iter .val))))
+
+-- An external event passes through; the residual interpreter sits behind the loop's guard.
+example {D : Effect.{0}} (ctx : Handler D (CTree.{0,0} (D ⊕ₑ E) B)) (e : E.I)
+    (k : E.O e → CTree.{0,0} (D ⊕ₑ E) B Nat) :
+    (interp_mrec ctx (.vis (.inr e) k)).head = .vis e fun x => .guard (interp_mrec ctx (k x)) :=
+  rfl
+
+/-! Facts about general recursion: `rec` answers the calls of its body, and `interp_mrec`
+preserves `~` only when those calls are simple. -/
+
+-- The recursive equation of `sumTo`: the bind law exposes its call, which `rec sumTo n` answers.
+example (n : Nat) : rec (sumTo (E := E) (B := B)) (n + 1) ~
+    rec (sumTo (E := E) (B := B)) n >>= fun r => pure (ULift.up (r.down + n + 1)) := by
+  change interp_mrec sumTo (call n >>= fun r => pure (r + n + 1)) ~ _
+  grw [interp_mrec_bind, call, interp_mrec_trigger]
+  gcongr with r
+  · rfl
+  · exact sbisim_of_head (head_interp_mrec _ _)
+
+-- `grw` rewrites under `interp_mrec` when every call is simple.
+example {D : Effect.{0}} (ctx : Handler D (CTree.{0,0} (D ⊕ₑ E) B))
+    (hh : ∀ d, is_simple (mrec ctx d)) (t u : CTree.{0,0} (D ⊕ₑ E) B R) (h : t ~ u) :
+    interp_mrec ctx t ~ interp_mrec ctx u := by
+  grw [h]
+  exact hh
+
+-- Without that hypothesis the congruence fails: a call with no answers is stuck, yet its body
+-- steps.
+example :
+    let D : Effect.{0} := ⟨PUnit, fun _ => PEmpty⟩
+    let ctx : Handler D (CTree.{0,0} (D ⊕ₑ E) B) := fun _ => .step .stuck
+    let t : CTree.{0,0} (D ⊕ₑ E) B R := .vis (.inl ⟨⟩) nofun
+    let u : CTree.{0,0} (D ⊕ₑ E) B R := .stuck
+    t ~ u ∧ ¬ interp_mrec ctx t ~ interp_mrec ctx u := by
+  intro D ctx t u
+  refine ⟨sbisim_unfold.2 (isStuck_sb (fun _ _ h => ?_) stuck_isStuck), fun h => ?_⟩
+  · obtain ⟨x, -⟩ := trans_vis_inv h
+    exact nomatch x
+  · exact isStuck_sbisim h (fun _ _ h => by cases trans_iff_headStep.1 h) .tau _
+      (.iter (.guard (.iter .step)))
 
 end Test
