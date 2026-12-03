@@ -1,5 +1,4 @@
-/- SPDX-License-Identifier: Apache-2.0 -/
--- Adapted from https://github.com/ISTA-PLV/coinductive @ e9b076be95c23b03577cd3041ce55f20df214a9b
+/- SPDX-License-Identifier: MIT -/
 module
 
 @[expose] public section

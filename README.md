@@ -7,7 +7,8 @@ A `CTree E B X` can perform events from `E`, branch on choices from `B`, and ret
 ## Meta
 
 - Rocq library authors: Nicolas Chappe, Paul He, Ludovic Henrio, Eleftherios Ioannidis, Yannick Zakowski, and Steve Zdancewic.
-- License: [MIT](LICENSE). The indexed effects adapted from [coinductive-lean](https://github.com/ISTA-PLV/coinductive) retain their [Apache-2.0 license](LICENSE-APACHE).
+- Indexed effects and coeffects: [DeepSpec/InteractionTrees](https://github.com/DeepSpec/InteractionTrees).
+- License: [MIT](LICENSE).
 - Lean and Mathlib version: `v4.36.0`.
 - Imports: `import CTree` for choice trees; `import Event` for indexed effects, subeffects, and event handlers alone.
 

@@ -4,8 +4,8 @@ This port covers the choice-tree theory and the eleven example files in
 [vellvm/ctrees](https://github.com/vellvm/ctrees). Paths in the layout table are relative to
 Rocq's `theories/`; the [examples table](#examples) uses `examples/`.
 
-`Event/Effect.lean` adapts indexed effects and subeffects from
-[coinductive-lean](https://github.com/ISTA-PLV/coinductive) @ `e9b076be`.
+The indexed effects, subeffects and event handlers come from the Rocq library
+[DeepSpec/InteractionTrees](https://github.com/DeepSpec/InteractionTrees).
 Choice trees use inductive syntax; the project does not build an interaction-tree coalgebra.
 
 ## Layout
