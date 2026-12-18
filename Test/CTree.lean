@@ -37,21 +37,33 @@ example : trans (.val ((5, 6) : Nat × Nat))
 example {S T : Type} (t : CTree E B R) (k : R → CTree E B S) (h : S → CTree E B T) :
     (t >>= k) >>= h = t >>= fun x => k x >>= h := CTree.bind_assoc _ _ _
 
-/-! The tower tactics operate on Mathlib fixed points. -/
+/-! The tactics of `Coinduction.Tactics`. -/
 
 section Tower
-open CTree.FixedPoint
+open Coinduction
 
 def constB (p : Prop) : Rel Nat Nat →o Rel Nat Nat := OrderHom.const _ fun _ _ => p
 
-example (x y : Nat) : OrderHom.gfp (constB True) x y := by
-  coinduction _ _ _
+example (x y : Nat) : gfp (constB True) x y := by
+  coinduction R _
   trivial
 
-example (x y : Nat) : ¬ OrderHom.gfp (constB False) x y := fun h => gfp_pfp (b := constB False) _ _ h
+example (x y : Nat) : ¬ gfp (constB False) x y := by
+  intro h
+  step at h
+  exact h
 
-example (b : Rel Nat Nat →o Rel Nat Nat) (R : Rel Nat Nat) (hR : Chain b R)
-    (x y : Nat) (h : b R x y) : R x y := by step; exact h
+example (b : Rel Nat Nat →o Rel Nat Nat) (R : Chain b) (x y : Nat) (h : b R x y) : R x y := by
+  step
+  exact h
+
+example (t u : CTree E B Nat) (h : t ~ u) : u ~ t := by
+  revert t u
+  coinduction R H
+  intro t u h
+  step at h
+  exact ⟨fun l u' hu => let ⟨l', t', ht, h', hl⟩ := h.2 l u' hu; ⟨l', t', ht, H _ _ h', hl.symm⟩,
+    fun l t' ht => let ⟨l', u', hu, h', hl⟩ := h.1 l t' ht; ⟨l', u', hu, H _ _ h', hl.symm⟩⟩
 
 end Tower
 

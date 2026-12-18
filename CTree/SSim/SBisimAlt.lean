@@ -15,7 +15,7 @@ universe u v
 
 namespace CTree
 open Event (Effect)
-open CTree.FixedPoint
+open Coinduction
 
 variable {E F C D : Effect.{u}} {X Y : Type (max u v)}
 
@@ -66,7 +66,7 @@ def sb' (L : Label.{u,v} E → Label.{u,v} F → Prop) :
 
 /-- Alternative strong bisimilarity requires both directions at the root. -/
 def sbisim' (L : Label.{u,v} E → Label.{u,v} F → Prop) (t : CTree E C X) (u : CTree F D Y) :
-    Prop := ∀ side, (sb' L).gfp side t u
+    Prop := ∀ side, gfp (sb' L) side t u
 
 section Equivalence
 variable {L : Label.{u,v} E → Label.{u,v} F → Prop}
@@ -116,19 +116,26 @@ theorem sbisim_sbisim' : sbisim L t u ↔ sbisim' L t u := by
       cases s
       · exact (sbisim_unfold.1 h).2
       · exact (sbisim_unfold.1 h).1
-    have post : Q ≤ sb' L Q := by
-      intro s t u h
-      constructor <;> rintro rfl
-      · exact ss'_gen_mon (fun _ _ ↦ both) le_rfl (ss'_gen_of_ss h)
-      · exact ss'_gen_mon (fun _ _ ↦ both) le_rfl (ss'_gen_of_ss h)
-    exact fun h s ↦ (sb' L).le_gfp post s t u (both h s)
-  · apply (sb L).le_gfp (a := sbisim' L)
+    suffices ∀ s t u, Q s t u → gfp (sb' L) s t u from fun h s ↦ this s t u (both h s)
+    coinduction R H
+    intro s t u h
+    have hR {t u} (h : sbisim L t u) s : R s t u := H s t u (both h s)
+    constructor <;> rintro rfl
+    · exact ss'_gen_mon (fun _ _ ↦ hR) (H true) (ss'_gen_of_ss h)
+    · exact ss'_gen_mon (fun _ _ ↦ hR) (fun _ _ ↦ H false _ _) (ss'_gen_of_ss h)
+  · revert t u
+    coinduction R H
     intro t u h
     constructor
-    · apply ss_of_ss'_gen (S := (sb' L).gfp true) _ t u (h true)
-      exact fun _ _ ht ↦ (gfp_pfp (b := sb' L) true _ _ ht).1 rfl
-    · apply ss_of_ss'_gen (S := flip ((sb' L).gfp false)) _ u t (h false)
-      exact fun _ _ hu ↦ (gfp_pfp (b := sb' L) false _ _ hu).2 rfl
+    · refine (ss L).mono (fun _ _ ↦ H) _ _ (ss_of_ss'_gen (S := gfp (sb' L) true) ?_ t u (h true))
+      intro _ _ ht
+      step at ht
+      exact ht.1 rfl
+    · refine (ss (flip L)).mono (fun _ _ ↦ H) _ _
+        (ss_of_ss'_gen (S := flip (gfp (sb' L) false)) ?_ u t (h false))
+      intro _ _ hu
+      step at hu
+      exact hu.2 rfl
 
 end Equivalence
 

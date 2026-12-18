@@ -10,7 +10,7 @@ namespace CTree
 open Event (Effect Handler Subeffect)
 
 section Translate
-open FixedPoint CTree
+open CTree
 universe u v
 variable {E F B : Effect.{u}} {X Y I : Type (max u v)}
 
@@ -122,7 +122,7 @@ theorem trans_translate_inv {l' : Label.{u,v} F} {t : CTree E B X} {u' : CTree F
 @[gcongr]
 theorem translate_sbisim {t u : CTree E B X} (h : t ~ u) : translate f t ~ translate f u := by
   revert t u
-  coinduction R _ ih
+  coinduction R ih
   intro t u h
   constructor
   · intro l' a' ha

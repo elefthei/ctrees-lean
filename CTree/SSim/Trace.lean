@@ -9,7 +9,7 @@ public import Mathlib.Data.Seq.Defs
 @[expose] public section
 universe u v
 namespace CTree
-open FixedPoint
+open Coinduction
 open Event (Effect)
 variable {E C D : Effect.{u}} {X Y : Type (max u v)}
 
@@ -26,7 +26,7 @@ def htr : Rel (Trace.{u,v} E) (CTree E C X) →o Rel (Trace.{u,v} E) (CTree E C 
     · obtain ⟨a, ha, hr⟩ := ht
       exact ⟨a, ha, h _ _ hr⟩
 
-def has_trace : Rel (Trace.{u,v} E) (CTree E C X) := OrderHom.gfp htr
+def has_trace : Rel (Trace.{u,v} E) (CTree E C X) := gfp htr
 
 def tracincl (t : CTree.{u,v} E C X) (t' : CTree.{u,v} E D Y) : Prop :=
   ∀ s, has_trace s t → has_trace s t'
@@ -36,12 +36,12 @@ def traceq (t : CTree.{u,v} E C X) (t' : CTree.{u,v} E D Y) : Prop :=
 
 theorem has_trace_unfold {s : Trace.{u,v} E} {t : CTree E C X} :
     has_trace s t ↔ htr has_trace s t :=
-  ⟨gfp_pfp (b := htr) s t, b_chain (gfp_chain htr) s t⟩
+  ⟨fun h ↦ by step at h; exact h, fun h ↦ by step; exact h⟩
 
 theorem ssim_tracincl {t t' : CTree.{u,v} E C X} (h : t ≲ t') : tracincl t t' := by
   unfold tracincl
   revert t t'
-  coinduction R _ ih
+  coinduction R ih
   intro t t' h s hs
   have ht := has_trace_unfold.1 hs
   change (match s.destruct with

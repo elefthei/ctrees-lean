@@ -7,7 +7,7 @@ public import Examples.CCS.Denotation.Para
 
 @[expose] public section
 namespace Examples.CCS
-open CTree FixedPoint
+open CTree Coinduction
 open scoped CCSNotationsSem
 
 private abbrev roots (p q : ccs) (b : Bool) : ccs := if b then p else q
@@ -79,56 +79,53 @@ private abbrev Arrives (l : Label ActionE) (p r : ccs) := ∃ t, trans l p t ∧
 private abbrev Reply (R : Rel ccs ccs) (l : Label ActionE) (p r : ccs) :=
   ∃ t, trans l p t ∧ R r t
 
-private theorem answer {R : Rel ccs ccs} (hR : Chain (sb Eq) R) {p s t r : ccs} {l}
+private theorem answer (R : Chain (sb Eq)) {p s t r : ccs} {l}
     (ht : Arrives l p t) (hs : s ~ r) (h : R r t) : Reply R l p s := by
   obtain ⟨u, hu, hut⟩ := ht
-  exact ⟨u, hu, sbisim_clos_sb hR _ _ _ _ hs h (sbisim_symm hut)⟩
+  exact ⟨u, hu, sbisim_clos_sb R _ _ _ _ hs h (sbisim_symm hut)⟩
 
-private theorem two_sides {R : Rel ccs ccs} (hR : Chain (sb Eq) R) {p q}
+private theorem two_sides (R : Chain (sb Eq)) {p q}
     (hf : ∀ l r, trans l p r → Reply R l q r) (hb : ∀ l r, trans l q r → Reply R l p r) :
     sb Eq R p q := by
   refine ⟨fun l r h ↦ ?_, fun l r h ↦ ?_⟩
   · obtain ⟨s, hs, hrs⟩ := hf l r h
     exact ⟨l, s, hs, hrs, rfl⟩
   · obtain ⟨s, hs, hrs⟩ := hb l r h
-    exact ⟨l, s, hs, sb_chain_symm (fun _ _ h ↦ h.symm) hR _ _ hrs, rfl⟩
+    exact ⟨l, s, hs, sb_chain_symm (fun _ _ h ↦ h.symm) R _ _ hrs, rfl⟩
 
 private theorem transfer {R : Rel ccs ccs} {p q r : ccs} {l}
     (hp : sb Eq R p q) (hr : trans l p r) : Reply R l q r := by
   obtain ⟨_, s, hs, hrs, rfl⟩ := hp.1 _ _ hr
   exact ⟨s, hs, hrs⟩
 
-theorem ctx_parabang_t {R : Rel ccs ccs} (hR : Chain (sb Eq) R) {p p' q q'} :
+theorem ctx_parabang_t (R : Chain (sb Eq)) {p p' q q'} :
     R p p' → R q q' → R (parabang p q) (parabang p' q') := by
-  let congr (R : Rel ccs ccs) := ∀ {p p' q q'}, R p p' → R q q' →
-    R (parabang p q) (parabang p' q')
-  apply tower (P := congr) _ _ R hR
-  · intro T hT p p' q q' hp hq
-    exact Rel.sInf_apply.2 fun S hS ↦ hT S hS (Rel.sInf_apply.1 hp _ hS) (Rel.sInf_apply.1 hq _ hS)
-  · intro S hS ih
-    have sim {p p' q q' : ccs} (hp : sb Eq S p p') (hq : sb Eq S q q')
-        (l) (r) (hr : trans l (parabang p q) r) : Reply S l (parabang p' q') r := by
-      have hp₀ := b_chain hS _ _ hp
-      have hq₀ := b_chain hS _ _ hq
-      rcases trans_parabang_inv hr with ⟨u, hu, he⟩ | ⟨v, hv, he⟩ |
-        ⟨a, b, u, v, hu, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
-      · obtain ⟨u', hu', huu⟩ := transfer hp hu
-        exact answer hS (trans_parabangL hu') he (ih huu hq₀)
-      · obtain ⟨v', hv', hvv⟩ := transfer hq hv
-        exact answer hS (trans_parabangR hv') he (ih (ctx_para_t hS hp₀ hvv) hq₀)
-      · obtain ⟨u', hu', huu⟩ := transfer hp hu
-        obtain ⟨v', hv', hvv⟩ := transfer hq hv
-        exact answer hS (trans_parabangSL hop hu' hv') he (ih (ctx_para_t hS huu hvv) hq₀)
-      · obtain ⟨u', hu', huu⟩ := transfer hq hu
-        obtain ⟨v', hv', hvv⟩ := transfer hq hv
-        exact answer hS (trans_parabangSR hop hu' hv') he
-          (ih (ctx_para_t hS hp₀ (ctx_para_t hS huu hvv)) hq₀)
-    intro p p' q q' hp hq
-    have sym := sb_chain_symm (fun _ _ h ↦ h.symm) hS.step
-    exact two_sides hS (sim hp hq) (sim (sym _ _ hp) (sym _ _ hq))
+  revert p p' q q'
+  tower induction
+  intro ih
+  have sim {p p' q q' : ccs} (hp : sb Eq R p p') (hq : sb Eq R q q')
+      (l) (r) (hr : trans l (parabang p q) r) : Reply R l (parabang p' q') r := by
+    have hp₀ := b_chain R _ _ hp
+    have hq₀ := b_chain R _ _ hq
+    rcases trans_parabang_inv hr with ⟨u, hu, he⟩ | ⟨v, hv, he⟩ |
+      ⟨a, b, u, v, hu, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
+    · obtain ⟨u', hu', huu⟩ := transfer hp hu
+      exact answer R (trans_parabangL hu') he (ih huu hq₀)
+    · obtain ⟨v', hv', hvv⟩ := transfer hq hv
+      exact answer R (trans_parabangR hv') he (ih (ctx_para_t R hp₀ hvv) hq₀)
+    · obtain ⟨u', hu', huu⟩ := transfer hp hu
+      obtain ⟨v', hv', hvv⟩ := transfer hq hv
+      exact answer R (trans_parabangSL hop hu' hv') he (ih (ctx_para_t R huu hvv) hq₀)
+    · obtain ⟨u', hu', huu⟩ := transfer hq hu
+      obtain ⟨v', hv', hvv⟩ := transfer hq hv
+      exact answer R (trans_parabangSR hop hu' hv') he
+        (ih (ctx_para_t R hp₀ (ctx_para_t R huu hvv)) hq₀)
+  intro p p' q q' hp hq
+  have sym := sb_chain_symm (fun _ _ h ↦ h.symm) R.next
+  exact two_sides R (sim hp hq) (sim (sym _ _ hp) (sym _ _ hq))
 
 @[gcongr] theorem parabang_congr {p p' q q' : ccs} (hp : p ~ p') (hq : q ~ q') :
-    parabang p q ~ parabang p' q' := ctx_parabang_t (gfp_chain _) hp hq
+    parabang p q ~ parabang p' q' := ctx_parabang_t (Chain.gfp _) hp hq
 
 /-- Replace a symbolic target by a bisimilar one when composing transition rules. -/
 private theorem Arrives.toTarget {p r s : ccs} {l} (h : Arrives l p r) (he : r ~ s) :
@@ -164,49 +161,49 @@ private theorem regroup_res {t p q : ccs} (h : t ~ p ∥ q) (r : ccs) :
 
 theorem para_parabang (p q r : ccs) : parabang (p ∥ q) r ~ p ∥ parabang q r := by
   revert p q r
-  coinduction R hR ih
+  coinduction R ih
   intro p q z
-  apply two_sides hR
+  apply two_sides R
   · intro l s h
     rcases trans_parabang_inv h with ⟨t, ht, he⟩ | ⟨v, hv, he⟩ |
       ⟨a, b, t, v, ht, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨v, hv, et⟩ |
         ⟨u, v, a, b, hu, hv, hop, rfl, et⟩
-      · exact answer hR (trans_paraL hu) (by grw [he, et]) (ih u q z)
-      · exact answer hR (Arrives.parR (trans_parabangL hv)) (by grw [he, et]) (ih p v z)
-      · exact answer hR (Arrives.parSync (trans_parabangL hv) hu hop)
+      · exact answer R (trans_paraL hu) (by grw [he, et]) (ih u q z)
+      · exact answer R (Arrives.parR (trans_parabangL hv)) (by grw [he, et]) (ih p v z)
+      · exact answer R (Arrives.parSync (trans_parabangL hv) hu hop)
           (by grw [he, et]) (ih u v z)
-    · exact answer hR (Arrives.parR (trans_parabangR hv))
+    · exact answer R (Arrives.parR (trans_parabangR hv))
         (by grw [he, regroup p q v]) (ih p (q ∥ v) z)
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨u, hu, et⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
-      · exact answer hR (Arrives.parSync (trans_parabangR hv) hu hop)
+      · exact answer R (Arrives.parSync (trans_parabangR hv) hu hop)
           (by grw [he, regroup_res et v]) (ih u (q ∥ v) z)
-      · exact answer hR (Arrives.parR (trans_parabangSL hop hu hv))
+      · exact answer R (Arrives.parR (trans_parabangSL hop hu hv))
           (by grw [he, regroup_res et v]) (ih p (u ∥ v) z)
       · cases bad
-    · exact answer hR (Arrives.parR (trans_parabangSR hop hu hv))
+    · exact answer R (Arrives.parR (trans_parabangSR hop hu hv))
         (by grw [he, regroup p q (u ∥ v)]) (ih p (q ∥ (u ∥ v)) z)
   · intro l s h
-    have back (x y : ccs) := sb_chain_symm (fun _ _ h ↦ h.symm) hR _ _ (ih x y z)
+    have back (x y : ccs) := sb_chain_symm (fun _ _ h ↦ h.symm) R _ _ (ih x y z)
     rcases trans_para_inv h with ⟨u, hu, he⟩ | ⟨t, ht, he⟩ |
       ⟨u, t, a, b, hu, ht, hop, rfl, he⟩
-    · exact answer hR (Arrives.pbL (trans_paraL hu)) he (back u q)
+    · exact answer R (Arrives.pbL (trans_paraL hu)) he (back u q)
     · rcases trans_parabang_inv ht with ⟨v, hv, et⟩ | ⟨v, hv, et⟩ |
         ⟨a, b, u, v, hu, hv, hop, rfl, et⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, et⟩
-      · exact answer hR (Arrives.pbL (trans_paraR hv))
+      · exact answer R (Arrives.pbL (trans_paraR hv))
           (by grw [he, et]) (back p v)
-      · exact answer hR (Arrives.toTarget (trans_parabangR hv) (by grw [regroup p q v]))
+      · exact answer R (Arrives.toTarget (trans_parabangR hv) (by grw [regroup p q v]))
           (by grw [he, et]) (back p (q ∥ v))
-      · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
+      · exact answer R (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
           (by grw [regroup p u v])) (by grw [he, et]) (back p (u ∥ v))
-      · exact answer hR
+      · exact answer R
           (Arrives.toTarget (trans_parabangSR hop hu hv) (by grw [regroup p q (u ∥ v)]))
           (by grw [he, et]) (back p (q ∥ (u ∥ v)))
     · rcases trans_parabang_inv ht with ⟨v, hv, et⟩ | ⟨v, hv, et⟩ |
         ⟨_, _, _, _, _, _, _, bad, _⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
-      · exact answer hR (Arrives.pbL (trans_paraSynch hu hv hop))
+      · exact answer R (Arrives.pbL (trans_paraSynch hu hv hop))
           (by grw [he, et]) (back u v)
-      · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraL hu) hv hop)
+      · exact answer R (Arrives.toTarget (Arrives.pbSync (trans_paraL hu) hv hop)
           (by grw [regroup u q v])) (by grw [he, et]) (back u (q ∥ v))
       · cases bad
       · cases bad
@@ -216,36 +213,36 @@ private theorem swap_tail (p q r : ccs) : (p ∥ q) ∥ r ~ (p ∥ r) ∥ q :=
 
 theorem parabang_aux (p q : ccs) : parabang (p ∥ q) q ~ parabang p q := by
   revert p q
-  coinduction R hR ih
+  coinduction R ih
   intro p q
-  have same := sb_chain_refl (fun _ ↦ rfl) hR
-  apply two_sides hR
+  have same := sb_chain_refl (fun _ ↦ rfl) R
+  apply two_sides R
   · intro l s h
     rcases trans_parabang_inv h with ⟨t, ht, he⟩ | ⟨v, hv, he⟩ |
       ⟨a, b, t, v, ht, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨v, hv, et⟩ |
         ⟨u, v, a, b, hu, hv, hop, rfl, et⟩
-      · exact answer hR (trans_parabangL hu) (by grw [he, et]) (ih u q)
-      · exact answer hR (trans_parabangR hv) (by grw [he, et]) (same _)
-      · exact answer hR (trans_parabangSL hop hu hv) (by grw [he, et]) (same _)
-    · exact answer hR (trans_parabangR hv) (by grw [he, swap_tail p q v]) (ih (p ∥ v) q)
+      · exact answer R (trans_parabangL hu) (by grw [he, et]) (ih u q)
+      · exact answer R (trans_parabangR hv) (by grw [he, et]) (same _)
+      · exact answer R (trans_parabangSL hop hu hv) (by grw [he, et]) (same _)
+    · exact answer R (trans_parabangR hv) (by grw [he, swap_tail p q v]) (ih (p ∥ v) q)
     · rcases trans_para_inv ht with ⟨u, hu, et⟩ | ⟨u, hu, et⟩ | ⟨_, _, _, _, _, _, _, bad, _⟩
-      · exact answer hR (trans_parabangSL hop hu hv)
+      · exact answer R (trans_parabangSL hop hu hv)
           (by grw [he, et, swap_tail u q v])
           (ih (u ∥ v) q)
-      · exact answer hR (trans_parabangSR hop hu hv) (by grw [he, regroup_res et v])
+      · exact answer R (trans_parabangSR hop hu hv) (by grw [he, regroup_res et v])
           (same _)
       · cases bad
-    · exact answer hR (trans_parabangSR hop hu hv) (by grw [he, swap_tail p q (u ∥ v)])
+    · exact answer R (trans_parabangSR hop hu hv) (by grw [he, swap_tail p q (u ∥ v)])
         (ih (p ∥ (u ∥ v)) q)
   · intro l s h
     rcases trans_parabang_inv h with ⟨u, hu, he⟩ | ⟨v, hv, he⟩ |
       ⟨a, b, u, v, hu, hv, hop, rfl, he⟩ | ⟨a, b, u, v, hu, hv, hop, rfl, he⟩
-    · exact answer hR (Arrives.pbL (trans_paraL hu)) he
-        (sb_chain_symm (fun _ _ h ↦ h.symm) hR _ _ (ih u q))
-    · exact answer hR (Arrives.pbL (trans_paraR hv)) he (same _)
-    · exact answer hR (Arrives.pbL (trans_paraSynch hu hv hop)) he (same _)
-    · exact answer hR (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
+    · exact answer R (Arrives.pbL (trans_paraL hu)) he
+        (sb_chain_symm (fun _ _ h ↦ h.symm) R _ _ (ih u q))
+    · exact answer R (Arrives.pbL (trans_paraR hv)) he (same _)
+    · exact answer R (Arrives.pbL (trans_paraSynch hu hv hop)) he (same _)
+    · exact answer R (Arrives.toTarget (Arrives.pbSync (trans_paraR hu) hv hop)
         (by grw [regroup p u v])) he (same _)
 
 theorem parabang_eq (p q : ccs) : parabang p q ~ p ∥ bang q :=

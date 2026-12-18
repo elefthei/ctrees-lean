@@ -8,7 +8,7 @@ public import CTree.Misc.Head
 
 @[expose] public section
 namespace Examples.CCS
-open Event CTree FixedPoint
+open Event CTree
 
 @[implicit_reducible] def ActionE : Effect.{0} := ⟨action, fun _ ↦ Unit⟩
 abbrev ccsC : Effect.{0} := B2
@@ -328,17 +328,17 @@ theorem trans_parabangAt_iff {P Q : ccs} {s : Pool Bool} {l : Label.{0,0} Action
 
 theorem run_leaf (base : ι → ccs) (i : ι) : ∀ p : ccsPath,
     Pool.run base (.leaf i p) ~ (base i).after p := by
-  coinduction R hR ih
+  coinduction R ih
   intro p
   constructor
   · intro l r hr
     obtain ⟨s', hm, rfl⟩ := trans_run_iff.1 hr
     obtain ⟨q, rfl, hq⟩ := move_leaf_inv hm
-    exact ⟨l, _, hq, sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih q) (sbisim_refl _), rfl⟩
+    exact ⟨l, _, hq, sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih q) (sbisim_refl _), rfl⟩
   · intro l r hr
     obtain ⟨q, hq, rfl⟩ := move_leaf (base := base) (i := i) (p := p) hr
     exact ⟨l, _, trans_run_iff.2 ⟨_, hq, rfl⟩,
-      sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih q) (sbisim_refl _), rfl⟩
+      sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih q) (sbisim_refl _), rfl⟩
 
 /-- A bisimilar subpool may be used as a single leaf on either side. -/
 inductive Pool.Matches (base : ι → ccs) (base' : κ → ccs) : Pool ι → Pool κ → Prop
@@ -380,19 +380,19 @@ private theorem Pool.Matches.move {s t} (h : Pool.Matches base base' s t) {s' l}
       exact ⟨_, move_par_iff.2 (.inr (.inr ⟨_, _, a, b, hv, hw, hop, rfl, rfl⟩)), .par he hf⟩
 
 theorem run_congr : ∀ {s t}, Pool.Matches base base' s t → Pool.run base s ~ Pool.run base' t := by
-  coinduction R hR ih
+  coinduction R ih
   intro s t h
   constructor
   · intro l r hr
     obtain ⟨s', hm, rfl⟩ := trans_run_iff.1 hr
     obtain ⟨t', ht, he⟩ := h.move hm
     exact ⟨l, _, trans_run_iff.2 ⟨_, ht, rfl⟩,
-      sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih he) (sbisim_symm (sb_guard _)), rfl⟩
+      sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih he) (sbisim_symm (sb_guard _)), rfl⟩
   · intro l r hr
     obtain ⟨t', hm, rfl⟩ := trans_run_iff.1 hr
     obtain ⟨s', hs, he⟩ := h.swap.move hm
     exact ⟨l, _, trans_run_iff.2 ⟨_, hs, rfl⟩,
-      sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih he.swap) (sbisim_symm (sb_guard _)), rfl⟩
+      sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih he.swap) (sbisim_symm (sb_guard _)), rfl⟩
 
 theorem run_par (base : ι → ccs) (s t : Pool ι) :
     Pool.run base (.par s t) ~ para (Pool.run base s) (Pool.run base t) := by
@@ -431,16 +431,16 @@ theorem parabangAt_congr {P Q P' Q' : ccs} {s t : Pool Bool}
     parabangAt P Q s ~ parabangAt P' Q' t := by
   suffices ∀ {s t}, Pool.Matches (pairBase P Q) (pairBase P' Q') s t →
         parabangAt P Q s ~ parabangAt P' Q' t from this (.atom hs)
-  coinduction R hR ih
+  coinduction R ih
   intro s t h
   constructor
   · intro l r hr
     obtain ⟨s', t', rfl, ht, he⟩ := match_parabang h hq hr
-    exact ⟨l, _, ht, sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih he) (sbisim_symm (sb_guard _)), rfl⟩
+    exact ⟨l, _, ht, sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih he) (sbisim_symm (sb_guard _)), rfl⟩
   · intro l r hr
     obtain ⟨t', s', rfl, ht, he⟩ := match_parabang h.swap (sbisim_symm hq) hr
     exact ⟨l, _, ht,
-      sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih he.swap) (sbisim_symm (sb_guard _)), rfl⟩
+      sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih he.swap) (sbisim_symm (sb_guard _)), rfl⟩
 
 theorem parabangAt_run (P Q : ccs) (s : Pool Bool) :
     parabangAt P Q s ~ parabang (Pool.run (fun b : Bool ↦ if b then P else Q) s) Q := by

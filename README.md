@@ -50,8 +50,11 @@ Lean's `=` compares syntax. For example, `spin ≠ .guard spin`, although the tw
 same labelled transitions. Schedulers use `head` to find the next non-loop constructor and its
 children. In proofs, `Exposes t o` expresses that observation; `exposes_iff_head` connects the two.
 
-Strong bisimulation (`~`) compares labelled transitions. The port defines it with Mathlib's
-`OrderHom.gfp` in place of Rocq's Coinduction library. For example, a hidden choice between two
-copies of `t` satisfies `br2 t t ~ t`, while a visible choice retains a step: `brS2 t t ~ step t`.
+Strong bisimulation (`~`) compares labelled transitions. It is a greatest fixed point from
+[coinduction4lean](https://github.com/rogerburtonpatel/coinduction4lean), a port of
+[Pous's coinduction library](https://github.com/damien-pous/coinduction) with its tactics
+(`coinduction`, `step`, `accumulate`, `tower induction`, `symmetric`). For example, a hidden
+choice between two copies of `t` satisfies `br2 t t ~ t`, while a visible choice retains a step:
+`brS2 t t ~ step t`.
 
 See the [porting notes](PORTING.md) for the correspondence between Rocq and Lean files.

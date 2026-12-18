@@ -24,3 +24,8 @@ globs = ["Examples.+"]
 name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.36.0"
+
+[[require]]
+name = "coinduction"
+git = "https://github.com/rogerburtonpatel/coinduction4lean"
+rev = "main"

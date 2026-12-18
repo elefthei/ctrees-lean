@@ -10,7 +10,7 @@ universe u v
 
 namespace CTree
 open Event (Effect)
-open CTree.FixedPoint
+open Coinduction
 
 variable {E C : Effect.{u}} {I X : Type (max u v)} {s s' : I → CTree.{u,v} E C (I ⊕ X)}
 
@@ -71,15 +71,15 @@ private theorem iter_match {R : Rel (CTree E C X) (CTree E C X)} (h : ∀ i, s i
 @[gcongr]
 theorem sbisim_eq_iter (h : ∀ i, s i ~ s' i) (i : I) : CTree.iter i s ~ CTree.iter i s' := by
   revert i
-  coinduction R hR ih
+  coinduction R ih
   intro i
-  have reflR := sb_chain_refl (fun _ ↦ rfl) hR
+  have reflR := sb_chain_refl (fun _ ↦ rfl) R
   have next (a b : CTree E C (I ⊕ X)) (hab : a ~ b) :
       R (a >>= CTree.iterK s) (b >>= CTree.iterK s') := by
-    apply sb_chain_bind_eq hR hab
+    apply sb_chain_bind_eq R hab
     intro z
     cases z with
-    | inl j => exact sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih j) (sbisim_symm (sb_guard _))
+    | inl j => exact sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih j) (sbisim_symm (sb_guard _))
     | inr r => exact reflR _
   constructor
   · intro l v hv

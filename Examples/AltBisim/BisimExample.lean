@@ -8,7 +8,7 @@ public import CTree.SSim.IterFacts
 
 @[expose] public section
 namespace Examples.AltBisim
-open Event CTree FixedPoint
+open Event CTree
 
 @[implicit_reducible] def PrintE : Effect.{0} := ⟨Bool, fun _ ↦ PUnit⟩
 abbrev T := CTree.{0,0} PrintE B2 PEmpty
@@ -37,7 +37,7 @@ theorem unfold_u : u ~ CTree.br2 (CTree.trigger true >>= fun _ ↦ u) u := by
 theorem bisim_t_u : t ~ u := by
   apply sbisim_sbisim'.2
   unfold sbisim'
-  coinduction R hR ih
+  coinduction R ih
   intro side
   apply step_sb'_br (exposes_iff_head.2 rfl) (exposes_iff_head.2 rfl)
   · rintro ⟨b⟩
