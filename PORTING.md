@@ -13,7 +13,7 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
 | Rocq | Lean |
 |---|---|
 | `Core/{Utils,Index,CTreeDefinitions}.v` | `CTree/Core/{Utils,Index,Definitions}.lean` |
-| `coinduction` library (`tower.v`, `rel.v`) | `CTree/Eq/FixedPoint.lean` (proof rules over `Mathlib.Order.FixedPoints`) |
+| `coinduction` library | dependency [coinduction4lean](https://github.com/rogerburtonpatel/coinduction4lean) (namespace `Coinduction`) |
 | `Eq/{Equ,Shallow}.v` | Native `=` on syntax and observations in `CTree/Core/Definitions.lean` |
 | `Eq/{Trans,SBisim}.v` | `CTree/Eq/{Trans,SBisim}.lean` (strong transitions and bisimulation) |
 | `Eq/{SSim,Trace,Visible,IterFacts}.v` | `CTree/SSim/{SSim,Trace,Visible,IterFacts}.lean` |
@@ -37,9 +37,11 @@ Choice trees use inductive syntax; the project does not build an interaction-tre
 - Use `=` on tree constructors. For a finite derivation of the next non-loop node use
   `Exposes`; for executable schedulers use `head`. By `exposes_iff_head` these identify
   the same node, including its residual trees. Neither `trans` nor `Exposes` runs `head`.
-- `ss L` is the forward simulation operator; `sbisim L := OrderHom.gfp (sb L)` checks both
-  directions. `~` specialises it to equal labels and is scoped to `CTree`. With `coinduction R hR CIH`, leave the arguments and
-  hypotheses of the coinductive statement quantified in the goal (`∀ t u, P t u → t ~ u`).
+- `ss L` is the forward simulation operator; `sbisim L := gfp (sb L)` checks both
+  directions. `~` specialises it to equal labels and is scoped to `CTree`. The tactics are
+  Rocq's: `coinduction R H`, `step`, `step at h`, `accumulate`, `tower induction`. Leave the
+  arguments and hypotheses of the coinductive statement quantified in the goal
+  (`∀ t u, P t u → t ~ u`). Chain elements are `R : Chain b`, applied through a coercion.
 - Iteration guards back edges. `spinS`, `spinS_gen`, and `iterS` have a `guard` after each `step`
   on a back edge. Its observed head records that guard; `~` ignores it.
 - Effects are `Event.Effect` (`I`, `O`); `Event.Handler E M` sends each `e : E.I` to `M (E.O e)`.
@@ -96,7 +98,7 @@ When comparing statements across the two ports:
 3. There are no `Proper` instances for `equ` or lemmas solely for unfolding a cofixpoint up to
    `≅`. Use the explicit `~` unfolding lemmas, or `head_schedule` for the scheduler observation.
 4. A `Proper` instance over a bisimulation approximant becomes a theorem with an explicit
-   `hR : Chain (sb Eq) R` and a premise `R p p'` for each process argument.
+   `R : Chain (sb Eq)` and a premise `R p p'` for each process argument.
 5. Ltac, hints and printing notations are omitted. Use constructors instead of `↑`, `↓`, `!`,
    `⊕`, `0` and `⊢` where the Rocq notation clashes with Lean.
 6. State transformers return `(value, state)`. `Fin.F1` and `Fin.FS i` are `0` and `i.succ`;

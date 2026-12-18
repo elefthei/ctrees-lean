@@ -9,11 +9,11 @@ public import CTree.Eq.SBisim
 universe u v
 namespace CTree
 open Event (Effect)
-open FixedPoint
+open Coinduction
 variable {E F C D : Effect.{u}} {X Y : Type (max u v)}
 
 def ssim (L : Label.{u,v} E → Label.{u,v} F → Prop) : Rel (CTree E C X) (CTree F D Y) :=
-  OrderHom.gfp (ss L)
+  gfp (ss L)
 
 scoped infix:50 " ≲ " => ssim Eq
 
@@ -22,19 +22,18 @@ variable {L : Label.{u,v} E → Label.{u,v} F → Prop} {R : Rel (CTree E C X) (
   {t t' : CTree E C X} {u u' : CTree F D Y}
 
 theorem ssim_unfold : ssim L t u ↔ ss L (ssim L) t u :=
-  ⟨gfp_pfp (b := ss L) t u, b_chain (gfp_chain (ss L)) t u⟩
+  ⟨fun h ↦ by step at h; exact h, fun h ↦ by step; exact h⟩
 
-theorem sbisim_clos_ss (hR : Chain (ss L) R) :
-    ∀ t t' u' u, t ~ t' → R t' u' → u' ~ u → R t u := by
-  refine tower (P := fun R : Rel (CTree E C X) (CTree F D Y) ↦
-    ∀ t t' u' u, t ~ t' → R t' u' → u' ~ u → R t u) ?_ ?_ R hR
-  · intro T ih t t' u' u ht hr hu
-    exact Rel.sInf_apply.2 fun S hs ↦ ih S hs _ _ _ _ ht (Rel.sInf_apply.1 hr S hs) hu
-  · intro S _ ih t t' u' u ht hr hu l a ha
-    obtain ⟨_, a', ha', haa', rfl⟩ := (sbisim_unfold.1 ht).1 _ _ ha
-    obtain ⟨l', b', hb', hab, hl⟩ := hr _ _ ha'
-    obtain ⟨_, b, hb, hbb, rfl⟩ := (sbisim_unfold.1 hu).1 _ _ hb'
-    exact ⟨l', b, hb, ih _ _ _ _ haa' hab hbb, hl⟩
+theorem sbisim_clos_ss (R : Chain (ss L)) :
+    ∀ (t t' : CTree E C X) (u' u : CTree F D Y), t ~ t' → R t' u' → u' ~ u → R t u := by
+  tower induction
+  intro ih t t' u' u ht hr hu l a ha
+  step at ht
+  step at hu
+  obtain ⟨_, a', ha', haa', rfl⟩ := ht.1 _ _ ha
+  obtain ⟨l', b', hb', hab, hl⟩ := hr _ _ ha'
+  obtain ⟨_, b, hb, hbb, rfl⟩ := hu.1 _ _ hb'
+  exact ⟨l', b, hb, ih _ _ _ _ haa' hab hbb, hl⟩
 
 theorem ss_of_head_eq (ht : t.head = t'.head) (hu : u.head = u'.head) :
     ss L R t u ↔ ss L R t' u' := by
@@ -72,22 +71,21 @@ theorem step_ss_vis_id {L : Label.{u,v} E → Label.{u,v} E → Prop}
     (k' : E.O e → CTree E D Y) (h : ∀ x, R (k x) (k' x) ∧ L (.obs e x) (.obs e x)) :
     ss L R (.vis e k) (.vis e k') := step_ss_vis e e k k' fun x ↦ ⟨x, h x⟩
 
-theorem ss_chain_refl {L : Label.{u,v} E → Label.{u,v} E → Prop}
-    {R : Rel (CTree E C X) (CTree E C X)} (hL : ∀ l, L l l) (hR : Chain (ss L) R) : ∀ t, R t t :=
-  refl_chain (b := ss L) (fun _ _ ih _ l a ha ↦ ⟨l, a, ha, ih a, hL l⟩) R hR
+theorem ss_chain_refl {L : Label.{u,v} E → Label.{u,v} E → Prop} (hL : ∀ l, L l l)
+    (R : Chain (ss L)) : ∀ t : CTree E C X, R t t := by
+  tower induction
+  intro ih _ l a ha
+  exact ⟨l, a, ha, ih a, hL l⟩
 
-theorem ssim_refl (t : CTree E C X) : t ≲ t := ss_chain_refl (fun _ ↦ rfl) (gfp_chain _) t
+theorem ssim_refl (t : CTree E C X) : t ≲ t := ss_chain_refl (fun _ ↦ rfl) (Chain.gfp _) t
 
-theorem ssim_bind_chain {R : Rel (CTree E C Y) (CTree E C Y)} (hR : Chain (ss Eq) R)
+theorem ssim_bind_chain (R : Chain (ss Eq))
     {t₁ t₂ : CTree E C X} {k₁ k₂ : X → CTree E C Y} (h : t₁ ≲ t₂) (hk : ∀ x, R (k₁ x) (k₂ x)) :
     R (t₁ >>= k₁) (t₂ >>= k₂) := by
-  refine tower (P := fun R : Rel (CTree E C Y) (CTree E C Y) ↦
-    ∀ (t u : CTree E C X) (k k' : X → CTree E C Y), t ≲ u → (∀ x, R (k x) (k' x)) →
-      R (t >>= k) (u >>= k')) ?_ ?_ R hR t₁ t₂ k₁ k₂ h hk
-  · intro T ih t u k k' h hk
-    exact Rel.sInf_apply.2 fun S hs ↦ ih S hs _ _ _ _ h fun x ↦ Rel.sInf_apply.1 (hk x) S hs
-  · intro S hs ih t u k k' h hk
-    exact ss_bind_step (ssim_unfold.1 h)
-      (fun a b hab ↦ ih a b k k' hab fun x ↦ b_chain hs _ _ (hk x)) hk
+  revert t₁ t₂ k₁ k₂
+  tower induction
+  intro ih t u k k' h hk
+  step at h
+  exact ss_bind_step h (fun a b hab ↦ ih (k₁ := k) (k₂ := k') hab fun x ↦ b_chain R _ _ (hk x)) hk
 
 end CTree

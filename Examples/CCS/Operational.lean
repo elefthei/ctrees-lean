@@ -7,7 +7,7 @@ public import Examples.CCS.Syntax
 
 @[expose] public section
 namespace Examples.CCS.Operational
-open CTree.FixedPoint
+open Coinduction
 
 def use_channel (c : chan) : Option action → Bool
   | some (.Send d) | some (.Rcv d) => c == d
@@ -57,6 +57,6 @@ def b : Rel term term →o Rel term term where
   toFun R p q := s R p q ∧ s (flip R) q p
   monotone' _ _ h _ _ hp := ⟨s.mono h _ _ hp.1, s.mono (fun x y ↦ h y x) _ _ hp.2⟩
 
-def bisim : Rel term term := OrderHom.gfp b
+def bisim : Rel term term := gfp b
 
 end Examples.CCS.Operational

@@ -8,7 +8,7 @@ public import Examples.CCS.Operational
 
 @[expose] public section
 namespace Examples.CCS
-open CTree FixedPoint Operational
+open CTree Operational
 
 theorem SRep' (h : step a P P') : step a (.rep P) (.ParaT P' (.rep P)) := .SRep (.SParL h)
 
@@ -212,25 +212,25 @@ theorem term_model_bisimilar_inv (P : term) : bisimilar_inv (model P) P :=
 theorem cross_model_compose {T t u U} : bisimilar t T → Operational.bisim t u →
     bisimilar u U → T ~ U := by
   revert T t u U
-  coinduction R _ ih
+  coinduction R ih
   intro T t u U ht h hu
-  have hop := gfp_pfp (b := Operational.b) _ _ h
+  step at h
   constructor
   · intro l T' hT
     obtain ⟨t', hs, ht'⟩ := bisimilar_bisim.2 _ _ _ _ ht hT
-    obtain ⟨u', hs', h'⟩ := hop.1 _ _ hs
+    obtain ⟨u', hs', h'⟩ := h.1 _ _ hs
     obtain ⟨U', hU, hu'⟩ := bisimilar_bisim.1 _ _ _ _ hu hs'
     exact ⟨_, U', hU, ih ht' h' hu', (ιγ hT).symm⟩
   · intro l U' hU
     obtain ⟨u', hs, hu'⟩ := bisimilar_bisim.2 _ _ _ _ hu hU
-    obtain ⟨t', hs', h'⟩ := hop.2 _ _ hs
+    obtain ⟨t', hs', h'⟩ := h.2 _ _ hs
     obtain ⟨T', hT, ht'⟩ := bisimilar_bisim.1 _ _ _ _ ht hs'
     exact ⟨_, T', hT, ih ht' h' hu', ιγ hU⟩
 
 theorem cross_model_compose' {T t u U} : bisimilar t T → T ~ U →
     bisimilar u U → Operational.bisim t u := by
   revert T t u U
-  coinduction R _ ih
+  coinduction R ih
   intro T t u U ht h hu
   constructor
   · intro a t' hs

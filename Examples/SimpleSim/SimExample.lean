@@ -7,7 +7,7 @@ public import CTree.SSim.SSim
 
 @[expose] public section
 namespace Examples.SimpleSim
-open Event CTree FixedPoint
+open Event CTree
 
 @[implicit_reducible] def PrintE : Effect.{0} := ⟨Bool, fun _ ↦ PUnit⟩
 abbrev T := CTree.{0,0} PrintE B2 PEmpty
@@ -34,23 +34,23 @@ theorem unfold_u' : u' ~ CTree.br2 (CTree.trigger true) (CTree.trigger false) >>
   exact sbisim_refl _
 
 theorem sim_t_u : t ≲ u := by
-  coinduction R hR ih
-  apply sbisim_clos_ss (.step hR) _ _ _ _ unfold_t _ (sbisim_symm unfold_u)
+  coinduction R ih
+  apply sbisim_clos_ss R.next _ _ _ _ unfold_t _ (sbisim_symm unfold_u)
   apply step_ss_br_r _ (ULift.up true)
   apply step_ss_vis_id
   intro _
   refine ⟨?_, rfl⟩
-  apply sbisim_clos_ss hR _ _ _ _ (sbisim_refl _) _ (sbisim_symm unfold_u)
+  apply sbisim_clos_ss R _ _ _ _ (sbisim_refl _) _ (sbisim_symm unfold_u)
   step
   apply step_ss_br_r _ (ULift.up false)
   exact step_ss_vis_id _ _ _ fun _ ↦ ⟨ih, rfl⟩
 
 theorem bisim_u_u' : u ~ u' := by
-  coinduction R hR ih
-  apply sbisim_clos_sb (.step hR) _ _ _ _ unfold_u _ (sbisim_symm unfold_u')
+  coinduction R ih
+  apply sbisim_clos_sb R.next _ _ _ _ unfold_u _ (sbisim_symm unfold_u')
   apply step_sb_br_id_gen
   rintro ⟨b⟩
   cases b <;> apply step_sb_vis_id_gen <;> intro x <;>
-    exact ⟨sbisim_clos_sb hR _ _ _ _ (sbisim_refl _) ih (sbisim_symm (sb_guard u')), rfl⟩
+    exact ⟨sbisim_clos_sb R _ _ _ _ (sbisim_refl _) ih (sbisim_symm (sb_guard u')), rfl⟩
 
 end Examples.SimpleSim

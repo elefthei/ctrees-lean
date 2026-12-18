@@ -66,7 +66,6 @@ namespace CTree
 open Event (Effect Handler Subeffect)
 
 section Congruence
-open FixedPoint
 universe u v
 variable {E F C D : Effect.{u}} [C -< D] [law : LawfulSubeffect C D]
   {X Y : Type (max u v)} {S : Type u} {A : E.I → Type (max u v)}
@@ -201,13 +200,13 @@ private theorem interp_match (hh : ∀ e s, is_simple (h e s))
 
 private theorem interp_congr (hh : ∀ e s, is_simple (h e s)) :
     ∀ t u, t ~ u → ∀ s, run t s ~ run u s := by
-  coinduction R hR ih
+  coinduction R ih
   intro t u htu s
   have forward {a b : CTree E C X} (hab : a ~ b) {l z} (hz : trans l (run a s) z) :
       ∃ w, trans l (run b s) w ∧ R z w := by
     obtain ⟨n, hz⟩ := trans_iff_exists_within.1 hz
-    exact interp_match head_run hh (sb_chain_refl (fun _ => rfl) hR _)
-      (fun a b s z w hab hz hw => sbisim_clos_sb hR z _ _ w hz (ih a b hab s) (sbisim_symm hw))
+    exact interp_match head_run hh (sb_chain_refl (fun _ => rfl) R _)
+      (fun a b s z w hab hz hw => sbisim_clos_sb R z _ _ w hz (ih a b hab s) (sbisim_symm hw))
       (sbisim_unfold.1 hab).1 hz
   constructor
   · intro l z hz
@@ -215,7 +214,7 @@ private theorem interp_congr (hh : ∀ e s, is_simple (h e s)) :
     exact ⟨l, w, hw, hzw, rfl⟩
   · intro l w hw
     obtain ⟨z, hz, hwz⟩ := forward (sbisim_symm htu) hw
-    exact ⟨l, z, hz, sb_chain_symm (fun _ _ h => h.symm) hR _ _ hwz, rfl⟩
+    exact ⟨l, z, hz, sb_chain_symm (fun _ _ h => h.symm) R _ _ hwz, rfl⟩
 
 omit head_run
 

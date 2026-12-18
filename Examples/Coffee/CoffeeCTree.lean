@@ -7,7 +7,7 @@ public import CTree.SSim.Trace
 
 @[expose] public section
 namespace Examples.Coffee
-open Event CTree FixedPoint
+open Event CTree Coinduction
 
 inductive Op | Coin | ReqTea | ReqCoffee | Tea | Coffee
 @[implicit_reducible] def E : Effect.{0} := ⟨Op, fun _ ↦ PUnit⟩
@@ -65,7 +65,7 @@ theorem distinguishable : ¬ vending ≲ reapoff := by
   cases b <;> contradiction
 
 theorem coffee_ssim : reapoff ≲ vending := by
-  coinduction R hR ih
+  coinduction R ih
   apply (ss_of_head_eq reapoff_head vending_head).2
   apply step_ss_br_l
   rintro ⟨b⟩
@@ -79,7 +79,7 @@ theorem coffee_ssim : reapoff ≲ vending := by
   refine ⟨?_, rfl⟩
   step
   apply step_ss_vis_id
-  exact fun _ ↦ ⟨sbisim_clos_ss hR _ _ _ _ (sb_guard _) ih (sbisim_symm (sb_guard _)), rfl⟩
+  exact fun _ ↦ ⟨sbisim_clos_ss R _ _ _ _ (sb_guard _) ih (sbisim_symm (sb_guard _)), rfl⟩
 
 private theorem trace_cons {s : Trace E} {t : state} {l s'} (hs : s.destruct = some (l, s'))
     (ht : has_trace s t) : ∃ a, trans l t a ∧ has_trace s' a := by
@@ -99,7 +99,7 @@ private theorem empty {R : Rel (Trace E) state} {s : Trace E} {t : state}
 
 private theorem guarded_incl : tracincl (.guard vending) (.guard reapoff) := by
   unfold tracincl
-  coinduction R hR ih
+  coinduction R ih
   intro s hv
   cases hs : s.destruct with
   | none => exact empty hs
@@ -108,7 +108,7 @@ private theorem guarded_incl : tracincl (.guard vending) (.guard reapoff) := by
     obtain ⟨a, ha, hv'⟩ := trace_cons hs hv
     obtain ⟨rfl, rfl⟩ := emit_inv ((trans_iff_of_head_eq vending_head).1 (trans_guard_inv ha))
     cases hs' : s'.destruct with
-    | none => exact play hs (trans_guard (coin_r true)) (b_chain hR _ _ (empty hs'))
+    | none => exact play hs (trans_guard (coin_r true)) (b_chain R _ _ (empty hs'))
     | some ls' =>
       obtain ⟨l', s''⟩ := ls'
       obtain ⟨a, ha, hv''⟩ := trace_cons hs' hv'

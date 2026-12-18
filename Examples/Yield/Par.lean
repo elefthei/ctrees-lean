@@ -7,7 +7,7 @@ public import Examples.Yield.Util
 
 @[expose] public section
 namespace Examples.Yield
-open Event CTree FixedPoint
+open Event CTree Coinduction
 
 @[implicit_reducible] def yieldE : Effect.{0} := ⟨PUnit, fun _ ↦ PUnit⟩
 @[implicit_reducible] def forkE : Effect.{0} := ⟨PUnit, fun _ ↦ Bool⟩
@@ -351,21 +351,20 @@ private theorem cons_perm {n} {v w : vec E n} (p : Equiv.Perm (Fin n))
   · simpa [cons_vec] using htu
   · simpa [cons_vec] using h i
 
-private theorem brn_perm_chain {R : Rel (completed E) (completed E)} (hR : Chain (sb Eq) R)
+private theorem brn_perm_chain (R : Chain (sb Eq))
     {n} (p : Equiv.Perm (Fin n)) {k k' : Fin n → completed E}
     (hk : ∀ j, R (k j) (k' (p j))) : R (CTree.brn n k) (CTree.brn n k') := by
-  induction hR with
-  | inf _ ih =>
-    exact Rel.sInf_apply.2 fun S hs ↦ ih S hs fun j ↦ Rel.sInf_apply.1 (hk j) S hs
-  | step hS _ =>
-    apply step_sb_br_gen
-    · rintro ⟨j⟩; exact ⟨⟨p j⟩, hk j⟩
-    · rintro ⟨j⟩
-      refine ⟨⟨p.symm j⟩, ?_⟩
-      change sb Eq _ (k (p.symm j)) (k' j)
-      simpa using hk (p.symm j)
+  revert k k'
+  tower induction
+  intro _ k k' hk
+  apply step_sb_br_gen
+  · rintro ⟨j⟩; exact ⟨⟨p j⟩, hk j⟩
+  · rintro ⟨j⟩
+    refine ⟨⟨p.symm j⟩, ?_⟩
+    change sb Eq _ (k (p.symm j)) (k' j)
+    simpa using hk (p.symm j)
 
-private theorem schedule_match_perm {R : Rel (completed E) (completed E)} (hR : Chain (sb Eq) R)
+private theorem schedule_match_perm (R : Chain (sb Eq))
     (ih : ∀ {n} (v w : vec E n) (i : Fin n) (p : Equiv.Perm (Fin n)),
       (∀ j, v j ~ w (p j)) → R (schedule n v (some i)) (schedule n w (some (p i))))
     {n} (v w : vec E n) (i : Fin n) (p : Equiv.Perm (Fin n)) (h : ∀ j, v j ~ w (p j)) :
@@ -379,7 +378,7 @@ private theorem schedule_match_perm {R : Rel (completed E) (completed E)} (hR : 
         (ha : r ~ a) (hb : ∃ s, trans l (schedule (n+1) w (some (p i))) s ∧ s ~ b)
         (hab : R a b) : ∃ s, trans l (schedule (n+1) w (some (p i))) s ∧ R r s := by
       obtain ⟨s, hs, hsb⟩ := hb
-      exact ⟨s, hs, sbisim_clos_sb hR _ _ _ _ ha hab (sbisim_symm hsb)⟩
+      exact ⟨s, hs, sbisim_clos_sb R _ _ _ _ ha hab (sbisim_symm hsb)⟩
     cases l with
     | tau =>
       obtain ⟨a, ha, hr⟩ := trans_schedule_thread_tau_some ht
@@ -391,12 +390,12 @@ private theorem schedule_match_perm {R : Rel (completed E) (completed E)} (hR : 
         rcases trans_schedule_obs_yield_Some ht with ⟨n', hn, ha, hr⟩ | ⟨k, hv, hr⟩
         · subst n
           obtain ⟨_, b, hb, _, rfl⟩ := (sbisim_unfold.1 (h i)).1 _ _ ha
-          exact answer hr (trans_thread_schedule_val_SS hb) (brn_perm_chain hR
+          exact answer hr (trans_thread_schedule_val_SS hb) (brn_perm_chain R
             (remove_at_permutation p i) fun j ↦ ih _ _ j _ (remove_at_permutation_vectors p i h))
         · have : Inhabited ((yieldE ⊕ₑ forkE ⊕ₑ E).O (.inl ⟨⟩)) := ⟨⟨⟩⟩
           obtain ⟨k', hv', hk⟩ := sbisim_visible (h i) hv
           exact answer hr (visible_yield_trans_schedule hv')
-            (brn_perm_chain hR p fun j ↦ ih _ _ j p (replace_perm p h i (hk ⟨⟩)))
+            (brn_perm_chain R p fun j ↦ ih _ _ j p (replace_perm p h i (hk ⟨⟩)))
       · cases f; cases x
         have : Inhabited ((yieldE ⊕ₑ forkE ⊕ₑ E).O (.inr (.inl ⟨⟩))) := ⟨false⟩
         obtain ⟨k, hv, hr⟩ := trans_schedule_obs_spawn_some ht
@@ -417,21 +416,21 @@ private theorem schedule_match_perm {R : Rel (completed E) (completed E)} (hR : 
       cases x
       obtain ⟨_, b, hb, _, rfl⟩ := (sbisim_unfold.1 (h i)).1 _ _ (trans_schedule_thread_val ht)
       cases trans_val_inv ht
-      exact ⟨_, trans_thread_schedule_val_1 hb, sb_chain_refl (fun _ ↦ rfl) hR _⟩
+      exact ⟨_, trans_thread_schedule_val_1 hb, sb_chain_refl (fun _ ↦ rfl) R _⟩
 
 theorem schedule_permutation {n} (v₁ v₂ : vec E n) (i : Fin n) (p : Equiv.Perm (Fin n))
     (h : ∀ j, v₁ j ~ v₂ (p j)) : schedule n v₁ (some i) ~ schedule n v₂ (some (p i)) := by
   revert n
-  coinduction R hR ih
+  coinduction R ih
   intro n v₁ v₂ i p h
   constructor
   · intro l r ht
-    obtain ⟨s, hs, hr⟩ := schedule_match_perm hR ih v₁ v₂ i p h l r ht
+    obtain ⟨s, hs, hr⟩ := schedule_match_perm R ih v₁ v₂ i p h l r ht
     exact ⟨l, s, hs, hr, rfl⟩
   · intro l s hs
     have rev j : v₂ j ~ v₁ (p.symm j) := by simpa using sbisim_symm (h (p.symm j))
-    obtain ⟨r, hr, hs'⟩ := schedule_match_perm hR ih v₂ v₁ (p i) p.symm rev l s hs
-    exact ⟨l, r, by simpa using hr, sb_chain_symm (fun _ _ h ↦ h.symm) hR _ _ hs', rfl⟩
+    obtain ⟨r, hr, hs'⟩ := schedule_match_perm R ih v₂ v₁ (p i) p.symm rev l s hs
+    exact ⟨l, r, by simpa using hr, sb_chain_symm (fun _ _ h ↦ h.symm) R _ _ hs', rfl⟩
 
 theorem sbisim_schedule {n} {v₁ v₂ : vec E n} (i : Fin n) (h : ∀ j, v₁ j ~ v₂ j) :
     schedule n v₁ (some i) ~ schedule n v₂ (some i) := schedule_permutation v₁ v₂ i (.refl _) h

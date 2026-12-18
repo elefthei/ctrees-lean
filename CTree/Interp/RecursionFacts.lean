@@ -22,7 +22,7 @@ by induction on its fuel (`transWithin`).
 universe u
 namespace CTree
 open Event (Effect Handler)
-open CTree FixedPoint
+open CTree
 
 variable {D E B : Effect.{u}} (ctx : Handler D (CTree.{u,0} (D ⊕ₑ E) B)) {T U : Type u}
 
@@ -151,16 +151,16 @@ private theorem interp_mrec_bind_inv {n : Nat} {l : Label.{u,u+1} E}
 points (on entry, on return), so each direction follows one transition by its fuel. -/
 theorem interp_mrec_as_interp (c : CTree.{u,0} (D ⊕ₑ E) B T) : interp_mrec ctx c ~ ℑ c := by
   revert c
-  coinduction R hR ih
+  coinduction R ih
   intro c
-  have done : R .stuck .stuck := sb_chain_refl (fun _ ↦ rfl) hR _
+  have done : R .stuck .stuck := sb_chain_refl (fun _ ↦ rfl) R _
   have guards (q : CTree.{u,0} (D ⊕ₑ E) B T) : R (.guard (interp_mrec ctx q)) (.guard (ℑ q)) :=
-    sbisim_clos_sb hR _ _ _ _ (sb_guard _) (ih q) (sbisim_symm (sb_guard _))
+    sbisim_clos_sb R _ _ _ _ (sb_guard _) (ih q) (sbisim_symm (sb_guard _))
   have conts {V : Type u} (q : CTree.{u,u+1} E B (ULift.{u+1} V))
       (k : V → CTree.{u,0} (D ⊕ₑ E) B T) :
       R (q >>= fun x ↦ interp_mrec ctx (k x.down)) (q >>= fun x ↦ .guard (ℑ (k x.down))) :=
-    sb_chain_bind_eq hR (sbisim_refl q) fun x ↦
-      sbisim_clos_sb hR _ _ _ _ (sbisim_refl _) (ih _) (sbisim_symm (sb_guard _))
+    sb_chain_bind_eq R (sbisim_refl q) fun x ↦
+      sbisim_clos_sb R _ _ _ _ (sbisim_refl _) (ih _) (sbisim_symm (sb_guard _))
   have fwd (n : Nat) : ∀ (c : CTree.{u,0} (D ⊕ₑ E) B T) l z,
       transWithin n l (interp_mrec ctx c) z → ∃ w, trans l (ℑ c) w ∧ R z w := by
     induction n using Nat.strong_induction_on with
@@ -190,7 +190,7 @@ theorem interp_mrec_as_interp (c : CTree.{u,0} (D ⊕ₑ E) B T) : interp_mrec c
           cases hz with | guard hq =>
           rcases interp_mrec_bind_inv ctx hq with ⟨hl, q, hq', rfl⟩ | ⟨x, m, hm, hx, hq'⟩
           · exact ⟨_, toJ (trans_iff_headStep.1 (trans_bind_l hl hq')),
-              sbisim_clos_sb hR _ _ _ _ (sbisim_trans (sb_guard _) (interp_mrec_bind ctx q k))
+              sbisim_clos_sb R _ _ _ _ (sbisim_trans (sb_guard _) (interp_mrec_bind ctx q k))
                 (conts _ k) (sbisim_symm (sb_guard _))⟩
           · obtain ⟨w, hw, hr⟩ := ih' m (by omega) (k x) _ _ hq'
             exact ⟨w, toJ (trans_iff_headStep.1 (trans_bind_r hx (.guard hw))), hr⟩
@@ -225,11 +225,11 @@ theorem interp_mrec_as_interp (c : CTree.{u,0} (D ⊕ₑ E) B T) : interp_mrec c
           rcases transWithin_bind_guard_inv hz with ⟨hl, q, hq, rfl⟩ | ⟨x, m, hm, hx, hq⟩
           · obtain ⟨_, w, hw, hwq, rfl⟩ := split _ _ (trans_bind_l hl hq)
             exact ⟨w, toK (.guard (trans_iff_headStep.1 hw)),
-              sbisim_clos_sb hR _ _ _ _ hwq (conts q k) (sbisim_refl _)⟩
+              sbisim_clos_sb R _ _ _ _ hwq (conts q k) (sbisim_refl _)⟩
           · obtain ⟨w, hw, hr⟩ := ih' m hm (k x.down) _ _ hq
             obtain ⟨_, w', hw', hww, rfl⟩ := split _ _ (trans_bind_r hx hw)
             exact ⟨w', toK (.guard (trans_iff_headStep.1 hw')),
-              sbisim_clos_sb hR _ _ _ _ hww hr (sbisim_refl _)⟩
+              sbisim_clos_sb R _ _ _ _ hww hr (sbisim_refl _)⟩
   constructor
   · intro l z hz
     obtain ⟨n, hn⟩ := trans_iff_exists_within.1 hz
